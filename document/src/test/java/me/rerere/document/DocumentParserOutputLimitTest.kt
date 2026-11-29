@@ -18,7 +18,6 @@ class DocumentParserOutputLimitTest {
         )
         try {
             val output = DocxParser.parse(file)
-            println("DOCX_OUTPUT_DIAGNOSTIC=${output.take(512)}")
             assertTrue(output.length <= MAX_DOCUMENT_TEXT_CHARS)
             assertFalse("Parser returned an error: $output", output.startsWith("Error parsing"))
             assertTrue(output.startsWith("x"))
@@ -59,7 +58,6 @@ class DocumentParserOutputLimitTest {
         )
         try {
             val output = EpubParser.parse(file)
-            println("EPUB_OUTPUT_DIAGNOSTIC=${output.take(512)}")
             assertTrue(output.length <= MAX_DOCUMENT_TEXT_CHARS)
             assertFalse(output.startsWith("Error parsing"))
             assertTrue(output.startsWith("x"))
