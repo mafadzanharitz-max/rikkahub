@@ -177,7 +177,7 @@ class ChatGPTAuthTest {
     fun `identity token verifier rejects wrong audience`() {
         val fixture = IdentityTokenFixture()
         ChatGPTAuth.verifyIdTokenWithJwks(
-            fixture.token(audience = "other-client"), fixture.jwks, "client-1", "nonce-1", 1_000L,
+            fixture.token(audience = "\\\"other-client\\\""), fixture.jwks, "client-1", "nonce-1", 1_000L,
         )
     }
 
