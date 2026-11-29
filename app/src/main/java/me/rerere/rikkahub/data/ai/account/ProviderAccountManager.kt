@@ -82,7 +82,7 @@ class ProviderAccountManager(
             val job = appScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                 try {
                     val credential = when (provider) {
-                        is ProviderSetting.ChatGPT -> loginChatGPT(provider, context.applicationContext)
+                        is ProviderSetting.ChatGPT -> loginChatGPT(provider, attempt, context.applicationContext)
                         is ProviderSetting.Grok -> loginGrok(providerId, context.applicationContext)
                     }
                     persistLoginCredential(provider, attempt, credential)
@@ -324,6 +324,7 @@ class ProviderAccountManager(
 
     private suspend fun loginChatGPT(
         provider: ProviderSetting.ChatGPT,
+        attempt: Long,
         context: Context,
     ): OAuthCredential = withContext(Dispatchers.IO) {
         val previous = provider.credential
@@ -383,7 +384,7 @@ class ProviderAccountManager(
             )
             // Persist the server-issued SIWC client ID before exchanging the one-time code.
             // A failed/expired authorization code must not discard the dynamic registration.
-            persistChatGPTRegistration(provider, loginAttempts.current(provider.id), issuedRegistration)
+            persistChatGPTRegistration(provider, attempt, issuedRegistration)
 
             val code = callback.code ?: error("No authorization code returned")
             val token = oauthClient.exchangeAuthorizationCode(
