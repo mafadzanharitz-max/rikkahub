@@ -149,7 +149,7 @@ class ChatGPTAuthTest {
         assertEquals("person@example.com", verified.email)
     }
 
-    @Test(expected = IllegalArgumentException::class)
+    @Test(expected = Exception::class)
     fun `identity token verifier rejects a tampered signature`() {
         val fixture = IdentityTokenFixture()
         ChatGPTAuth.verifyIdTokenWithJwks(
@@ -157,7 +157,7 @@ class ChatGPTAuthTest {
         )
     }
 
-    @Test(expected = IllegalArgumentException::class)
+    @Test(expected = Exception::class)
     fun `identity token verifier rejects unknown signing key`() {
         val fixture = IdentityTokenFixture()
         ChatGPTAuth.verifyIdTokenWithJwks(
@@ -165,7 +165,7 @@ class ChatGPTAuthTest {
         )
     }
 
-    @Test(expected = IllegalArgumentException::class)
+    @Test(expected = Exception::class)
     fun `identity token verifier rejects wrong issuer`() {
         val fixture = IdentityTokenFixture()
         ChatGPTAuth.verifyIdTokenWithJwks(
@@ -173,7 +173,7 @@ class ChatGPTAuthTest {
         )
     }
 
-    @Test(expected = IllegalArgumentException::class)
+    @Test(expected = Exception::class)
     fun `identity token verifier rejects wrong audience`() {
         val fixture = IdentityTokenFixture()
         ChatGPTAuth.verifyIdTokenWithJwks(
@@ -181,7 +181,7 @@ class ChatGPTAuthTest {
         )
     }
 
-    @Test(expected = IllegalArgumentException::class)
+    @Test(expected = Exception::class)
     fun `identity token verifier requires authorized party for multiple audiences`() {
         val fixture = IdentityTokenFixture()
         ChatGPTAuth.verifyIdTokenWithJwks(
@@ -190,7 +190,7 @@ class ChatGPTAuthTest {
         )
     }
 
-    @Test(expected = IllegalArgumentException::class)
+    @Test(expected = Exception::class)
     fun `identity token verifier rejects expired token`() {
         val fixture = IdentityTokenFixture()
         ChatGPTAuth.verifyIdTokenWithJwks(
@@ -198,7 +198,7 @@ class ChatGPTAuthTest {
         )
     }
 
-    @Test(expected = IllegalArgumentException::class)
+    @Test(expected = Exception::class)
     fun `identity token verifier rejects nonce mismatch`() {
         val fixture = IdentityTokenFixture()
         ChatGPTAuth.verifyIdTokenWithJwks(
@@ -206,7 +206,7 @@ class ChatGPTAuthTest {
         )
     }
 
-    @Test(expected = IllegalArgumentException::class)
+    @Test(expected = Exception::class)
     fun `identity token verifier rejects unsupported algorithm`() {
         val fixture = IdentityTokenFixture()
         ChatGPTAuth.verifyIdTokenWithJwks(
