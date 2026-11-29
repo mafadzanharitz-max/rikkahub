@@ -58,3 +58,43 @@ internal class BudgetInputStream(
         return skipped
     }
 }
+
+internal class DocumentTextBudget(private val maximumChars: Int) {
+    private var consumedChars = 0
+
+    @Synchronized
+    fun consume(requestedChars: Int): Int {
+        if (requestedChars <= 0) return 0
+        val accepted = minOf(requestedChars, maximumChars - consumedChars)
+        consumedChars += accepted
+        return accepted
+    }
+
+    @get:Synchronized
+    val isExhausted: Boolean
+        get() = consumedChars >= maximumChars
+}
+
+internal class BoundedTextBuilder(
+    private val maximumChars: Int = MAX_DOCUMENT_TEXT_CHARS,
+    private val budget: DocumentTextBudget? = null,
+) {
+    private val value = StringBuilder(minOf(maximumChars, 4_096))
+
+    val length: Int
+        get() = value.length
+
+    fun isNotEmpty(): Boolean = value.isNotEmpty()
+
+    fun append(text: CharSequence?): BoundedTextBuilder {
+        if (text == null || value.length >= maximumChars) return this
+        val localLimit = minOf(text.length, maximumChars - value.length)
+        val accepted = budget?.consume(localLimit) ?: localLimit
+        if (accepted > 0) value.append(text, 0, accepted)
+        return this
+    }
+
+    fun append(character: Char): BoundedTextBuilder = append(character.toString())
+
+    override fun toString(): String = value.toString()
+}

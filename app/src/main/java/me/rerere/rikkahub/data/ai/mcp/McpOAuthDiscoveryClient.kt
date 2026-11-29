@@ -41,6 +41,28 @@ internal object McpOAuthNetworkPolicy {
         }) { "OAuth discovery hostname resolved to a non-public address" }
     }
 
+    fun validatePubliclyRoutableAddresses(hostname: String, addresses: List<InetAddress>) {
+        require(addresses.isNotEmpty()) { "DNS returned no addresses for image host" }
+        require(addresses.all(::isPubliclyRoutable)) {
+            "Image host $hostname resolved to a non-public address"
+        }
+    }
+
+    val publicOnlyDns: Dns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            val addresses = Dns.SYSTEM.lookup(hostname)
+            validatePubliclyRoutableAddresses(hostname, addresses)
+            return addresses
+        }
+    }
+
+    fun newPublicOnlyClient(base: OkHttpClient): OkHttpClient = base.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .proxy(Proxy.NO_PROXY)
+        .dns(publicOnlyDns)
+        .build()
+
     fun isPubliclyRoutable(address: InetAddress): Boolean {
         if (address.isAnyLocalAddress || address.isLoopbackAddress ||
             address.isLinkLocalAddress || address.isSiteLocalAddress || address.isMulticastAddress
@@ -59,6 +81,7 @@ internal object McpOAuthNetworkPolicy {
                 a == 192 && b == 168 -> false
                 a == 192 && b == 0 && c == 0 -> false
                 a == 192 && b == 0 && c == 2 -> false
+                a == 192 && b == 88 && c == 99 -> false // Deprecated 6to4 relay anycast
                 a == 198 && b in 18..19 -> false
                 a == 198 && b == 51 && c == 100 -> false
                 a == 203 && b == 0 && c == 113 -> false
@@ -77,6 +100,7 @@ internal object McpOAuthNetworkPolicy {
             if (bytes[0] == 0x20 && bytes[1] == 0x01 &&
                 (bytes[2] == 0x00 && bytes[3] == 0x00 || // Teredo
                  bytes[2] == 0x00 && bytes[3] == 0x02 || // Benchmarking
+                 bytes[2] == 0x00 && bytes[3] == 0x10 || // Deprecated ORCHID
                  bytes[2] == 0x0d && bytes[3] == 0xb8) // Documentation
             ) return false
             if (bytes[0] == 0x20 && bytes[1] == 0x02) return false // 6to4

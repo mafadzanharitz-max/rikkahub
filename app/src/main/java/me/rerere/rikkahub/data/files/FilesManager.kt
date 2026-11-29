@@ -9,8 +9,12 @@ import androidx.core.net.toUri
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
+import java.util.concurrent.TimeUnit
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import me.rerere.rikkahub.data.ai.mcp.McpOAuthNetworkPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -41,6 +45,13 @@ class FilesManager(
         private const val IMAGE_CONNECT_TIMEOUT_MS = 15_000
         private const val IMAGE_READ_TIMEOUT_MS = 20_000
         private const val MAX_IMAGE_REDIRECTS = 5
+        private val IMAGE_HTTP_CLIENT = McpOAuthNetworkPolicy.newPublicOnlyClient(
+            OkHttpClient.Builder()
+                .connectTimeout(IMAGE_CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+                .readTimeout(IMAGE_READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+                .callTimeout(60, TimeUnit.SECONDS)
+                .build()
+        )
     }
 
     suspend fun saveManagedFromUri(
@@ -206,9 +217,7 @@ class FilesManager(
                                     "Image exceeds the 20 MiB limit"
                                 }
                                 val sourceByteArray = Base64.decode(encoded.toByteArray())
-                                val bitmap = requireNotNull(
-                                    BitmapFactory.decodeByteArray(sourceByteArray, 0, sourceByteArray.size)
-                                ) { "Unsupported or invalid image data" }
+                                val bitmap = decodeImageBitmap(sourceByteArray)
                                 val byteArray = FileUtils.compressBitmapToPng(bitmap)
                                 val urls = createChatFilesByByteArrays(listOf(byteArray))
                                 Log.i(
@@ -315,6 +324,15 @@ class FilesManager(
             ?: emptyList()
     }
 
+    private fun decodeImageBitmap(bytes: ByteArray): android.graphics.Bitmap {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        requireImageDimensionsWithinLimit(bounds.outWidth, bounds.outHeight)
+        return requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size)) {
+            "Unsupported or invalid image data"
+        }
+    }
+
     @OptIn(ExperimentalEncodingApi::class)
     suspend fun saveMessageImage(activityContext: Context, image: String) = withContext(Dispatchers.IO) {
         val activity = requireNotNull(activityContext.getActivity()) { "Activity not found" }
@@ -325,9 +343,7 @@ class FilesManager(
                     "Image exceeds the 20 MiB limit"
                 }
                 val byteArray = Base64.decode(encoded.toByteArray())
-                val bitmap = requireNotNull(BitmapFactory.decodeByteArray(byteArray, 0, byteArray.size)) {
-                    "Unsupported or invalid image data"
-                }
+                val bitmap = decodeImageBitmap(byteArray)
                 activityContext.exportImage(activity, bitmap)
             }
 
@@ -344,52 +360,64 @@ class FilesManager(
             }
 
             else -> {
-                val url = URL(image)
-                val bytes = downloadImageBytes(url)
-                val bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size)) {
-                    "Unsupported or invalid image data"
-                }
+                val bytes = downloadImageBytes(image)
+                val bitmap = decodeImageBitmap(bytes)
                 activityContext.exportImage(activity, bitmap)
             }
         }
     }
 
-    private fun downloadImageBytes(initialUrl: URL): ByteArray {
-        var currentUrl = initialUrl
+    private fun downloadImageBytes(initialUrl: String): ByteArray {
+        var currentUrl = initialUrl.toHttpUrlOrNull()
+            ?: throw IllegalArgumentException("Invalid image URL")
         for (redirectCount in 0..MAX_IMAGE_REDIRECTS) {
-            require(currentUrl.protocol.equals("https", ignoreCase = true) ||
-                currentUrl.protocol.equals("http", ignoreCase = true)) { "Unsupported image URL protocol" }
-            val connection = currentUrl.openConnection() as HttpURLConnection
-            try {
-                connection.connectTimeout = IMAGE_CONNECT_TIMEOUT_MS
-                connection.readTimeout = IMAGE_READ_TIMEOUT_MS
-                connection.instanceFollowRedirects = false
-                connection.connect()
-                val responseCode = connection.responseCode
-                if (responseCode in 300..399) {
+            require(currentUrl.isHttps) {
+                "Image downloads require HTTPS"
+            }
+            require(currentUrl.username.isEmpty() && currentUrl.password.isEmpty()) {
+                "Image URL must not contain credentials"
+            }
+
+            var nextUrl: HttpUrl? = null
+            var downloaded: ByteArray? = null
+            val request = Request.Builder().url(currentUrl).get().build()
+            IMAGE_HTTP_CLIENT.newCall(request).execute().use { response ->
+                if (response.code in 300..399) {
                     require(redirectCount < MAX_IMAGE_REDIRECTS) { "Too many image redirects" }
-                    val location = requireNotNull(connection.getHeaderField("Location")) {
+                    val location = requireNotNull(response.header("Location")) {
                         "Image redirect has no Location header"
                     }
-                    val nextUrl = URL(currentUrl, location)
-                    require(!(currentUrl.protocol.equals("https", true) &&
-                        nextUrl.protocol.equals("http", true))) { "Image redirect cannot downgrade HTTPS to HTTP" }
-                    currentUrl = nextUrl
-                    continue
+                    val resolved = requireNotNull(currentUrl.resolve(location)) {
+                        "Invalid image redirect URL"
+                    }
+                    require(resolved.isHttps) {
+                        "Image redirects require HTTPS"
+                    }
+                    require(resolved.username.isEmpty() && resolved.password.isEmpty()) {
+                        "Image redirect URL must not contain credentials"
+                    }
+                    nextUrl = resolved
+                } else {
+                    require(response.code == 200) {
+                        "Image download failed with HTTP ${response.code}"
+                    }
+                    val body = requireNotNull(response.body) { "Image response has no body" }
+                    val contentLength = body.contentLength()
+                    require(contentLength < 0 || contentLength <= MAX_IMAGE_BYTES) {
+                        "Image exceeds the 20 MiB limit"
+                    }
+                    downloaded = body.byteStream().use { input ->
+                        val output = ByteArrayOutputStream()
+                        copyToBounded(input, output, MAX_IMAGE_BYTES)
+                        output.toByteArray()
+                    }
                 }
-                require(responseCode == HttpURLConnection.HTTP_OK) {
-                    "Image download failed with HTTP $responseCode"
-                }
-                require(connection.contentLengthLong <= MAX_IMAGE_BYTES || connection.contentLengthLong < 0) {
-                    "Image exceeds the 20 MiB limit"
-                }
-                return connection.inputStream.use { input ->
-                    val output = ByteArrayOutputStream()
-                    copyToBounded(input, output, MAX_IMAGE_BYTES)
-                    output.toByteArray()
-                }
-            } finally {
-                connection.disconnect()
+            }
+            val redirect = nextUrl
+            if (redirect != null) {
+                currentUrl = redirect
+            } else {
+                return requireNotNull(downloaded) { "Image download returned no content" }
             }
         }
         throw IOException("Too many image redirects")

@@ -19,6 +19,7 @@ object PptxParser {
             requireDocumentFileSize(file.length(), MAX_ARCHIVE_INPUT_BYTES)
             ZipFile(file).use { zipFile ->
                 val budget = DocumentReadBudget(MAX_DOCUMENT_EXPANDED_BYTES)
+                val textBudget = DocumentTextBudget(MAX_DOCUMENT_TEXT_CHARS)
                 val archiveEntries = zipFile.entries().toList()
                 require(archiveEntries.size <= MAX_DOCUMENT_ARCHIVE_ENTRIES) {
                     "PPTX contains too many archive entries"
@@ -41,16 +42,17 @@ object PptxParser {
 
                 // Parse each slide
                 slideEntries.forEachIndexed { index, entry ->
+                    if (textBudget.isExhausted) return@forEachIndexed
                     val slideNumber = index + 1
                     val slideContent = zipFile.getInputStream(entry).use { stream ->
-                        parseSlideXml(BudgetInputStream(stream, budget))
+                        parseSlideXml(BudgetInputStream(stream, budget), textBudget)
                     }
 
                     // Try to get notes for this slide
                     val notesEntry = zipFile.getEntry("ppt/notesSlides/notesSlide${slideNumber}.xml")
-                    val notes = if (notesEntry != null) {
+                    val notes = if (notesEntry != null && !textBudget.isExhausted) {
                         zipFile.getInputStream(notesEntry).use { stream ->
-                            parseNotesXml(BudgetInputStream(stream, budget))
+                            parseNotesXml(BudgetInputStream(stream, budget), textBudget)
                         }
                     } else ""
 
@@ -58,7 +60,7 @@ object PptxParser {
                 }
 
                 // Format output
-                formatOutput(slides).take(MAX_DOCUMENT_TEXT_CHARS)
+                formatOutput(slides)
             }
         } catch (e: Exception) {
             "Error parsing PPTX file: ${e.message}"
@@ -66,7 +68,7 @@ object PptxParser {
     }
 
     private fun formatOutput(slides: List<SlideContent>): String {
-        val result = StringBuilder()
+        val result = BoundedTextBuilder()
 
         slides.forEach { slide ->
             result.append("## Slide ${slide.slideNumber}\n\n")
@@ -83,16 +85,16 @@ object PptxParser {
         return result.toString().trim()
     }
 
-    private fun parseSlideXml(inputStream: InputStream): String {
+    private fun parseSlideXml(inputStream: InputStream, textBudget: DocumentTextBudget): String {
         return try {
             val factory = XmlPullParserFactory.newInstance()
             factory.isNamespaceAware = true
             val parser = factory.newPullParser()
             parser.setInput(inputStream, "UTF-8")
 
-            val result = StringBuilder()
+            val result = BoundedTextBuilder(budget = textBudget)
 
-            while (parser.eventType != XmlPullParser.END_DOCUMENT) {
+            while (parser.eventType != XmlPullParser.END_DOCUMENT && !textBudget.isExhausted) {
                 when (parser.eventType) {
                     XmlPullParser.START_TAG -> {
                         when (parser.name) {
@@ -110,9 +112,9 @@ object PptxParser {
         }
     }
 
-    private fun processShape(parser: XmlPullParser, result: StringBuilder) {
+    private fun processShape(parser: XmlPullParser, result: BoundedTextBuilder) {
         val shapeStartDepth = parser.depth
-        val textContent = StringBuilder()
+        val textContent = BoundedTextBuilder()
         var hasBullet = false
         var bulletLevel = 0
         var isNumbered = false
@@ -146,9 +148,9 @@ object PptxParser {
         }
     }
 
-    private fun processParagraph(parser: XmlPullParser, result: StringBuilder): Triple<Boolean, Int, Boolean> {
+    private fun processParagraph(parser: XmlPullParser, result: BoundedTextBuilder): Triple<Boolean, Int, Boolean> {
         val paragraphStartDepth = parser.depth
-        val paragraphText = StringBuilder()
+        val paragraphText = BoundedTextBuilder()
         var hasBullet = false
         var bulletLevel = 0
         var isNumbered = false
@@ -233,7 +235,7 @@ object PptxParser {
         return Triple(hasBullet, level, isNumbered)
     }
 
-    private fun extractTextRun(parser: XmlPullParser, result: StringBuilder) {
+    private fun extractTextRun(parser: XmlPullParser, result: BoundedTextBuilder) {
         val runStartDepth = parser.depth
 
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
@@ -256,7 +258,7 @@ object PptxParser {
         }
     }
 
-    private fun processGraphicFrame(parser: XmlPullParser, result: StringBuilder) {
+    private fun processGraphicFrame(parser: XmlPullParser, result: BoundedTextBuilder) {
         val frameStartDepth = parser.depth
 
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
@@ -276,7 +278,7 @@ object PptxParser {
         }
     }
 
-    private fun processTable(parser: XmlPullParser, result: StringBuilder) {
+    private fun processTable(parser: XmlPullParser, result: BoundedTextBuilder) {
         val tableStartDepth = parser.depth
         val rows = mutableListOf<List<String>>()
 
@@ -350,7 +352,7 @@ object PptxParser {
 
     private fun extractTableCell(parser: XmlPullParser): String {
         val cellStartDepth = parser.depth
-        val result = StringBuilder()
+        val result = BoundedTextBuilder()
 
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
             when (parser.eventType) {
@@ -377,17 +379,17 @@ object PptxParser {
         return result.toString().trim()
     }
 
-    private fun parseNotesXml(inputStream: InputStream): String {
+    private fun parseNotesXml(inputStream: InputStream, textBudget: DocumentTextBudget): String {
         return try {
             val factory = XmlPullParserFactory.newInstance()
             factory.isNamespaceAware = true
             val parser = factory.newPullParser()
             parser.setInput(inputStream, "UTF-8")
 
-            val result = StringBuilder()
+            val result = BoundedTextBuilder(budget = textBudget)
             var inNotesShape = false
 
-            while (parser.eventType != XmlPullParser.END_DOCUMENT) {
+            while (parser.eventType != XmlPullParser.END_DOCUMENT && !textBudget.isExhausted) {
                 when (parser.eventType) {
                     XmlPullParser.START_TAG -> {
                         when (parser.name) {
@@ -434,7 +436,7 @@ object PptxParser {
         return false
     }
 
-    private fun extractShapeText(parser: XmlPullParser, result: StringBuilder) {
+    private fun extractShapeText(parser: XmlPullParser, result: BoundedTextBuilder) {
         val shapeStartDepth = parser.depth
 
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
