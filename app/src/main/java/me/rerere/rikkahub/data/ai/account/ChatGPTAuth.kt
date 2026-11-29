@@ -105,59 +105,75 @@ internal object ChatGPTAuth {
         expectedNonce: String,
         nowSeconds: Long = System.currentTimeMillis() / 1000,
     ): VerifiedIdentity {
-        val parts = idToken.split('.')
-        require(parts.size == 3) { "Invalid SIWC identity token" }
-        val decoder = Base64.getUrlDecoder()
-        val header = Json.parseToJsonElement(String(decoder.decode(parts[0]))).jsonObject
-        require(header["alg"]?.jsonPrimitive?.contentOrNull == "RS256") {
-            "Unsupported SIWC identity-token algorithm"
-        }
-        val kid = header["kid"]?.jsonPrimitive?.contentOrNull
-            ?: error("SIWC identity token has no key ID")
         val jwksRequest = Request.Builder().url(JWKS_ENDPOINT).get().build()
-        val keys = http.newCall(jwksRequest).await().use { response ->
+        val jwks = http.newCall(jwksRequest).await().use { response ->
             if (!response.isSuccessful) error("Unable to retrieve SIWC signing keys (HTTP ${response.code})")
-            Json.parseToJsonElement(response.body.string()).jsonObject["keys"]?.jsonArray
-                ?: error("Invalid SIWC signing-key document")
+            response.body.string()
         }
-        val jwk = keys.firstOrNull { it.jsonObject["kid"]?.jsonPrimitive?.contentOrNull == kid }
-            ?.jsonObject ?: error("Unknown SIWC identity-token signing key")
-        require(jwk["kty"]?.jsonPrimitive?.contentOrNull == "RSA") { "Invalid SIWC signing-key type" }
-        val modulus = decoder.decode(jwk["n"]!!.jsonPrimitive.content)
-        val exponent = decoder.decode(jwk["e"]!!.jsonPrimitive.content)
-        val publicKey = KeyFactory.getInstance("RSA").generatePublic(
-            RSAPublicKeySpec(BigInteger(1, modulus), BigInteger(1, exponent))
-        )
-        val verifier = Signature.getInstance("SHA256withRSA")
-        verifier.initVerify(publicKey)
-        verifier.update("${parts[0]}.${parts[1]}".toByteArray(Charsets.US_ASCII))
-        require(verifier.verify(decoder.decode(parts[2]))) { "SIWC identity-token signature is invalid" }
+        return verifyIdTokenWithJwks(idToken, jwks, expectedClientId, expectedNonce, nowSeconds)
+    }
 
-        val claims = Json.parseToJsonElement(String(decoder.decode(parts[1]))).jsonObject
-        require(claims["iss"]?.jsonPrimitive?.contentOrNull == ISSUER) {
-            "SIWC identity-token issuer mismatch"
-        }
-        val audienceMatches = when (val aud = claims["aud"]) {
-            is kotlinx.serialization.json.JsonPrimitive -> aud.contentOrNull == expectedClientId
-            is JsonArray -> aud.any { it.jsonPrimitive.contentOrNull == expectedClientId }
-            else -> false
-        }
-        require(audienceMatches) { "SIWC identity-token audience mismatch" }
-        if (claims["aud"] is JsonArray && (claims["aud"] as JsonArray).size > 1) {
-            require(claims["azp"]?.jsonPrimitive?.contentOrNull == expectedClientId) {
-                "SIWC identity-token authorized party mismatch"
-            }
-        }
-        require((claims["exp"]?.jsonPrimitive?.longOrNull ?: 0L) > nowSeconds) {
-            "SIWC identity token has expired"
-        }
-        require(claims["nonce"]?.jsonPrimitive?.contentOrNull == expectedNonce) {
-            "SIWC identity-token nonce mismatch"
-        }
-        val subject = claims["sub"]?.jsonPrimitive?.contentOrNull
-            ?.takeIf { it.isNotBlank() } ?: error("SIWC identity token has no subject")
-        val email = claims["email"]?.jsonPrimitive?.contentOrNull
-        return VerifiedIdentity(subject, email, idToken)
+    internal fun verifyIdTokenWithJwks(
+        idToken: String,
+        jwksDocument: String,
+        expectedClientId: String,
+        expectedNonce: String,
+        nowSeconds: Long,
+    ): VerifiedIdentity {
+                val parts = idToken.split('.')
+                require(parts.size == 3) { "Invalid SIWC identity token" }
+                val decoder = Base64.getUrlDecoder()
+                val header = Json.parseToJsonElement(String(decoder.decode(parts[0]))).jsonObject
+                require(header["alg"]?.jsonPrimitive?.contentOrNull == "RS256") {
+                    "Unsupported SIWC identity-token algorithm"
+                }
+                val kid = header["kid"]?.jsonPrimitive?.contentOrNull
+                    ?: error("SIWC identity token has no key ID")
+                val jwksRequest = Request.Builder().url(JWKS_ENDPOINT).get().build()
+                val keys = http.newCall(jwksRequest).await().use { response ->
+                    if (!response.isSuccessful) error("Unable to retrieve SIWC signing keys (HTTP ${response.code})")
+                    Json.parseToJsonElement(response.body.string()).jsonObject["keys"]?.jsonArray
+                        ?: error("Invalid SIWC signing-key document")
+                }
+                val jwk = keys.firstOrNull { it.jsonObject["kid"]?.jsonPrimitive?.contentOrNull == kid }
+                    ?.jsonObject ?: error("Unknown SIWC identity-token signing key")
+                require(jwk["kty"]?.jsonPrimitive?.contentOrNull == "RSA") { "Invalid SIWC signing-key type" }
+                val modulus = decoder.decode(jwk["n"]!!.jsonPrimitive.content)
+                val exponent = decoder.decode(jwk["e"]!!.jsonPrimitive.content)
+                val publicKey = KeyFactory.getInstance("RSA").generatePublic(
+                    RSAPublicKeySpec(BigInteger(1, modulus), BigInteger(1, exponent))
+                )
+                val verifier = Signature.getInstance("SHA256withRSA")
+                verifier.initVerify(publicKey)
+                verifier.update("${parts[0]}.${parts[1]}".toByteArray(Charsets.US_ASCII))
+                require(verifier.verify(decoder.decode(parts[2]))) { "SIWC identity-token signature is invalid" }
+        
+                val claims = Json.parseToJsonElement(String(decoder.decode(parts[1]))).jsonObject
+                require(claims["iss"]?.jsonPrimitive?.contentOrNull == ISSUER) {
+                    "SIWC identity-token issuer mismatch"
+                }
+                val audienceMatches = when (val aud = claims["aud"]) {
+                    is kotlinx.serialization.json.JsonPrimitive -> aud.contentOrNull == expectedClientId
+                    is JsonArray -> aud.any { it.jsonPrimitive.contentOrNull == expectedClientId }
+                    else -> false
+                }
+                require(audienceMatches) { "SIWC identity-token audience mismatch" }
+                if (claims["aud"] is JsonArray && (claims["aud"] as JsonArray).size > 1) {
+                    require(claims["azp"]?.jsonPrimitive?.contentOrNull == expectedClientId) {
+                        "SIWC identity-token authorized party mismatch"
+                    }
+                }
+                require((claims["exp"]?.jsonPrimitive?.longOrNull ?: 0L) > nowSeconds) {
+                    "SIWC identity token has expired"
+                }
+                require(claims["nonce"]?.jsonPrimitive?.contentOrNull == expectedNonce) {
+                    "SIWC identity-token nonce mismatch"
+                }
+                val subject = claims["sub"]?.jsonPrimitive?.contentOrNull
+                    ?.takeIf { it.isNotBlank() } ?: error("SIWC identity token has no subject")
+                val email = claims["email"]?.jsonPrimitive?.contentOrNull
+                return VerifiedIdentity(subject, email, idToken)
+    }
     }
 
     fun toCredential(
