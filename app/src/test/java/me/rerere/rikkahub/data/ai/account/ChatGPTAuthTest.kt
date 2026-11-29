@@ -134,4 +134,117 @@ class ChatGPTAuthTest {
         assertEquals(registration, merged.registration)
     }
 
+    
+    @Test
+    fun `identity token verifier validates RSA signature and claims`() {
+        val fixture = IdentityTokenFixture()
+        val verified = ChatGPTAuth.verifyIdTokenWithJwks(
+            fixture.token(),
+            fixture.jwks,
+            "client-1",
+            "nonce-1",
+            1_000L,
+        )
+        assertEquals("subject-1", verified.subject)
+        assertEquals("person@example.com", verified.email)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `identity token verifier rejects a tampered signature`() {
+        val fixture = IdentityTokenFixture()
+        ChatGPTAuth.verifyIdTokenWithJwks(
+            fixture.token(tamperSignature = true), fixture.jwks, "client-1", "nonce-1", 1_000L,
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `identity token verifier rejects unknown signing key`() {
+        val fixture = IdentityTokenFixture()
+        ChatGPTAuth.verifyIdTokenWithJwks(
+            fixture.token(kid = "unknown"), fixture.jwks, "client-1", "nonce-1", 1_000L,
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `identity token verifier rejects wrong issuer`() {
+        val fixture = IdentityTokenFixture()
+        ChatGPTAuth.verifyIdTokenWithJwks(
+            fixture.token(issuer = "https://attacker.example"), fixture.jwks, "client-1", "nonce-1", 1_000L,
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `identity token verifier rejects wrong audience`() {
+        val fixture = IdentityTokenFixture()
+        ChatGPTAuth.verifyIdTokenWithJwks(
+            fixture.token(audience = "other-client"), fixture.jwks, "client-1", "nonce-1", 1_000L,
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `identity token verifier requires authorized party for multiple audiences`() {
+        val fixture = IdentityTokenFixture()
+        ChatGPTAuth.verifyIdTokenWithJwks(
+            fixture.token(audience = """["client-1","other"]""", authorizedParty = "other"),
+            fixture.jwks, "client-1", "nonce-1", 1_000L,
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `identity token verifier rejects expired token`() {
+        val fixture = IdentityTokenFixture()
+        ChatGPTAuth.verifyIdTokenWithJwks(
+            fixture.token(expiry = 999L), fixture.jwks, "client-1", "nonce-1", 1_000L,
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `identity token verifier rejects nonce mismatch`() {
+        val fixture = IdentityTokenFixture()
+        ChatGPTAuth.verifyIdTokenWithJwks(
+            fixture.token(), fixture.jwks, "client-1", "wrong", 1_000L,
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `identity token verifier rejects unsupported algorithm`() {
+        val fixture = IdentityTokenFixture()
+        ChatGPTAuth.verifyIdTokenWithJwks(
+            fixture.token(algorithm = "none"), fixture.jwks, "client-1", "nonce-1", 1_000L,
+        )
+    }
+
+    private class IdentityTokenFixture {
+        private val keyPair = java.security.KeyPairGenerator.getInstance("RSA").apply {
+            initialize(2048)
+        }.generateKeyPair()
+        private val publicKey = keyPair.public as java.security.interfaces.RSAPublicKey
+        private val encoder = java.util.Base64.getUrlEncoder().withoutPadding()
+        private fun encode(value: ByteArray) = encoder.encodeToString(value)
+        private fun unsigned(value: java.math.BigInteger) =
+            value.toByteArray().let { if (it.first() == 0.toByte()) it.copyOfRange(1, it.size) else it }
+
+        val jwks = """{"keys":[{"kty":"RSA","kid":"key-1","n":"${encode(unsigned(publicKey.modulus))}","e":"${encode(unsigned(publicKey.publicExponent))}"}]}"""
+
+        fun token(
+            kid: String = "key-1",
+            algorithm: String = "RS256",
+            issuer: String = ChatGPTAuth.ISSUER,
+            audience: String = "\"client-1\"",
+            authorizedParty: String? = null,
+            expiry: Long = 2_000L,
+            tamperSignature: Boolean = false,
+        ): String {
+            val header = """{"alg":"$algorithm","kid":"$kid"}"""
+            val claims = """{"iss":"$issuer","aud":$audience${authorizedParty?.let { ",\"azp\":\"$it\"" } ?: ""},"exp":$expiry,"nonce":"nonce-1","sub":"subject-1","email":"person@example.com"}"""
+            val signingInput = "${encode(header.toByteArray())}.${encode(claims.toByteArray())}"
+            val signer = java.security.Signature.getInstance("SHA256withRSA").apply {
+                initSign(keyPair.private)
+                update(signingInput.toByteArray(Charsets.US_ASCII))
+            }
+            val signature = signer.sign().also { if (tamperSignature) it[0] = (it[0].toInt() xor 1).toByte() }
+            return "$signingInput.${encode(signature)}"
+        }
+    }
+
 }
