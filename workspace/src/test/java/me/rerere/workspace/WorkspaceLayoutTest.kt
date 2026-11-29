@@ -63,7 +63,9 @@ class WorkspaceLayoutTest {
 
         val userThread = Thread {
             try {
-                manager.withRootfsLease("ws") { Unit }
+                manager.withRootfsLease("ws") {
+                    manager.ensureWorkspace("ws")
+                }
             } catch (error: Throwable) {
                 failure.set(error)
             } finally {

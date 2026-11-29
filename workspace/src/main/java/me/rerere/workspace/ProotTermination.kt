@@ -26,7 +26,9 @@ internal fun terminateProot(process: Process, pidFile: File, graceMillis: Long =
     val pids = readPids(process, pidFile)
     if (pids == null) {
         process.destroyForcibly()
-        process.waitFor(KILL_WAIT_MS, TimeUnit.MILLISECONDS)
+        check(process.waitFor(KILL_WAIT_MS, TimeUnit.MILLISECONDS)) {
+            "PRoot process did not exit after forced termination"
+        }
         return
     }
     val (shellPid, prootPid) = pids
@@ -40,7 +42,9 @@ internal fun terminateProot(process: Process, pidFile: File, graceMillis: Long =
         if (process.waitFor(KILL_ROUND_WAIT_MS, TimeUnit.MILLISECONDS)) return
     }
     process.destroyForcibly()
-    process.waitFor(KILL_WAIT_MS, TimeUnit.MILLISECONDS)
+    check(process.waitFor(KILL_WAIT_MS, TimeUnit.MILLISECONDS)) {
+        "PRoot process did not exit after forced termination"
+    }
 }
 
 // 刚启动时 shell 可能还没写入进程号, 稍等片刻
