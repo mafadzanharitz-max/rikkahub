@@ -3,6 +3,7 @@ package me.rerere.ai.provider.providers.chatgpt
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import me.rerere.ai.core.Tool
 import me.rerere.ai.provider.ChatGPTRegistration
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelAbility
@@ -73,6 +74,32 @@ class ChatGPTProviderTest {
         )
         assertNull(body["prompt_cache_key"])
         assertNull(body["include"])
+    }
+
+    @Test
+    fun `SIWC function tools are grouped in the required namespace`() {
+        val tool = Tool(
+            name = "get_current_time",
+            description = "Get the current date and time.",
+            execute = { emptyList() },
+        )
+        val body = siwcBody(
+            messages = listOf(UIMessage.user("Use the time tool.")),
+            params = TextGenerationParams(
+                model = Model(
+                    modelId = "gpt-5.5",
+                    abilities = listOf(ModelAbility.TOOL),
+                ),
+                tools = listOf(tool),
+            ),
+        )
+        val namespace = body["tools"]!!.jsonArray.single().jsonObject
+        assertEquals("namespace", namespace["type"]!!.jsonPrimitive.content)
+        assertEquals("rikkahub", namespace["name"]!!.jsonPrimitive.content)
+        val functions = namespace["tools"]!!.jsonArray
+        assertEquals(1, functions.size)
+        assertEquals("function", functions.single().jsonObject["type"]!!.jsonPrimitive.content)
+        assertEquals("get_current_time", functions.single().jsonObject["name"]!!.jsonPrimitive.content)
     }
 
     @Test

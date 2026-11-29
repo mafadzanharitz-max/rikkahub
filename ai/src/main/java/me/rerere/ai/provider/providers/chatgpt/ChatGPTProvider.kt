@@ -35,6 +35,7 @@ internal val SIWC_CAPABILITIES = ResponseProviderCapabilities(
     supportsSamplingParams = false,
     supportsCustomBody = false,
     supportsPromptCacheKey = false,
+    functionToolsNamespace = "rikkahub",
 )
 
 class ChatGPTProvider(

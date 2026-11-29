@@ -277,16 +277,16 @@ class ResponseAPI(
                 params.sessionId?.let { put("prompt_cache_key", it) }
             }
 
-            // tools
-            // Response API 的 tools 是扁平数组, 函数工具和内置工具可以共存, 必须写在同一个 key 下,
-            // 否则后写入的会覆盖前者
+            // Tools supported by this endpoint must share one array. SIWC additionally
+            // requires custom functions to be grouped in a namespace (or supplied via
+            // additional_tools); other Responses providers retain their flat function list.
             val useFunctionTools =
                 params.model.abilities.contains(ModelAbility.TOOL) && params.tools.isNotEmpty()
             if (useFunctionTools || params.model.tools.isNotEmpty()) {
                 putJsonArray("tools") {
                     if (useFunctionTools) {
-                        params.tools.forEach { tool ->
-                            add(buildJsonObject {
+                        val functionTools = params.tools.map { tool ->
+                            buildJsonObject {
                                 put("type", "function")
                                 put("name", tool.name)
                                 put("description", tool.description)
@@ -296,13 +296,25 @@ class ResponseAPI(
                                         tool.parameters()
                                     )
                                 )
-                                // Response API 不传 strict 时默认按严格模式处理, 会把 schema 里的可选字段全部变成必填,
-                                // 模型只能给本应省略的字段硬填默认值 (0 / "" / []), 导致工具参数校验失败
+                                // Response API strict mode otherwise turns optional schema fields into required.
                                 put("strict", false)
+                            }
+                        }
+                        val namespace = capabilities.functionToolsNamespace
+                        if (namespace != null) {
+                            add(buildJsonObject {
+                                put("type", "namespace")
+                                put("name", namespace)
+                                put("description", "Tools provided by RikkaHub on this device.")
+                                put("tools", buildJsonArray {
+                                    functionTools.forEach { add(it) }
+                                })
                             })
+                        } else {
+                            functionTools.forEach { add(it) }
                         }
                     }
-                    // built-in tools
+                    // Built-in tools remain top-level entries beside any function namespace.
                     params.model.tools.forEach { builtInTool ->
                         when (builtInTool) {
                             BuiltInTools.Search -> {
@@ -780,6 +792,8 @@ internal data class ResponseProviderCapabilities(
     val supportsSamplingParams: Boolean = true,
     val supportsCustomBody: Boolean = true,
     val supportsPromptCacheKey: Boolean = true,
+    // Some gateways require custom functions to be grouped in a named namespace.
+    val functionToolsNamespace: String? = null,
     // 非推理模型也请求加密推理内容：不保存会话时，自带推理的模型要靠它接上多轮推理
     val alwaysIncludeEncryptedContent: Boolean = false,
     // 推理档位对应的 reasoning.effort（参数依次是档位、模型 id），返回 null 时不带
