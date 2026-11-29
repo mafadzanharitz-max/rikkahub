@@ -70,3 +70,19 @@ Dokumentasi audit dan playbook diperbarui agar selaras dengan bukti #247 dan sou
 ## Kriteria pembukaan kembali
 
 Buka kembali Release gate hanya jika ditemukan regresi nyata pada instalasi, startup, retensi data, kompatibilitas Android API 27, native ABI, atau signing; atau jika ada perubahan source yang memerlukan verifikasi Release baru.
+
+## Catatan insiden CI #243–#247 — Document XML parser
+
+Investigasi log workflow dan perbandingan source pada 2026-11-29 memastikan rangkaian kegagalan berikut:
+
+| Run | Commit | Hasil dan penyebab |
+|---|---|---|
+| [#243](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/46271079820) | `40f387929fb92ab944afc65a56790b7aefb93617` | `docxOutputIsBoundedWhileParsing` dan `epubOutputBudgetIsSharedAcrossChapters` gagal pada `:document:testDebugUnitTest`. |
+| [#244](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/46271802396) | `ddf66af3bfd09366d300cbe8f8d296c1f9980fb7` | Dua tes parser yang sama tetap gagal. |
+| [#245](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/46273053410) | `79a338509b0a3ffe6659ed1d1128fd1b59565062` | Diagnostik tes menunjukkan `XmlPullParserFactory.newInstance() not mocked` untuk DOCX dan EPUB. Tes JVM memakai Android framework stub tanpa implementasi provider XML Pull. |
+| [#246](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/46274793677) | `a119fe40d6e747b688b9eee2a1cee23a9a7ce2b8` | Dependensi provider XML Pull untuk JVM test ditambahkan; tes DOCX lolos, tetapi tes EPUB masih gagal karena `FEATURE_PROCESS_DOCDECL` dipaksa meskipun provider dapat tidak mendukung fitur opsional tersebut. |
+| [#247](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/46275436210) | `899a81d213e05a259b2ea850c1db4200a73fd667` | Pemanggilan `setFeature(FEATURE_PROCESS_DOCDECL, false)` dihapus; default API adalah `false`. Tes `:document:testDebugUnitTest` dan Release workflow sukses. Pengguna juga mengonfirmasi install-over aman dan data lama tetap utuh. |
+
+**Kesimpulan:** penyebab #243–#245 adalah lingkungan unit test JVM yang tidak menyediakan implementasi `XmlPullParserFactory`; #246 mengatasi ketiadaan provider tes tersebut tetapi mengungkap ketergantungan EPUB pada fitur opsional yang tidak portabel. Perubahan #247 menyelesaikan masalah yang teramati. Keempat run mencatat langkah instalasi web UI pnpm sukses; kegagalan terjadi pada unit test Gradle, bukan pnpm.
+
+**Pencegahan regresi:** pertahankan provider XML Pull sebagai `testImplementation` untuk tes JVM dan jangan memaksa fitur parser opsional yang tidak dijamin didukung provider. Jangan mengubah konfigurasi pnpm berdasarkan insiden ini; penyebab bypass lockfile tetap merupakan isu terpisah yang belum diketahui.
