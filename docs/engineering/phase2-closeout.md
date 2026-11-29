@@ -46,10 +46,10 @@ Tidak ada blocker Release gate #247 yang tersisa berdasarkan kriteria build, ABI
 Item berikut bukan kegagalan Release #247, tetapi tetap belum boleh diklaim selesai:
 
 1. **SIWC live acceptance:** belum ada bukti live registration dan inference mencapai `response.completed`. Unit test verifier RSA/JWKS sekarang tersedia; lihat `docs/security/SIWC_COMPATIBILITY_AUDIT.md`.
-2. **SIWC refresh/revocation lifecycle:** request-shape tests ada, tetapi rotasi refresh token dan remote revocation belum dibuktikan melalui controlled HTTP lifecycle tests atau layanan live.
+2. **SIWC live refresh/revocation acceptance:** deterministic mock-HTTP lifecycle tests already cover rotated-token persistence, cancellation, sign-out ordering, revocation-before-local-clear, and remote-revocation failure reporting in `ProviderAccountManagerTest`. Live OpenAI refresh/revocation behavior remains unverified.
 3. **MCP OAuth live acceptance:** DNS, issuer, dan endpoint policy tests tersedia; live authorization dan token exchange belum diverifikasi.
 4. **RootFS production interruption:** unit test mensimulasikan recovery setelah rename/interupsi pada direktori sementara. Jangan menyamakan simulasi tersebut dengan penghentian proses saat instalasi RootFS produksi pada perangkat.
-5. **Web UI dependency reproducibility:** workflow masih menjalankan `pnpm install --lockfile=false` walaupun `web-ui/pnpm-lock.yaml` ada. Penyebab ketidakcocokan lockfile perlu ditelusuri sebelum mengaktifkan frozen-lockfile.
+5. **Web UI dependency reproducibility:** workflow masih menjalankan `pnpm install --lockfile=false`. Lockfile memakai format `9.0` dan workflow mem-pin pnpm `9.15.9`; format v9.0 sendiri bukan penjelasan yang cukup untuk bypass tersebut. Pesan error pnpm asli tidak tercatat, jadi penyebab tetap belum diketahui. Ambil error melalui diagnosis remote terisolasi sebelum mengubah perintah instalasi.
 6. **Notifikasi privasi:** live notification masih dapat menampilkan potongan reasoning atau input tool ketika aplikasi di latar belakang. Tinjau eksposur lock-screen dan preferensi pengguna.
 7. **Audit keamanan yang belum diulang:** temuan CORS luas dan detail stack trace tool-agent dari audit lama belum diverifikasi ulang pada HEAD #247. Statusnya belum diketahui, bukan otomatis fixed atau confirmed vulnerable.
 8. **Cakupan migrasi database:** beberapa migrasi historis memiliki instrumentation tests, tetapi cakupan seluruh jalur migrasi lama belum terbukti lengkap.

@@ -55,10 +55,12 @@ The same test class also covers registration URL parameters, returning-registrat
 
 **Correction to the previous audit:** deterministic cryptographic verifier tests are no longer missing. The tests are source/unit tests, not live OpenAI authentication tests. Several rejection tests use broad `Exception` expectations; exact failure-type assertions and explicit JWKS key-rotation coverage remain worthwhile test-quality improvements.
 
+`ProviderAccountManagerTest` also contains controlled mock-HTTP lifecycle coverage for refresh completion after caller cancellation, persistence of the rotated refresh token, sign-out serialization against refresh, revocation-before-local-clear, retry/reporting when remote revocation returns 5xx, and stale-account protection. These tests demonstrate the local lifecycle logic against a deterministic fake endpoint; they do **not** demonstrate that OpenAI's live endpoints accept the flow or that production revocation semantics are identical.
+
 ### P1 — external acceptance gaps, not confirmed source defects
 
 1. Perform one controlled live SIWC registration and inference acceptance test with an eligible account. CI cannot prove that the live service accepts registration or that inference reaches `response.completed`.
-2. Exercise refresh-token rotation and remote revocation against controlled HTTP responses, including transient failures and account switching. Request-shape coverage does not prove the full rotation/revocation lifecycle.
+2. Live refresh-token rotation and remote revocation acceptance remain unverified against OpenAI. The local lifecycle is already covered by deterministic mock-HTTP tests in `ProviderAccountManagerTest` (including rotation persistence, cancellation, sign-out ordering, and remote-revocation failure reporting). Do not duplicate those tests without a specific missing case.
 3. A separate live MCP OAuth authorization and token-exchange acceptance test is also not evidenced by the current unit tests. DNS, issuer, and endpoint policy tests do not substitute for a live provider handshake.
 
 Until these are completed, describe SIWC and MCP OAuth as **implemented with source/unit-test coverage, but not live end-to-end verified**.
@@ -74,7 +76,7 @@ The following earlier findings have materially changed since the previous audit:
 
 Items still requiring a focused review:
 - Live generation notifications can expose up to 200 characters of reasoning text or 100 characters of tool input while the app is backgrounded. The feature is user-toggleable; lock-screen exposure depends on device notification privacy settings.
-- The current ARMv7 workflow invokes `pnpm install --lockfile=false` even though `web-ui/pnpm-lock.yaml` exists. This bypasses the checked-in dependency lockfile; determine why the CI environment rejects it and restore reproducible lockfile-based installation in a separate, verified change.
+- The current ARMv7 workflow invokes `pnpm install --lockfile=false` even though `web-ui/pnpm-lock.yaml` exists. The lockfile declares format `9.0`, and the workflow pins pnpm `9.15.9`; pnpm's published lockfile specification identifies `9.0` as the v9 format. Therefore, the format number alone does not explain the bypass. The workflow comment does not include the original pnpm error, and the actual mismatch remains **unknown**. Capture the exact pnpm error in an isolated remote diagnostic before changing the install command; do not switch blindly to `--frozen-lockfile` or regenerate the dependency graph.
 - The previous broad-CORS and agent-tool stack-trace observations were not re-audited in this pass. Do not treat them as confirmed fixed or confirmed vulnerabilities without a fresh source review.
 
 These P2 items are not confirmed crashes, data loss, or exploitable vulnerabilities. Do not expand the current Release gate with arbitrary limits or behavior changes without a documented product decision and regression tests.
@@ -94,6 +96,8 @@ These P2 items are not confirmed crashes, data loss, or exploitable vulnerabilit
 - Models and inference: https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference
 - Preview limitations: https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
 - SIWC Terms: https://openai.com/policies/sign-in-with-chatgpt-terms/revisions/2026-11-04/
+- pnpm lockfile v9.0 specification: https://github.com/pnpm/spec/blob/master/lockfile/9.0.md
+- pnpm install/frozen-lockfile behavior: https://pnpm.io/cli/install
 
 ## Identity decision
 
