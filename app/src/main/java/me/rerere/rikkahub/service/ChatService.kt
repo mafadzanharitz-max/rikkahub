@@ -38,7 +38,6 @@ import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.ui.isEmptyInputMessage
-import me.rerere.common.android.Logging
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.ai.ChatRequestFactory
@@ -422,7 +421,7 @@ class ChatService(
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 // 无法确认引用时保留文件，避免误删。
-                Log.w(TAG, "Failed to clean queued attachments", e)
+                Log.w(TAG, "Failed to clean queued attachments (${e.javaClass.simpleName})")
             }
         }
     }
@@ -537,7 +536,7 @@ class ChatService(
                 if (queued.reply == null) _generationDoneFlow.emit(conversationId)
             } catch (e: Exception) {
                 queued.reply?.completeExceptionally(e)
-                e.printStackTrace()
+                Log.w(TAG, "Queued message processing failed (${e.javaClass.simpleName})")
                 reportFailure(session, e, R.string.error_title_send_message)
             }
         }
@@ -822,10 +821,8 @@ class ChatService(
             // 兜底取消 Live Update 通知（生成开始前失败时上面的 finally 不会执行）
             appEventBus.tryEmit(AppEvent.ChatGenerationEnded(conversationId, senderName, null))
             session.inbox.pause()
-            e.printStackTrace()
+            Log.w(TAG, "Generation failed (${e.javaClass.simpleName})")
             addError(e, conversationId, title = context.getString(R.string.error_title_generation))
-            Logging.log(TAG, "runTurn: $e")
-            Logging.log(TAG, e.stackTraceToString())
             return TurnResult.Failed
         }
     }
@@ -848,7 +845,6 @@ class ChatService(
         Log.w(
             TAG,
             "Provider connection failed, retrying in ${attempt.delay} (${attempt.retry}/${attempt.maxRetries})",
-            attempt.cause,
         )
     }
 
@@ -897,7 +893,7 @@ class ChatService(
                     expectedIncarnation = incarnation,
                 )
             }.onFailure {
-                it.printStackTrace()
+                Log.w(TAG, "Title generation failed (${it.javaClass.simpleName})")
                 addError(
                     error = it,
                     conversationId = conversationId,
@@ -929,7 +925,7 @@ class ChatService(
                     expectedIncarnation = incarnation,
                 )
             }.onFailure {
-                it.printStackTrace()
+                Log.w(TAG, "Suggestion generation failed (${it.javaClass.simpleName})")
             }
         }
     }
@@ -996,7 +992,7 @@ class ChatService(
                 clearSuggestions = false,
             ) { result ->
                 result.onFailure { e ->
-                    Log.w(TAG, "Auto compression failed", e)
+                    Log.w(TAG, "Auto compression failed (${e.javaClass.simpleName})")
                     // 这一轮的回复已经完成，压缩失败不暂停队列；取消时 addError 会忽略
                     addError(e, session.id, title = context.getString(R.string.error_title_auto_compress))
                 }
@@ -1069,7 +1065,7 @@ class ChatService(
             true
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            Log.w(TAG, "Mid-turn compression failed", e)
+            Log.w(TAG, "Mid-turn compression failed (${e.javaClass.simpleName})")
             addError(e, session.id, title = context.getString(R.string.error_title_auto_compress))
             false
         } finally {
