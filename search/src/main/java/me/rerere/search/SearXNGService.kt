@@ -1,6 +1,5 @@
 package me.rerere.search
 
-import android.util.Log
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -20,8 +19,6 @@ import okhttp3.Credentials
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import java.net.URLEncoder
-
-private const val TAG = "SearXNGService"
 
 object SearXNGService : SearchService<SearchServiceOptions.SearXNGOptions> {
     override val name: String = "SearXNG"
@@ -85,35 +82,29 @@ object SearXNGService : SearchService<SearchServiceOptions.SearXNGOptions> {
                 }
                 .build()
 
-            Log.i(TAG, "search: $url")
-
-            val response = httpClient.newCall(request).await()
-            if (response.isSuccessful) {
-                val bodyRaw = response.body.string()
-                val searchResponse = runCatching {
-                    json.decodeFromString<SearXNGResponse>(bodyRaw)
-                }.onFailure {
-                    it.printStackTrace()
-                    println("SearXNG response body: $bodyRaw")
-                    error("Failed to decode SearXNG response: ${it.message}")
-                }.getOrThrow()
-
-                // 转换为标准格式，取前 N 个结果
-                val items = searchResponse.results
-                    .take(commonOptions.resultSize)
-                    .map { result ->
-                        SearchResultItem(
-                            title = result.title,
-                            url = result.url,
-                            text = result.content
-                        )
+            httpClient.newCall(request).await().use { response ->
+                if (response.isSuccessful) {
+                    val searchResponse = try {
+                        json.decodeFromString<SearXNGResponse>(response.body.string())
+                    } catch (_: Exception) {
+                        error("Failed to decode SearXNG response")
                     }
 
-                return@withContext Result.success(SearchResult(items = items))
-            } else {
-                val errorBody = response.body?.string()
-                println("SearXNG API error: ${response.code} - $errorBody")
-                error("SearXNG request failed with status ${response.code}")
+                    // 转换为标准格式，取前 N 个结果
+                    val items = searchResponse.results
+                        .take(commonOptions.resultSize)
+                        .map { result ->
+                            SearchResultItem(
+                                title = result.title,
+                                url = result.url,
+                                text = result.content
+                            )
+                        }
+
+                    Result.success(SearchResult(items = items))
+                } else {
+                    error("SearXNG request failed with status ${response.code}")
+                }
             }
         }
     }
