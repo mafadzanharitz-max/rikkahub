@@ -86,3 +86,23 @@ Investigasi log workflow dan perbandingan source pada 2026-11-29 memastikan rang
 **Kesimpulan:** penyebab #243–#245 adalah lingkungan unit test JVM yang tidak menyediakan implementasi `XmlPullParserFactory`; #246 mengatasi ketiadaan provider tes tersebut tetapi mengungkap ketergantungan EPUB pada fitur opsional yang tidak portabel. Perubahan #247 menyelesaikan masalah yang teramati. Keempat run mencatat langkah instalasi web UI pnpm sukses; kegagalan terjadi pada unit test Gradle, bukan pnpm.
 
 **Pencegahan regresi:** pertahankan provider XML Pull sebagai `testImplementation` untuk tes JVM dan jangan memaksa fitur parser opsional yang tidak dijamin didukung provider. Jangan mengubah konfigurasi pnpm berdasarkan insiden ini; penyebab bypass lockfile tetap merupakan isu terpisah yang belum diketahui.
+
+
+## Audit CORS dan error agent/tool — 2026-11-29
+
+**CORS — temuan terkonfirmasi dan perbaikan source**
+
+- Sebelum patch, `web/src/main/java/me/rerere/rikkahub/web/Entry.kt` memasang Ktor CORS dengan `anyHost()` dan `anyMethod()`, serta mengizinkan header Authorization dan Content-Type.
+- Server aplikasi saat ini dibatasi ke `127.0.0.1` oleh `WebServerManager`; mode jaringan ditolak karena server belum menyediakan HTTPS. Pada mode localhost, auth provider juga memang tidak mewajibkan JWT.
+- Web UI memanggil API melalui path relatif `/api` (`web-ui/app/services/api.ts`), sehingga UI dan API berjalan pada origin yang sama. CORS tidak dibutuhkan untuk alur ini.
+- **Perbaikan:** hapus instalasi CORS wildcard dan hapus dependensi Ktor CORS yang tidak lagi dipakai. Request same-origin tetap berjalan; browser cross-origin tidak lagi menerima izin CORS dari server. Ini tidak menggantikan kebutuhan autentikasi atau pengamanan CSRF jika akses jaringan dibuka di masa depan.
+- Belum ada uji browser eksploitasi atau tes integrasi CORS khusus. Release CI diperlukan untuk memverifikasi kompilasi dan regresi umum; hasilnya harus dilaporkan terpisah dari uji browser.
+
+**Stack trace agent/tool — hasil source tracing**
+
+- `ai/src/main/java/me/rerere/ai/agent/AgentLoop.kt`: exception biasa dari eksekusi tool ditangkap dan diubah menjadi output generik `Tool execution failed.`; detail exception/stack trace tidak dimasukkan ke percakapan/model context.
+- `app/src/main/java/me/rerere/rikkahub/data/ai/mcp/McpManager.kt`: exception MCP SDK ditangkap dan hanya tipe error generik yang dikembalikan; remote response body, URL yang mungkin membawa kredensial, dan data otorisasi tidak diteruskan.
+- **Pembedaan penting:** `ChatService` masih menulis stack trace untuk kegagalan generation/provider tingkat atas ke log diagnostik Android dan buffer log internal. Jalur ini bukan output eksekusi tool. Privasi isi log diagnostik tetap perlu dipertahankan sebagai pemeriksaan terpisah; tidak ada dasar dari audit ini untuk menghapus seluruh diagnostik.
+- Audit source ini tidak membuktikan bahwa seluruh exception di semua subsystem aman atau bahwa log Android tidak pernah berisi data sensitif.
+
+**Batas verifikasi:** perubahan CORS belum diuji pada browser nyata. Tidak ada perubahan pada application ID, ABI, minSdk, signing, secrets, atau konfigurasi workflow.
