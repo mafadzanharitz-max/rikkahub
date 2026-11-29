@@ -208,21 +208,27 @@ internal class AgentLoop(
             ToolApprovalState.Pending -> error("Tool ${tool.toolCallId} is still waiting for approval")
         }
 
-    private suspend fun runTool(tool: UIMessagePart.Tool): List<UIMessagePart> = try {
-        val definition = findTool(tool.toolName) ?: error("Tool ${tool.toolName} not found")
-        val args = runCatching { json.parseToJsonElement(tool.input.ifBlank { "{}" }) }
-            .getOrElse { error("Invalid tool arguments JSON for ${tool.toolName}") }
-        val output = definition.executeWithApproval?.invoke(
-            args,
-            tool.approvalState == ToolApprovalState.Approved,
-        ) ?: definition.execute(args)
-        output.ifEmpty { listOf(UIMessagePart.Text(EMPTY_TOOL_OUTPUT)) }
-    } catch (e: CancellationException) {
-        // 取消必须向上传播，否则停止生成会被误报为工具执行错误
-        throw e
-    } catch (_: Throwable) {
-        // Exception detail may contain secrets, tool arguments, or local paths; keep it out of model context.
-        errorOutput("Tool execution failed.")
+    private suspend fun runTool(tool: UIMessagePart.Tool): List<UIMessagePart> {
+        val definition = findTool(tool.toolName)
+            ?: return errorOutput("Tool ${tool.toolName} not found")
+        val args = try {
+            json.parseToJsonElement(tool.input.ifBlank { "{}" })
+        } catch (_: Exception) {
+            return errorOutput("Invalid tool arguments JSON for ${tool.toolName}")
+        }
+        return try {
+            val output = definition.executeWithApproval?.invoke(
+                args,
+                tool.approvalState == ToolApprovalState.Approved,
+            ) ?: definition.execute(args)
+            output.ifEmpty { listOf(UIMessagePart.Text(EMPTY_TOOL_OUTPUT)) }
+        } catch (e: CancellationException) {
+            // 取消必须向上传播，否则停止生成会被误报为工具执行错误
+            throw e
+        } catch (_: Throwable) {
+            // Exception detail may contain secrets, tool arguments, or local paths; keep it out of model context.
+            errorOutput("Tool execution failed.")
+        }
     }
 
     private fun findTool(name: String) = request.tools.find { it.name == name }
