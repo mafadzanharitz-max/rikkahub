@@ -225,8 +225,9 @@ internal class AgentLoop(
         } catch (e: CancellationException) {
             // 取消必须向上传播，否则停止生成会被误报为工具执行错误
             throw e
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             // Exception detail may contain secrets, tool arguments, or local paths; keep it out of model context.
+            // Fatal JVM errors (for example OutOfMemoryError or LinkageError) must propagate.
             errorOutput("Tool execution failed.")
         }
     }

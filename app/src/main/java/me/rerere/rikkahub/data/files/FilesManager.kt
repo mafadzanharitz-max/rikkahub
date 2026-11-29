@@ -129,12 +129,9 @@ class FilesManager(
             runCatching {
                 val sourceName = getFileNameFromUri(uri) ?: uri.lastPathSegment ?: "file"
                 val sourceMime = getFileMimeType(uri)
-                val fileName = buildUuidFileName(displayName = sourceName, mimeType = sourceMime)
-                val file = dir.resolve(fileName)
+                val file = FileUtils.createUniqueFile(dir) { buildUuidFileName(sourceName, sourceMime) }
+                // Assign only after exclusive creation: cleanup must never delete a pre-existing file.
                 partialFile = file
-                if (!file.exists()) {
-                    file.createNewFile()
-                }
                 val inputStream = context.contentResolver.openInputStream(uri)
                     ?: error("Failed to open input stream for $uri")
                 inputStream.use { input ->
@@ -175,15 +172,16 @@ class FilesManager(
         }
         byteArrays.forEach { byteArray ->
             require(byteArray.size.toLong() <= MAX_FILE_BYTES) { "File exceeds the 50 MiB limit" }
-            val fileName = buildUuidFileName(displayName = displayName, mimeType = mimeType)
-            val file = dir.resolve(fileName)
-            if (!file.exists()) {
-                file.createNewFile()
+            val file = FileUtils.createUniqueFile(dir) { buildUuidFileName(displayName, mimeType) }
+            try {
+                file.outputStream().use { outputStream ->
+                    outputStream.write(byteArray)
+                }
+            } catch (error: Throwable) {
+                file.delete()
+                throw error
             }
             val newUri = file.toUri()
-            file.outputStream().use { outputStream ->
-                outputStream.write(byteArray)
-            }
             trackManagedFile(
                 folder = FileFolders.UPLOAD,
                 file = file,

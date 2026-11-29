@@ -283,6 +283,21 @@ class AgentLoopTest {
     }
 
     @Test
+    fun `fatal errors from tools propagate instead of being converted to tool output`() = runTest {
+        provider.stream {
+            toolCall("call-1", "fatal")
+            finish()
+        }
+
+        val error = runCatching {
+            runToEnd(request(tools = listOf(tool("fatal") { throw AssertionError("fatal JVM error") })))
+        }.exceptionOrNull()
+
+        assertTrue(error is AssertionError)
+        assertEquals("fatal JVM error", error?.message)
+    }
+
+    @Test
     fun `invalid arguments and unknown tools are reported instead of executed`() = runTest {
         var executed = false
         val tools = listOf(tool("search") {
