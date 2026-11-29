@@ -15,26 +15,40 @@ private data class ManifestItem(
 object EpubParser {
     fun parse(file: File): String {
         return try {
+            requireDocumentFileSize(file.length(), MAX_ARCHIVE_INPUT_BYTES)
             ZipFile(file).use { zip ->
-                val opfPath = findOpfPath(zip)
+                val budget = DocumentReadBudget(MAX_DOCUMENT_EXPANDED_BYTES)
+                require(zip.size() <= MAX_DOCUMENT_ARCHIVE_ENTRIES) {
+                    "EPUB contains too many archive entries"
+                }
+                val opfPath = findOpfPath(zip, budget)
                     ?: return "Unable to find OPF file in EPUB"
                 val opfDir = opfPath.substringBeforeLast('/', "")
 
                 val opfEntry = zip.getEntry(opfPath)
                     ?: return "Unable to read OPF file in EPUB"
-                val (manifest, spine) = zip.getInputStream(opfEntry).use { parseOpf(it) }
+                val (manifest, spine) = zip.getInputStream(opfEntry).use {
+                    parseOpf(BudgetInputStream(it, budget))
+                }
+                require(spine.size <= MAX_DOCUMENT_ARCHIVE_ENTRIES) {
+                    "EPUB spine contains too many items"
+                }
 
                 val result = StringBuilder()
                 for (itemId in spine) {
+                    if (result.length >= MAX_DOCUMENT_TEXT_CHARS) break
                     val item = manifest[itemId] ?: continue
                     if (!item.mediaType.contains("html")) continue
 
                     val itemPath = if (opfDir.isEmpty()) item.href else "$opfDir/${item.href}"
                     val entry = zip.getEntry(itemPath) ?: continue
-                    val content = zip.getInputStream(entry).use { parseXhtml(it) }
+                    val content = zip.getInputStream(entry).use {
+                        parseXhtml(BudgetInputStream(it, budget))
+                    }
                     if (content.isNotBlank()) {
-                        result.append(content)
-                        result.append("\n\n")
+                        val remaining = MAX_DOCUMENT_TEXT_CHARS - result.length
+                        if (remaining > 0) result.append(content.take(remaining))
+                        if (result.length < MAX_DOCUMENT_TEXT_CHARS) result.append("\n\n")
                     }
                 }
 
@@ -45,9 +59,10 @@ object EpubParser {
         }
     }
 
-    private fun findOpfPath(zip: ZipFile): String? {
+    private fun findOpfPath(zip: ZipFile, budget: DocumentReadBudget): String? {
         val containerEntry = zip.getEntry("META-INF/container.xml") ?: return null
-        return zip.getInputStream(containerEntry).use { stream ->
+        return zip.getInputStream(containerEntry).use { rawStream ->
+            val stream = BudgetInputStream(rawStream, budget)
             val factory = XmlPullParserFactory.newInstance()
             factory.isNamespaceAware = true
             val parser = factory.newPullParser()

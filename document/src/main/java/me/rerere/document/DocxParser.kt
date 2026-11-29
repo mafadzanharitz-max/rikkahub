@@ -20,13 +20,23 @@ private data class ParagraphProperties(
 object DocxParser {
     fun parse(file: File): String {
         return try {
+            requireDocumentFileSize(file.length(), MAX_ARCHIVE_INPUT_BYTES)
             file.inputStream().use { fileInputStream ->
                 ZipInputStream(fileInputStream).use { zipStream ->
+                    val budget = DocumentReadBudget(MAX_DOCUMENT_EXPANDED_BYTES)
+                    val boundedStream = BudgetInputStream(zipStream, budget)
+                    var entryCount = 0
                     var entry = zipStream.nextEntry
                     while (entry != null) {
-                        if (entry.name == "word/document.xml") {
-                            return parseDocumentXml(zipStream)
+                        entryCount++
+                        require(entryCount <= MAX_DOCUMENT_ARCHIVE_ENTRIES) {
+                            "DOCX contains too many archive entries"
                         }
+                        if (entry.name == "word/document.xml") {
+                            return parseDocumentXml(boundedStream)
+                        }
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        while (boundedStream.read(buffer) != -1) Unit
                         entry = zipStream.nextEntry
                     }
                     "Unable to find document content in DOCX file"
@@ -63,7 +73,7 @@ object DocxParser {
                 parser.next()
             }
 
-            result.toString().trim()
+            result.toString().trim().take(MAX_DOCUMENT_TEXT_CHARS)
         } catch (e: Exception) {
             "Error parsing document XML: ${e.message}"
         }

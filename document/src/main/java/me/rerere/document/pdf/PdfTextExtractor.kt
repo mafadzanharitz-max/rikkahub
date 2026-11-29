@@ -204,8 +204,11 @@ internal class PdfTextExtractor(private val file: PdfFile) {
         if (streams.size == 1) return file.decodeStream(streams[0]) ?: ByteArray(0)
         // 多个内容流之间可能在任意 token 处切分，拼接时用换行分隔
         val out = java.io.ByteArrayOutputStream()
+        val maxPageContentBytes = 16 * 1024 * 1024
         for (s in streams) {
-            file.decodeStream(s)?.let { out.write(it) }
+            val decoded = file.decodeStream(s) ?: continue
+            if (out.size().toLong() + decoded.size + 1 > maxPageContentBytes) break
+            out.write(decoded)
             out.write('\n'.code)
         }
         return out.toByteArray()

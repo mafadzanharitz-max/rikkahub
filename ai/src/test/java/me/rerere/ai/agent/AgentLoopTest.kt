@@ -262,8 +262,8 @@ class AgentLoopTest {
     }
 
     @Test
-    fun `tool failures are reported to the model and the run continues`() = runTest {
-        val tools = listOf(tool("broken") { throw IllegalStateException("disk full") })
+    fun `tool failures are sanitized before being returned to the model and the run continues`() = runTest {
+        val tools = listOf(tool("broken") { throw IllegalStateException("private path /data/user/0/app/secret") })
         provider.stream {
             toolCall("call-1", "broken")
             finish()
@@ -276,8 +276,9 @@ class AgentLoopTest {
         val finished = runToEnd(request(tools = tools)).finished()
 
         val output = finished.message.tool("call-1").outputText()
-        assertTrue(output.contains("IllegalStateException"))
-        assertTrue(output.contains("disk full"))
+        assertTrue(output.contains("Tool execution failed"))
+        assertFalse(output.contains("IllegalStateException"))
+        assertFalse(output.contains("/data/user/0/app/secret"))
         assertEquals(AgentFinishReason.Completed, finished.reason)
     }
 

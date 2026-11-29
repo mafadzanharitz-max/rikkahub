@@ -6,7 +6,9 @@ import android.net.Uri
 import android.util.Log
 import androidx.core.net.toFile
 import androidx.core.net.toUri
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +35,12 @@ class FilesManager(
 ) {
     companion object {
         private const val TAG = "FilesManager"
+        private const val MAX_FILE_BYTES = 50L * 1024 * 1024
+        private const val MAX_IMAGE_BYTES = 20L * 1024 * 1024
+        private const val MAX_IMAGE_BASE64_CHARS = ((MAX_IMAGE_BYTES + 2) / 3) * 4
+        private const val IMAGE_CONNECT_TIMEOUT_MS = 15_000
+        private const val IMAGE_READ_TIMEOUT_MS = 20_000
+        private const val MAX_IMAGE_REDIRECTS = 5
     }
 
     suspend fun saveManagedFromUri(
@@ -44,17 +52,23 @@ class FilesManager(
         val resolvedName = displayName ?: getFileNameFromUri(uri) ?: "file"
         val resolvedMime = mimeType ?: getFileMimeType(uri) ?: "application/octet-stream"
         val target = createTargetFile(folder, resolvedName, resolvedMime)
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            target.outputStream().use { output ->
-                input.copyTo(output)
+        try {
+            val input = requireNotNull(context.contentResolver.openInputStream(uri)) {
+                "Unable to open selected file"
             }
+            input.use {
+                target.outputStream().use { output -> copyToBounded(it, output, MAX_FILE_BYTES) }
+            }
+            createManagedFileEntity(
+                folder = folder,
+                file = target,
+                displayName = resolvedName,
+                mimeType = resolvedMime,
+            )
+        } catch (error: Throwable) {
+            target.delete()
+            throw error
         }
-        createManagedFileEntity(
-            folder = folder,
-            file = target,
-            displayName = resolvedName,
-            mimeType = resolvedMime,
-        )
     }
 
     suspend fun saveManagedFromBytes(
@@ -63,6 +77,7 @@ class FilesManager(
         displayName: String,
         mimeType: String = "application/octet-stream",
     ): ManagedFileEntity = withContext(Dispatchers.IO) {
+        require(bytes.size.toLong() <= MAX_FILE_BYTES) { "File exceeds the 50 MiB limit" }
         val target = createTargetFile(folder, displayName, mimeType)
         target.writeBytes(bytes)
         createManagedFileEntity(
@@ -79,6 +94,7 @@ class FilesManager(
         displayName: String = "pasted_text.txt",
         mimeType: String = "text/plain",
     ): ManagedFileEntity = withContext(Dispatchers.IO) {
+        require(isUtf8WithinLimit(text, MAX_FILE_BYTES)) { "Text file exceeds the 50 MiB limit" }
         val target = createTargetFile(folder, displayName, mimeType)
         target.writeText(text)
         createManagedFileEntity(
@@ -109,11 +125,13 @@ class FilesManager(
             dir.mkdirs()
         }
         uris.forEach { uri ->
+            var partialFile: File? = null
             runCatching {
                 val sourceName = getFileNameFromUri(uri) ?: uri.lastPathSegment ?: "file"
                 val sourceMime = getFileMimeType(uri)
                 val fileName = buildUuidFileName(displayName = sourceName, mimeType = sourceMime)
                 val file = dir.resolve(fileName)
+                partialFile = file
                 if (!file.exists()) {
                     file.createNewFile()
                 }
@@ -121,7 +139,7 @@ class FilesManager(
                     ?: error("Failed to open input stream for $uri")
                 inputStream.use { input ->
                     file.outputStream().use { output ->
-                        input.copyTo(output)
+                        copyToBounded(input, output, MAX_FILE_BYTES)
                     }
                 }
                 val guessedMime = sourceMime ?: guessMimeType(file, sourceName)
@@ -133,6 +151,7 @@ class FilesManager(
                 )
                 newUris.add(file.toUri())
             }.onFailure {
+                partialFile?.delete()
                 it.printStackTrace()
                 Log.e(TAG, "createChatFilesByContents: Failed to save file from $uri", it)
                 Logging.log(
@@ -155,6 +174,7 @@ class FilesManager(
             dir.mkdirs()
         }
         byteArrays.forEach { byteArray ->
+            require(byteArray.size.toLong() <= MAX_FILE_BYTES) { "File exceeds the 50 MiB limit" }
             val fileName = buildUuidFileName(displayName = displayName, mimeType = mimeType)
             val file = dir.resolve(fileName)
             if (!file.exists()) {
@@ -183,8 +203,14 @@ class FilesManager(
                     when (part) {
                         is UIMessagePart.Image -> {
                             if (part.url.startsWith("data:image")) {
-                                val sourceByteArray = Base64.decode(part.url.substringAfter("base64,").toByteArray())
-                                val bitmap = BitmapFactory.decodeByteArray(sourceByteArray, 0, sourceByteArray.size)
+                                val encoded = part.url.substringAfter("base64,")
+                                require(encoded.length.toLong() <= MAX_IMAGE_BASE64_CHARS) {
+                                    "Image exceeds the 20 MiB limit"
+                                }
+                                val sourceByteArray = Base64.decode(encoded.toByteArray())
+                                val bitmap = requireNotNull(
+                                    BitmapFactory.decodeByteArray(sourceByteArray, 0, sourceByteArray.size)
+                                ) { "Unsupported or invalid image data" }
                                 val byteArray = FileUtils.compressBitmapToPng(bitmap)
                                 val urls = createChatFilesByByteArrays(listOf(byteArray))
                                 Log.i(
@@ -235,6 +261,9 @@ class FilesManager(
     }
 
     fun createChatTextFile(text: String): UIMessagePart.Document {
+        require(isUtf8WithinLimit(text, MAX_FILE_BYTES)) {
+            "Text file exceeds the 50 MiB limit"
+        }
         val dir = context.filesDir.resolve(FileFolders.UPLOAD)
         if (!dir.exists()) {
             dir.mkdirs()
@@ -271,7 +300,9 @@ class FilesManager(
             base64Data
         }
 
+        require(data.length.toLong() <= MAX_IMAGE_BASE64_CHARS) { "Image exceeds the 20 MiB limit" }
         val byteArray = Base64.decode(data.toByteArray())
+        require(byteArray.size.toLong() <= MAX_IMAGE_BYTES) { "Image exceeds the 20 MiB limit" }
         val file = File(filePath)
         file.parentFile?.mkdirs()
         file.writeBytes(byteArray)
@@ -291,40 +322,79 @@ class FilesManager(
         val activity = requireNotNull(activityContext.getActivity()) { "Activity not found" }
         when {
             image.startsWith("data:image") -> {
-                val byteArray = Base64.decode(image.substringAfter("base64,").toByteArray())
-                val bitmap = BitmapFactory.decodeByteArray(byteArray, 0, byteArray.size)
+                val encoded = image.substringAfter("base64,")
+                require(encoded.length.toLong() <= MAX_IMAGE_BASE64_CHARS) {
+                    "Image exceeds the 20 MiB limit"
+                }
+                val byteArray = Base64.decode(encoded.toByteArray())
+                val bitmap = requireNotNull(BitmapFactory.decodeByteArray(byteArray, 0, byteArray.size)) {
+                    "Unsupported or invalid image data"
+                }
                 activityContext.exportImage(activity, bitmap)
             }
 
             image.startsWith("file:") -> {
                 val file = image.toUri().toFile()
+                require(file.length() <= MAX_IMAGE_BYTES) { "Image exceeds the 20 MiB limit" }
                 activityContext.exportImageFile(activity, file)
             }
 
             image.startsWith("/") -> {
-                activityContext.exportImageFile(activity, File(image))
+                val file = File(image)
+                require(file.length() <= MAX_IMAGE_BYTES) { "Image exceeds the 20 MiB limit" }
+                activityContext.exportImageFile(activity, file)
             }
 
-            image.startsWith("http") -> {
-                runCatching {
-                    val url = URL(image)
-                    val connection = url.openConnection() as HttpURLConnection
-                    connection.connect()
-
-                    if (connection.responseCode == HttpURLConnection.HTTP_OK) {
-                        val bitmap = BitmapFactory.decodeStream(connection.inputStream)
-                        activityContext.exportImage(activity, bitmap)
-                    } else {
-                        Log.e(
-                            TAG,
-                            "saveMessageImage: Failed to download image from $image, response code: ${connection.responseCode}"
-                        )
-                    }
-                }.getOrNull()
+            else -> {
+                val url = URL(image)
+                val bytes = downloadImageBytes(url)
+                val bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size)) {
+                    "Unsupported or invalid image data"
+                }
+                activityContext.exportImage(activity, bitmap)
             }
-
-            else -> error("Invalid image format")
         }
+    }
+
+    private fun downloadImageBytes(initialUrl: URL): ByteArray {
+        var currentUrl = initialUrl
+        for (redirectCount in 0..MAX_IMAGE_REDIRECTS) {
+            require(currentUrl.protocol.equals("https", ignoreCase = true) ||
+                currentUrl.protocol.equals("http", ignoreCase = true)) { "Unsupported image URL protocol" }
+            val connection = currentUrl.openConnection() as HttpURLConnection
+            try {
+                connection.connectTimeout = IMAGE_CONNECT_TIMEOUT_MS
+                connection.readTimeout = IMAGE_READ_TIMEOUT_MS
+                connection.instanceFollowRedirects = false
+                connection.connect()
+                val responseCode = connection.responseCode
+                if (responseCode in 300..399) {
+                    require(redirectCount < MAX_IMAGE_REDIRECTS) { "Too many image redirects" }
+                    val location = requireNotNull(connection.getHeaderField("Location")) {
+                        "Image redirect has no Location header"
+                    }
+                    val nextUrl = URL(currentUrl, location)
+                    require(!(currentUrl.protocol.equals("https", true) &&
+                        nextUrl.protocol.equals("http", true))) { "Image redirect cannot downgrade HTTPS to HTTP" }
+                    currentUrl = nextUrl
+                    continue
+                }
+                require(responseCode == HttpURLConnection.HTTP_OK) {
+                    "Image download failed with HTTP $responseCode"
+                }
+                require(connection.contentLengthLong <= MAX_IMAGE_BYTES || connection.contentLengthLong < 0) {
+                    "Image exceeds the 20 MiB limit"
+                }
+                return connection.inputStream.use { input ->
+                    val output = ByteArrayOutputStream()
+                    copyToBounded(input, output, MAX_IMAGE_BYTES)
+                    output.toByteArray()
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }
+        throw IOException("Too many image redirects")
     }
 
     suspend fun syncFolder(folder: String = FileFolders.UPLOAD): SyncResult = withContext(Dispatchers.IO) {
@@ -507,6 +577,45 @@ class FilesManager(
 
     private fun guessMimeType(file: File, fileName: String): String =
         FileUtils.guessMimeType(file, fileName)
+}
+
+private fun isUtf8WithinLimit(value: String, maximumBytes: Long): Boolean {
+    var total = 0L
+    var index = 0
+    while (index < value.length) {
+        val character = value[index]
+        val bytes = when {
+            character.code <= 0x7F -> 1
+            character.code <= 0x7FF -> 2
+            character.isHighSurrogate() && index + 1 < value.length && value[index + 1].isLowSurrogate() -> {
+                index++
+                4
+            }
+            else -> 3
+        }
+        total += bytes
+        if (total > maximumBytes) return false
+        index++
+    }
+    return true
+}
+
+private fun copyToBounded(
+    input: java.io.InputStream,
+    output: java.io.OutputStream,
+    maximumBytes: Long,
+) {
+    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    var total = 0L
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        total += count
+        if (total > maximumBytes) {
+            throw IOException("File exceeds the ${maximumBytes / (1024 * 1024)} MiB limit")
+        }
+        output.write(buffer, 0, count)
+    }
 }
 
 data class SyncResult(

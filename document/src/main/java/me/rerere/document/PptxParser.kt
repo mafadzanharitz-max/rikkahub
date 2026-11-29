@@ -16,16 +16,25 @@ private data class SlideContent(
 object PptxParser {
     fun parse(file: File): String {
         return try {
+            requireDocumentFileSize(file.length(), MAX_ARCHIVE_INPUT_BYTES)
             ZipFile(file).use { zipFile ->
+                val budget = DocumentReadBudget(MAX_DOCUMENT_EXPANDED_BYTES)
+                val archiveEntries = zipFile.entries().toList()
+                require(archiveEntries.size <= MAX_DOCUMENT_ARCHIVE_ENTRIES) {
+                    "PPTX contains too many archive entries"
+                }
                 val slides = mutableListOf<SlideContent>()
 
                 // Find all slide XML files and sort them by number
-                val slideEntries = zipFile.entries().toList()
+                val slideEntries = archiveEntries
                     .filter { it.name.matches(Regex("ppt/slides/slide\\d+\\.xml")) }
                     .sortedBy { entry ->
                         entry.name.substringAfter("slide").substringBefore(".xml").toIntOrNull() ?: 0
                     }
 
+                require(slideEntries.size <= MAX_PRESENTATION_SLIDES) {
+                    "PPTX contains too many slides"
+                }
                 if (slideEntries.isEmpty()) {
                     return "No slides found in PPTX file"
                 }
@@ -34,14 +43,14 @@ object PptxParser {
                 slideEntries.forEachIndexed { index, entry ->
                     val slideNumber = index + 1
                     val slideContent = zipFile.getInputStream(entry).use { stream ->
-                        parseSlideXml(stream)
+                        parseSlideXml(BudgetInputStream(stream, budget))
                     }
 
                     // Try to get notes for this slide
                     val notesEntry = zipFile.getEntry("ppt/notesSlides/notesSlide${slideNumber}.xml")
                     val notes = if (notesEntry != null) {
                         zipFile.getInputStream(notesEntry).use { stream ->
-                            parseNotesXml(stream)
+                            parseNotesXml(BudgetInputStream(stream, budget))
                         }
                     } else ""
 
@@ -49,7 +58,7 @@ object PptxParser {
                 }
 
                 // Format output
-                formatOutput(slides)
+                formatOutput(slides).take(MAX_DOCUMENT_TEXT_CHARS)
             }
         } catch (e: Exception) {
             "Error parsing PPTX file: ${e.message}"
