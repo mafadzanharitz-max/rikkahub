@@ -54,6 +54,41 @@ class WorkspaceLayoutTest {
     }
 
     @Test
+    fun workspaceInitializationWaitsUntilMaintenanceReleasesAdmission() {
+        val baseDir = tempFolder.newFolder("workspace-init-gate")
+        val manager = WorkspaceManager(baseDir = baseDir)
+        val maintenance = manager.requestRootfsMaintenance("ws")
+        val finished = java.util.concurrent.CountDownLatch(1)
+        val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+
+        val userThread = Thread {
+            try {
+                manager.withRootfsLease("ws") { Unit }
+            } catch (error: Throwable) {
+                failure.set(error)
+            } finally {
+                finished.countDown()
+            }
+        }.apply { start() }
+
+        try {
+            assertFalse(manager.workspaceDir("ws").exists())
+            assertFalse(finished.await(100, java.util.concurrent.TimeUnit.MILLISECONDS))
+            assertFalse(manager.workspaceDir("ws").exists())
+
+            maintenance.close()
+            assertTrue(finished.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            failure.get()?.let { throw AssertionError("Workspace initialization failed", it) }
+            assertTrue(manager.filesDir("ws").isDirectory)
+            assertTrue(manager.linuxDir("ws").isDirectory)
+            assertTrue(manager.tempDir("ws").isDirectory)
+        } finally {
+            maintenance.close()
+            userThread.join(2_000)
+        }
+    }
+
+    @Test
     fun deeperApprovalMountOverridesWritableParent() {
         val manager = WorkspaceManager(baseDir = tempFolder.newFolder("workspaces"))
         val layout = manager.layout(

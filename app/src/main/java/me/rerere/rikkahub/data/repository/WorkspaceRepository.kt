@@ -60,13 +60,29 @@ class WorkspaceRepository(
         for (workspace in dao.getAll()) {
             if (!workspace.capabilities().localFiles) continue
             var recoveryError: String? = null
-            try {
-                rootfsInstaller.recoverBackup(workspace.root)
+            var validationError: String? = null
+            val maintenance = try {
+                manager.requestRootfsMaintenance(workspace.root)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
                 recoveryError = error.diagnosticMessage()
-                Log.e(TAG, "RootFS backup recovery failed: root=${workspace.root}", error)
+                null
+            }
+            if (maintenance != null) {
+                try {
+                    maintenance.awaitIdle()
+                    rootfsInstaller.recoverBackup(workspace.root, maintenance)
+                    // Recovery and validation must observe one stable RootFS generation.
+                    validationError = manager.rootfsValidationError(workspace.root)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    recoveryError = error.diagnosticMessage()
+                    Log.e(TAG, "RootFS backup recovery failed: root=${workspace.root}", error)
+                } finally {
+                    maintenance.close()
+                }
             }
             val dir = manager.workspaceDir(workspace.root)
             if (!dir.isDirectory) {
@@ -77,7 +93,6 @@ class WorkspaceRepository(
                 updateShellState(workspace.id, WorkspaceShellStatus.BROKEN.name, "RootFS backup recovery failed: $recoveryError")
                 continue
             }
-            val validationError = manager.rootfsValidationError(workspace.root)
             when (workspace.shellStatus) {
                 WorkspaceShellStatus.INSTALLING.name -> {
                     val hasRootfs = validationError == null
@@ -244,50 +259,58 @@ class WorkspaceRepository(
     suspend fun recoverRootfs(id: String): Boolean {
         val workspace = dao.getById(id) ?: return false
         if (!workspace.capabilities().rootfs) return false
-        return withContext(Dispatchers.IO) {
-            try {
-                rootfsInstaller.recoverBackup(workspace.root)
-                val validationError = manager.rootfsValidationError(workspace.root)
-                when (dao.getById(id)?.shellStatus) {
-                    WorkspaceShellStatus.INSTALLING.name -> {
-                        val hasRootfs = validationError == null
-                        updateShellState(
-                            id,
-                            if (hasRootfs) WorkspaceShellStatus.INTERRUPTED.name else WorkspaceShellStatus.BROKEN.name,
-                            if (hasRootfs) {
-                                "Installation was interrupted; the restored active RootFS passed validation and remains usable."
-                            } else {
-                                "Installation was interrupted and active RootFS validation failed: $validationError"
-                            },
-                        )
+        val maintenance = requestRootfsMaintenance(id) ?: return false
+        return try {
+            withContext(Dispatchers.IO) {
+                // Wait before entering the recovery/validation try block: if interrupted while
+                // waiting, do not validate a RootFS that may still be in use.
+                maintenance.awaitIdle()
+                try {
+                    rootfsInstaller.recoverBackup(workspace.root, maintenance)
+                    val validationError = manager.rootfsValidationError(workspace.root)
+                    when (dao.getById(id)?.shellStatus) {
+                        WorkspaceShellStatus.INSTALLING.name -> {
+                            val hasRootfs = validationError == null
+                            updateShellState(
+                                id,
+                                if (hasRootfs) WorkspaceShellStatus.INTERRUPTED.name else WorkspaceShellStatus.BROKEN.name,
+                                if (hasRootfs) {
+                                    "Installation was interrupted; the restored active RootFS passed validation and remains usable."
+                                } else {
+                                    "Installation was interrupted and active RootFS validation failed: $validationError"
+                                },
+                            )
+                        }
+                        WorkspaceShellStatus.INTERRUPTED.name -> if (validationError != null) {
+                            updateShellState(
+                                id, WorkspaceShellStatus.BROKEN.name,
+                                "The interrupted installation left an invalid active RootFS: $validationError",
+                            )
+                        }
+                        WorkspaceShellStatus.BROKEN.name -> if (validationError == null) {
+                            updateShellState(id, WorkspaceShellStatus.READY.name, null)
+                        } else updateShellState(id, WorkspaceShellStatus.BROKEN.name, "Active RootFS validation failed: $validationError")
+                        WorkspaceShellStatus.READY.name -> if (validationError != null) {
+                            updateShellState(id, WorkspaceShellStatus.BROKEN.name, "Active RootFS validation failed: $validationError")
+                        }
                     }
-                    WorkspaceShellStatus.INTERRUPTED.name -> if (validationError != null) {
-                        updateShellState(
-                            id, WorkspaceShellStatus.BROKEN.name,
-                            "The interrupted installation left an invalid active RootFS: $validationError",
-                        )
+                    validationError == null
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    val validationError = manager.rootfsValidationError(workspace.root)
+                    val reason = "RootFS backup recovery failed: ${error.diagnosticMessage()}"
+                    if (validationError == null) {
+                        updateShellState(id, WorkspaceShellStatus.READY.name, "$reason; the active RootFS still passed validation.")
+                        true
+                    } else {
+                        updateShellState(id, WorkspaceShellStatus.BROKEN.name, "$reason; active RootFS validation failed: $validationError")
+                        false
                     }
-                    WorkspaceShellStatus.BROKEN.name -> if (validationError == null) {
-                        updateShellState(id, WorkspaceShellStatus.READY.name, null)
-                    } else updateShellState(id, WorkspaceShellStatus.BROKEN.name, "Active RootFS validation failed: $validationError")
-                    WorkspaceShellStatus.READY.name -> if (validationError != null) {
-                        updateShellState(id, WorkspaceShellStatus.BROKEN.name, "Active RootFS validation failed: $validationError")
-                    }
-                }
-                validationError == null
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Throwable) {
-                val validationError = manager.rootfsValidationError(workspace.root)
-                val reason = "RootFS backup recovery failed: ${error.diagnosticMessage()}"
-                if (validationError == null) {
-                    updateShellState(id, WorkspaceShellStatus.READY.name, "$reason; the active RootFS still passed validation.")
-                    true
-                } else {
-                    updateShellState(id, WorkspaceShellStatus.BROKEN.name, "$reason; active RootFS validation failed: $validationError")
-                    false
                 }
             }
+        } finally {
+            maintenance.close()
         }
     }
 
@@ -330,55 +353,67 @@ class WorkspaceRepository(
     ): Boolean {
         val workspace = dao.getById(id) ?: return false
         require(workspace.capabilities().rootfs) { "Rootfs is not available for ${workspace.type} workspaces" }
-        updateShellState(workspace.id, WorkspaceShellStatus.INSTALLING.name, null)
+        val ownedMaintenance = if (maintenance == null) requestRootfsMaintenance(id) else null
+        val operationMaintenance = maintenance ?: ownedMaintenance
+            ?: error("Workspace is unavailable for RootFS maintenance")
         try {
-            runInterruptible(Dispatchers.IO) {
-                rootfsInstaller.install(workspace.root, url, onProgress, maintenance)
-            }
-            val validationError = manager.rootfsValidationError(workspace.root)
-            check(validationError == null) {
-                "RootFS activation completed, but the active RootFS failed validation: $validationError"
-            }
-            updateShellState(workspace.id, WorkspaceShellStatus.READY.name, null)
-            return true
-        } catch (e: CancellationException) {
-            withContext(NonCancellable) {
+            // Establish quiescence before changing shell status or reading the active image.
+            // The token remains held through post-install validation and all error handling.
+            runInterruptible(Dispatchers.IO) { operationMaintenance.awaitIdle() }
+            updateShellState(workspace.id, WorkspaceShellStatus.INSTALLING.name, null)
+            try {
+                runInterruptible(Dispatchers.IO) {
+                    rootfsInstaller.install(workspace.root, url, onProgress, operationMaintenance)
+                    val validationError = manager.rootfsValidationError(workspace.root)
+                    check(validationError == null) {
+                        "RootFS activation completed, but the active RootFS failed validation: $validationError"
+                    }
+                }
+                updateShellState(workspace.id, WorkspaceShellStatus.READY.name, null)
+                return true
+            } catch (e: CancellationException) {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    operationMaintenance.awaitIdle()
+                    val validationError = manager.rootfsValidationError(workspace.root)
+                    updateShellState(
+                        workspace.id, WorkspaceShellStatus.INTERRUPTED.name,
+                        if (validationError == null) {
+                            "RootFS installation was cancelled; the previous active RootFS passed validation and remains usable."
+                        } else {
+                            "RootFS installation was cancelled and the active RootFS failed validation: $validationError"
+                        },
+                    )
+                }
+                throw e
+            } catch (e: InterruptedException) {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    operationMaintenance.awaitIdle()
+                    val validationError = manager.rootfsValidationError(workspace.root)
+                    updateShellState(
+                        workspace.id, WorkspaceShellStatus.INTERRUPTED.name,
+                        if (validationError == null) {
+                            "RootFS installation was interrupted; the previous active RootFS passed validation and remains usable."
+                        } else {
+                            "RootFS installation was interrupted and the active RootFS failed validation: $validationError"
+                        },
+                    )
+                }
+                throw CancellationException("Rootfs install cancelled").also { it.initCause(e) }
+            } catch (e: Throwable) {
                 val validationError = manager.rootfsValidationError(workspace.root)
-                updateShellState(
-                    workspace.id, WorkspaceShellStatus.INTERRUPTED.name,
-                    if (validationError == null) {
-                        "RootFS installation was cancelled; the previous active RootFS passed validation and remains usable."
-                    } else {
-                        "RootFS installation was cancelled and the active RootFS failed validation: $validationError"
-                    },
+                val failure = e.diagnosticMessage()
+                Log.e(TAG, "installRootfs failed: workspace=${workspace.id}, root=${workspace.root}", e)
+                if (validationError == null) updateShellState(
+                    workspace.id, WorkspaceShellStatus.READY.name,
+                    "RootFS reinstall failed ($failure), but the existing active RootFS passed validation.",
+                ) else updateShellState(
+                    workspace.id, WorkspaceShellStatus.BROKEN.name,
+                    "RootFS installation failed ($failure); active RootFS validation failed: $validationError",
                 )
+                throw e
             }
-            throw e
-        } catch (e: InterruptedException) {
-            withContext(NonCancellable) {
-                val validationError = manager.rootfsValidationError(workspace.root)
-                updateShellState(
-                    workspace.id, WorkspaceShellStatus.INTERRUPTED.name,
-                    if (validationError == null) {
-                        "RootFS installation was interrupted; the previous active RootFS passed validation and remains usable."
-                    } else {
-                        "RootFS installation was interrupted and the active RootFS failed validation: $validationError"
-                    },
-                )
-            }
-            throw CancellationException("Rootfs install cancelled").also { it.initCause(e) }
-        } catch (e: Throwable) {
-            val validationError = manager.rootfsValidationError(workspace.root)
-            val failure = e.diagnosticMessage()
-            Log.e(TAG, "installRootfs failed: workspace=${workspace.id}, root=${workspace.root}", e)
-            if (validationError == null) updateShellState(
-                workspace.id, WorkspaceShellStatus.READY.name,
-                "RootFS reinstall failed ($failure), but the existing active RootFS passed validation.",
-            ) else updateShellState(
-                workspace.id, WorkspaceShellStatus.BROKEN.name,
-                "RootFS installation failed ($failure); active RootFS validation failed: $validationError",
-            )
-            throw e
+        } finally {
+            ownedMaintenance?.close()
         }
     }
 

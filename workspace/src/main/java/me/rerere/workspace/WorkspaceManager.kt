@@ -133,6 +133,16 @@ class WorkspaceManager(
         }
     }
 
+    /** Run workspace IO only after admission; maintenance cannot delete or replace its paths mid-operation. */
+    fun <T> withRootfsLease(root: String, block: () -> T): T {
+        val lease = acquireRootfsLease(root)
+        return try {
+            block()
+        } finally {
+            lease.close()
+        }
+    }
+
     fun ensureWorkspace(root: String): File {
         val dir = workspaceDir(root)
         filesDir(root).mkdirs()
@@ -327,13 +337,11 @@ class WorkspaceManager(
         shellCompatibilityMode: Boolean = false,
         extraMounts: List<WorkspaceBindMount> = emptyList(),
     ): WorkspaceCommandResult {
-        val lease = acquireRootfsLease(root)
-        return try {
+        return withRootfsLease(root) {
+            ensureWorkspace(root)
             shellRunner.execute(
                 shellContext(root, command, cwd, timeoutMillis, stdin, shellCompatibilityMode, extraMounts)
             )
-        } finally {
-            lease.close()
         }
     }
 
@@ -347,6 +355,7 @@ class WorkspaceManager(
     ): WorkspaceBackgroundCommand {
         val lease = acquireRootfsLease(root)
         return try {
+            ensureWorkspace(root)
             LeasedWorkspaceBackgroundCommand(
                 shellRunner.startBackground(
                     shellContext(root, command, cwd, 0, null, shellCompatibilityMode, extraMounts),

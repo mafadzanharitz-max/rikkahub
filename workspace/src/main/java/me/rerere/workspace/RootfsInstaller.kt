@@ -60,7 +60,8 @@ class RootfsInstaller(
     }
 
     /** Recover an interrupted installation before workspace integrity is evaluated. */
-    fun recoverBackup(root: String) = manager.withRootfsMaintenance(root) {
+    fun recoverBackup(root: String, maintenance: RootfsMaintenance? = null) =
+        manager.withRootfsMaintenance(root, maintenance) {
         recoverRootfsBackup(
             manager.linuxDir(root),
             File(manager.tempDir(root), "rootfs-backup"),

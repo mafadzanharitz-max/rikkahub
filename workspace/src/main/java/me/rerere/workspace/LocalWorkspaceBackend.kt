@@ -16,49 +16,39 @@ class LocalWorkspaceBackend(
 
     override fun shell(): String = manager.rootfsShell(root)
 
-    override fun listFiles(area: WorkspaceStorageArea, path: String): List<WorkspaceFileEntry> {
-        manager.ensureWorkspace(root)
-        return manager.listFiles(root, path, area)
-    }
+    override fun listFiles(area: WorkspaceStorageArea, path: String): List<WorkspaceFileEntry> =
+        manager.withRootfsLease(root) { manager.ensureWorkspace(root); manager.listFiles(root, path, area) }
 
-    override fun readText(path: String): String {
-        manager.ensureWorkspace(root)
-        return manager.readText(root, path)
-    }
+    override fun readText(path: String): String =
+        manager.withRootfsLease(root) { manager.ensureWorkspace(root); manager.readText(root, path) }
 
-    override fun writeText(path: String, text: String, overwrite: Boolean): WorkspaceFileEntry {
-        manager.ensureWorkspace(root)
-        return manager.writeText(root, path, text, overwrite)
-    }
+    override fun writeText(path: String, text: String, overwrite: Boolean): WorkspaceFileEntry =
+        manager.withRootfsLease(root) { manager.ensureWorkspace(root); manager.writeText(root, path, text, overwrite) }
 
     override fun importFile(
         area: WorkspaceStorageArea,
         destinationPath: String,
         fileName: String,
         inputStream: InputStream,
-    ): WorkspaceFileEntry {
+    ): WorkspaceFileEntry = manager.withRootfsLease(root) {
         manager.ensureWorkspace(root)
-        return manager.importFile(root, destinationPath, area, fileName, inputStream)
+        manager.importFile(root, destinationPath, area, fileName, inputStream)
     }
 
     override fun fileSize(area: WorkspaceStorageArea, path: String): Long =
-        manager.fileSize(root, path, area)
+        manager.withRootfsLease(root) { manager.fileSize(root, path, area) }
 
     override fun exportFile(area: WorkspaceStorageArea, path: String, outputStream: OutputStream) =
-        manager.exportFile(root, path, area, outputStream)
+        manager.withRootfsLease(root) { manager.exportFile(root, path, area, outputStream) }
 
     override fun deleteFile(area: WorkspaceStorageArea, path: String, recursive: Boolean): Boolean =
-        manager.deleteFile(root, path, recursive, area)
+        manager.withRootfsLease(root) { manager.deleteFile(root, path, recursive, area) }
 
-    override fun absoluteFileSize(path: String): Long {
-        manager.ensureWorkspace(root)
-        return manager.rootfsFileSize(root, path, extraMounts)
-    }
+    override fun absoluteFileSize(path: String): Long =
+        manager.withRootfsLease(root) { manager.ensureWorkspace(root); manager.rootfsFileSize(root, path, extraMounts) }
 
-    override fun exportAbsoluteFile(path: String, outputStream: OutputStream) {
-        manager.ensureWorkspace(root)
-        manager.exportRootfsFile(root, path, outputStream, extraMounts)
-    }
+    override fun exportAbsoluteFile(path: String, outputStream: OutputStream) =
+        manager.withRootfsLease(root) { manager.ensureWorkspace(root); manager.exportRootfsFile(root, path, outputStream, extraMounts) }
 
     // 在 Rootfs 内用 shell 写入: Rootfs 里的绝对路径软链只有 PRoot 内才能正确解析
     override fun writeAbsoluteText(path: String, text: String, overwrite: Boolean): WorkspaceFileEntry {
@@ -87,10 +77,8 @@ class LocalWorkspaceBackend(
         return result.stdout.parseEntry()
     }
 
-    override fun localFile(area: WorkspaceStorageArea, path: String): File {
-        manager.ensureWorkspace(root)
-        return manager.resolveFile(root, path, area)
-    }
+    override fun localFile(area: WorkspaceStorageArea, path: String): File =
+        manager.withRootfsLease(root) { manager.ensureWorkspace(root); manager.resolveFile(root, path, area) }
 
     override fun localAbsoluteFile(path: String): File = manager.resolveRootfsFile(root, path, extraMounts)
 
@@ -100,7 +88,6 @@ class LocalWorkspaceBackend(
         timeoutMillis: Long,
         stdin: ByteArray?,
     ): WorkspaceCommandResult {
-        manager.ensureWorkspace(root)
         return manager.executeCommand(
             root = root,
             command = command,
@@ -113,7 +100,6 @@ class LocalWorkspaceBackend(
     }
 
     override fun startBackgroundCommand(command: String, cwd: String, id: String): WorkspaceBackgroundCommand {
-        manager.ensureWorkspace(root)
         return manager.startBackgroundCommand(root, command, cwd, id, shellCompatibilityMode, extraMounts)
     }
 
