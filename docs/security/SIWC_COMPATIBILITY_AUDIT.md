@@ -102,3 +102,17 @@ These P2 items are not confirmed crashes, data loss, or exploitable vulnerabilit
 ## Identity decision
 
 The project owner approved `RikkaHub ARMv7` as the SIWC `agent_name_hint` on 2026-11-26. Keep this exact identity consistent for first-time registration.
+
+## Targeted source recheck — 2026-11-29
+
+A focused source review was performed at repository HEAD `54c9eb1c75458899095ec2ff5123ef3244645375` for the remaining SIWC, MCP OAuth, RootFS recovery, and notification privacy observations.
+
+- **SIWC:** source still enforces RS256/JWKS signature, issuer, audience/authorized-party, expiry, nonce, subject, and required direct-use scope. Existing deterministic verifier and account-lifecycle tests remain present. No new source defect was established by this review. Live registration, inference, refresh rotation, and revocation remain external acceptance gaps.
+- **MCP OAuth:** source validates HTTPS issuer and metadata endpoints, uses a no-redirect public-DNS discovery client, checks metadata issuer equality, preflights the external authorization endpoint host, and validates authorization response issuer when supported. Existing issuer and DNS policy tests remain present. No live authorization/token exchange was performed; this review does not establish live provider interoperability.
+- **RootFS:** installation is executed under the per-workspace maintenance gate, waits for active RootFS leases, and attempts backup recovery before downloading/extracting/activating a replacement. Existing tests simulate the interrupted rename window using temporary directories. A real process-kill/power-loss test on production app storage remains unverified. No RootFS source change is justified by this source-only pass.
+- **Notifications:** both `enableNotificationOnMessageGeneration` and `enableLiveUpdateNotification` default to `false`. When explicitly enabled, the live-update preview can include up to 200 characters of reasoning or writing text, or 100 characters of tool input. The notification builder defaults to `VISIBILITY_PRIVATE`; actual display remains subject to Android notification-channel and device privacy settings. Treat this as a user-controlled privacy tradeoff, not as default-on exposure. No behavior change was made.
+- **Backup privacy:** existing deterministic tests assert portable backup removes ChatGPT OAuth credentials and registration metadata without mutating live settings. This does not retroactively sanitize older backups.
+
+The older broad-CORS and agent-tool stack-trace observations are still not conclusively re-audited. Repository code-search returned no usable matches in this pass, so their status remains **unknown**; absence of search results is not evidence that the issues are absent.
+
+**Decision:** no application-source patch and no Release workflow run are warranted by this targeted review. Keep live acceptance and production interruption tests as explicitly open validation items. Do not describe the entire security phase as fully certified.
