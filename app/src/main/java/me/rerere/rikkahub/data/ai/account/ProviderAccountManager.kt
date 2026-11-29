@@ -375,6 +375,16 @@ class ProviderAccountManager(
                 callback.clientId?.takeIf { it.isNotBlank() }
                     ?: error("SIWC registration callback did not return an issued client ID")
             }
+            val issuedRegistration = ChatGPTRegistration(
+                clientId = issuedClientId,
+                issuer = callback.issuer ?: registration?.issuer,
+                subject = registration?.subject,
+                email = registration?.email,
+            )
+            // Persist the server-issued SIWC client ID before exchanging the one-time code.
+            // A failed/expired authorization code must not discard the dynamic registration.
+            persistChatGPTRegistration(provider, loginAttempts.current(provider.id), issuedRegistration)
+
             val code = callback.code ?: error("No authorization code returned")
             val token = oauthClient.exchangeAuthorizationCode(
                 OAuthHttpClient.AuthorizationCodeTokenRequest(
@@ -426,6 +436,36 @@ class ProviderAccountManager(
             JsonInstant.parseToJsonElement(response.body.string()).jsonObject.claimString("email")
         }
     }.onFailure { Log.w(TAG, "Failed to fetch Grok userinfo", it) }.getOrNull()
+
+    /** Persist SIWC's issued dynamic client registration independently of token exchange. */
+    private suspend fun persistChatGPTRegistration(
+        expected: ProviderSetting.ChatGPT,
+        attempt: Long,
+        registration: ChatGPTRegistration,
+    ) {
+        settingsStore.update { old ->
+            check(loginAttempts.isCurrent(expected.id, attempt)) {
+                "Account login was cancelled or superseded"
+            }
+            var matched = false
+            val providers = old.providers.map { provider ->
+                if (provider.id != expected.id) provider
+                else {
+                    check(provider is ProviderSetting.ChatGPT) {
+                        "ChatGPT provider was removed or changed during login"
+                    }
+                    val current = provider.registration
+                    check(current == null || current.clientId == registration.clientId) {
+                        "SIWC client registration changed during login"
+                    }
+                    matched = true
+                    provider.copy(registration = registration)
+                }
+            }
+            check(matched) { "ChatGPT provider was removed during login" }
+            old.copy(providers = providers)
+        }
+    }
 
     /**
      * A browser login can finish after the user cancels, starts another login, removes the
