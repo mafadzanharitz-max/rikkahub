@@ -119,7 +119,7 @@ object EpubParser {
             val factory = XmlPullParserFactory.newInstance()
             factory.isNamespaceAware = false
             val parser = factory.newPullParser()
-            parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+            // XmlPullParser defaults FEATURE_PROCESS_DOCDECL to false. Some providers do not support setting this optional feature.
             parser.setInput(inputStream, "UTF-8")
 
             val result = BoundedTextBuilder(budget = textBudget)
