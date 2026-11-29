@@ -1,0 +1,72 @@
+# RikkaHub ARMv7 — Phase 2 Release Closeout
+
+**Tanggal:** 2026-11-29  
+**Repository:** `mafadzanharitz-max/rikkahub`  
+**Branch:** `hardening/rootfs-transactional-install`  
+**Release candidate:** workflow #247
+
+## Ringkasan keputusan
+
+**Release gate #247: CLOSED.** Build, pemeriksaan artefak, signature, ABI ARMv7, dan validasi install-over pada perangkat sasaran telah terpenuhi berdasarkan bukti CI dan laporan pengguna.
+
+**Batas klaim:** penutupan ini hanya mencakup Release gate dan validasi install-over #247. Ini bukan sertifikasi keamanan menyeluruh, bukan bukti semua fitur diuji pada Android 8.1, dan bukan penutupan live SIWC/MCP OAuth atau pengujian interupsi RootFS pada perangkat produksi.
+
+## Bukti Release #247
+
+| Item | Bukti |
+|---|---|
+| Commit | `899a81d213e05a259b2ea850c1db4200a73fd667` |
+| Branch | `hardening/rootfs-transactional-install` |
+| Workflow | [Run #247](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/46275436210) |
+| Workflow run ID | `46275436210` |
+| Artifact ID | `15316600708` |
+| Build | `BUILD SUCCESSFUL in 6m 7s` |
+| Gradle | 784 actionable tasks; 390 executed, 394 from cache |
+| Unit tests | `:document:testDebugUnitTest` selesai tanpa kegagalan build; job Release workflow sukses |
+| ELF validator | 27 tes Python lulus |
+| Native libraries | 13 library ARMv7 diverifikasi |
+| ELF target | ELF32, little-endian, ET_DYN, EM_ARM, Tag_CPU_arch=10 |
+| APK | 15.39 MiB; 415 ZIP entries; ABI `armeabi-v7a` |
+| Signature | APK Signature Scheme v2 valid |
+| Certificate SHA-256 | `e03d78eb2eaffe01a278f6d755698065bea6030d7f7ca937ec556345de1b3987` |
+| APK SHA-256 | `eee55f80df0b11a49fbb960d325008b1180288c6a0e1bb536e158c42b3b364d6` |
+
+### Validasi perangkat
+
+Pada 2026-11-29, pengguna melaporkan APK #247 dipasang di atas aplikasi yang sudah ada, aplikasi terbuka normal, dan data lama tetap aman. Tidak ada uninstall atau penghapusan data yang diminta.
+
+Ini adalah validasi install-over dan retensi data yang dilaporkan pengguna. Ini bukan instrumentation test dan tidak membuktikan seluruh jalur fitur pada perangkat.
+
+## Temuan wajib untuk Release gate
+
+Tidak ada blocker Release gate #247 yang tersisa berdasarkan kriteria build, ABI, signature, dan install-over yang tercatat di atas. Jangan menjalankan ulang workflow #247 tanpa temuan baru yang material.
+
+## Verifikasi terpisah yang masih terbuka
+
+Item berikut bukan kegagalan Release #247, tetapi tetap belum boleh diklaim selesai:
+
+1. **SIWC live acceptance:** belum ada bukti live registration dan inference mencapai `response.completed`. Unit test verifier RSA/JWKS sekarang tersedia; lihat `docs/security/SIWC_COMPATIBILITY_AUDIT.md`.
+2. **SIWC refresh/revocation lifecycle:** request-shape tests ada, tetapi rotasi refresh token dan remote revocation belum dibuktikan melalui controlled HTTP lifecycle tests atau layanan live.
+3. **MCP OAuth live acceptance:** DNS, issuer, dan endpoint policy tests tersedia; live authorization dan token exchange belum diverifikasi.
+4. **RootFS production interruption:** unit test mensimulasikan recovery setelah rename/interupsi pada direktori sementara. Jangan menyamakan simulasi tersebut dengan penghentian proses saat instalasi RootFS produksi pada perangkat.
+5. **Web UI dependency reproducibility:** workflow masih menjalankan `pnpm install --lockfile=false` walaupun `web-ui/pnpm-lock.yaml` ada. Penyebab ketidakcocokan lockfile perlu ditelusuri sebelum mengaktifkan frozen-lockfile.
+6. **Notifikasi privasi:** live notification masih dapat menampilkan potongan reasoning atau input tool ketika aplikasi di latar belakang. Tinjau eksposur lock-screen dan preferensi pengguna.
+7. **Audit keamanan yang belum diulang:** temuan CORS luas dan detail stack trace tool-agent dari audit lama belum diverifikasi ulang pada HEAD #247. Statusnya belum diketahui, bukan otomatis fixed atau confirmed vulnerable.
+8. **Cakupan migrasi database:** beberapa migrasi historis memiliki instrumentation tests, tetapi cakupan seluruh jalur migrasi lama belum terbukti lengkap.
+
+Item-item ini harus ditangani sebagai backlog verifikasi/maintenance terpisah dengan bukti, prioritas, dan acceptance criteria masing-masing. Jangan memasukkannya kembali ke Release gate tanpa alasan risiko yang spesifik.
+
+## Repository hygiene
+
+- Branch resmi tetap `hardening/rootfs-transactional-install` pada HEAD #247.
+- Repository masih memiliki branch lama dan satu PR terbuka (#1) dari `port/armv7a-3.3.0` ke `master`.
+- Workflow masih memicu build untuk branch lama `port/armv7a-3.3.0` dan `security/http-log-redaction`.
+- Tidak ada branch atau PR yang dihapus/ditutup dalam closeout ini. Pembersihan memerlukan keputusan tersendiri setelah memastikan tidak ada pekerjaan yang masih dibutuhkan.
+
+## Perubahan pada closeout ini
+
+Dokumentasi audit dan playbook diperbarui agar selaras dengan bukti #247 dan source terkini. Tidak ada perubahan source aplikasi, package identity, ABI, signing, secrets, atau workflow build. Karena perubahan ini hanya dokumentasi, workflow Release tidak perlu dijalankan ulang.
+
+## Kriteria pembukaan kembali
+
+Buka kembali Release gate hanya jika ditemukan regresi nyata pada instalasi, startup, retensi data, kompatibilitas Android API 27, native ABI, atau signing; atau jika ada perubahan source yang memerlukan verifikasi Release baru.

@@ -44,8 +44,9 @@ Jika file ini tidak tersedia pada branch yang sedang dikerjakan, laporkan kondis
 ## 4. Baseline dan kompatibilitas
 
 - Build #93 adalah baseline keberhasilan historis yang harus dipertimbangkan ketika menyelidiki regresi.
-- Build #197, #198, dan #199 adalah bukti build yang lebih baru; masing-masing hanya membuktikan pemeriksaan yang benar-benar dijalankan pada run tersebut.
-- Jangan menyimpulkan kesetaraan perilaku hanya dari nomor build atau status hijau.
+- Build #238 (commit `1d6d3c634a079add20f3d78eeede40ad95fb8aa0`, workflow `46240836417`) adalah baseline Release yang telah dilaporkan pengguna berhasil dipasang di atas versi sebelumnya pada Samsung Android 8.1 dengan data lama tetap utuh.
+- Build #247 (commit `899a81d213e05a259b2ea850c1db4200a73fd667`, workflow `46275436210`) adalah Release terbaru yang lolos CI dan kemudian dilaporkan pengguna aman untuk install-over, membuka aplikasi, serta mempertahankan data lama.
+- Setiap build hanya membuktikan pemeriksaan yang benar-benar dijalankan pada run tersebut. Jangan menyimpulkan kesetaraan perilaku hanya dari nomor build atau status hijau.
 - Target ABI utama: `armeabi-v7a`; verifikasi native library sebagai ELF32, little-endian, ARM (`EM_ARM`) dan atribut CPU ARMv7 yang diharapkan.
 - Minimum Android: API 27. Periksa pemanggilan API baru, manifest, foreground service, permission, dan SDK guard.
 - Pertahankan package/application ID dan jalur instalasi-update yang sudah digunakan.
