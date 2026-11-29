@@ -129,7 +129,7 @@ class FilesManager(
             runCatching {
                 val sourceName = getFileNameFromUri(uri) ?: uri.lastPathSegment ?: "file"
                 val sourceMime = getFileMimeType(uri)
-                val file = FileUtils.createUniqueFile(dir) { buildUuidFileName(sourceName, sourceMime) }
+                val file = FileUtils.createUniqueFile(dir, fileName = { buildUuidFileName(sourceName, sourceMime) })
                 // Assign only after exclusive creation: cleanup must never delete a pre-existing file.
                 partialFile = file
                 val inputStream = context.contentResolver.openInputStream(uri)
@@ -172,7 +172,7 @@ class FilesManager(
         }
         byteArrays.forEach { byteArray ->
             require(byteArray.size.toLong() <= MAX_FILE_BYTES) { "File exceeds the 50 MiB limit" }
-            val file = FileUtils.createUniqueFile(dir) { buildUuidFileName(displayName, mimeType) }
+            val file = FileUtils.createUniqueFile(dir, fileName = { buildUuidFileName(displayName, mimeType) })
             try {
                 file.outputStream().use { outputStream ->
                     outputStream.write(byteArray)
