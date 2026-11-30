@@ -33,6 +33,24 @@ import java.util.concurrent.TimeUnit
 import kotlin.io.encoding.Base64
 import kotlin.uuid.Uuid
 
+internal const val MAX_MCP_IMAGE_BYTES = 20L * 1024 * 1024
+internal const val MAX_MCP_IMAGE_BASE64_CHARS = ((MAX_MCP_IMAGE_BYTES + 2) / 3) * 4
+
+internal fun requireMcpImageDataWithinLimit(encodedLength: Long) {
+    require(encodedLength >= 0 && encodedLength <= MAX_MCP_IMAGE_BASE64_CHARS) {
+        "MCP image exceeds the 20 MiB limit"
+    }
+}
+
+internal fun decodeMcpImageData(encoded: String): ByteArray {
+    requireMcpImageDataWithinLimit(encoded.length.toLong())
+    val decoded = Base64.decode(encoded)
+    require(decoded.size.toLong() <= MAX_MCP_IMAGE_BYTES) {
+        "MCP image exceeds the 20 MiB limit"
+    }
+    return decoded
+}
+
 /**
  * MCP 子系统的公共入口。
  *
@@ -169,7 +187,7 @@ class McpManager(
     }
 
     private suspend fun convertImageContentToFilePart(image: ImageContent): UIMessagePart.Image {
-        val bytes = Base64.decode(image.data)
+        val bytes = decodeMcpImageData(image.data)
         val extension = android.webkit.MimeTypeMap.getSingleton()
             .getExtensionFromMimeType(image.mimeType) ?: "bin"
         val entity = filesManager.saveUploadFromBytes(

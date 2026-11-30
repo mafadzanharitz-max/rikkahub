@@ -24,7 +24,7 @@ android {
 
     defaultConfig {
         applicationId = "me.rerere.rikkahub"
-        minSdk = 26
+        minSdk = 27
         targetSdk = 37
         versionCode = 197
         versionName = "3.3.0"
