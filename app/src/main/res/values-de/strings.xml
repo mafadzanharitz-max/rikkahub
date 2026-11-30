@@ -83,6 +83,7 @@
   <string name="assistant_page_remove_background">Hintergrund entfernen</string>
   <string name="assistant_page_save">Speichern</string>
   <string name="assistant_page_search_placeholder">Assistenten suchen</string>
+  <string name="assistant_page_clear_search">Suche löschen</string>
   <string name="assistant_page_select_background">Hintergrundbild auswählen</string>
   <string name="assistant_page_select_from_gallery">Aus der Galerie auswählen</string>
   <string name="assistant_page_stream_output">Streaming-Ausgabe</string>

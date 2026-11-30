@@ -113,6 +113,7 @@
   <string name="assistant_page_remove_background">Убрать фон</string>
   <string name="assistant_page_save">Сохранить</string>
   <string name="assistant_page_search_placeholder">Поиск ассистентов</string>
+  <string name="assistant_page_clear_search">Очистить поиск</string>
   <string name="assistant_page_select_background">Выбрать фоновое изображение</string>
   <string name="assistant_page_select_from_gallery">Выбрать из галереи</string>
   <string name="assistant_page_stream_output">Потоковый вывод</string>

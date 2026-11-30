@@ -127,6 +127,7 @@
   <string name="assistant_page_remove_background">إزالة الخلفية</string>
   <string name="assistant_page_save">حفظ</string>
   <string name="assistant_page_search_placeholder">البحث عن المساعدين</string>
+  <string name="assistant_page_clear_search">مسح البحث</string>
   <string name="assistant_page_select_background">اختيار صورة الخلفية</string>
   <string name="assistant_page_select_from_gallery">اختيار من المعرض</string>
   <string name="assistant_page_stream_output">بث الإخراج</string>
