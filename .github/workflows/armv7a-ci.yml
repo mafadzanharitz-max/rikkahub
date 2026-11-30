@@ -3,8 +3,6 @@ name: ARMv7a 3.3.0 compatibility build
 on:
   push:
     branches:
-      - port/armv7a-3.3.0
-      - security/http-log-redaction
       - hardening/rootfs-transactional-install
     paths-ignore:
       - '**/*.md'

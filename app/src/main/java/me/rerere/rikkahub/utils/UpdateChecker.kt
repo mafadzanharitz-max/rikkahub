@@ -123,8 +123,7 @@ class UpdateChecker(
                     val checksumText = checksumResponse.use {
                         check(it.isSuccessful) { "Checksum download failed (HTTP ${it.code})" }
                         val body = it.body
-                        check(body.contentLength() in 0..(1024L * 1024L)) { "Invalid checksum file size" }
-                        body.string()
+                        UpdaterChecksumReader.read(body.byteStream())
                     }
                     val expectedHash = Armv7Updates.expectedSha256(checksumText, download.name)
 
@@ -161,7 +160,7 @@ class UpdateChecker(
 
                     val verifiedFile = File(context.cacheDir, "verified-${UUID.randomUUID()}.apk")
                     check(partFile.renameTo(verifiedFile)) { "Could not finalize verified APK" }
-                    temporaryFile = null
+                    temporaryFile = verifiedFile
                     verifiedFile
                 }
 
@@ -175,6 +174,8 @@ class UpdateChecker(
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 context.startActivity(installIntent)
+                // Keep the verified APK available to the package installer after handoff.
+                temporaryFile = null
             } catch (error: Exception) {
                 temporaryFile?.delete()
                 Toast.makeText(
