@@ -35,6 +35,6 @@ class WorkspaceFileSystemImportTest {
         }
 
         assertFalse(File(root, "large.bin").exists())
-        assertEquals(emptyList<File>(), root.listFiles()?.toList() ?: emptyList())
+        assertEquals(0, root.listFiles()?.size ?: 0)
     }
 }
