@@ -4,6 +4,37 @@ from pathlib import Path
 
 path = Path("scripts/ci/apply-overlay.py")
 source = path.read_text()
+# Keep the pinned overlay updater adaptation compatible with the fork's
+# bounded response reader while preserving the generated ARMv7 release decoder.
+updater_start_marker = '    # Release responses must be closed on both the success and error paths.'
+updater_end_marker = '\n\n    page = root / "app/src/main/java/me/rerere/rikkahub/ui/pages/extensions/workspace/WorkspaceDetailPage.kt"'
+updater_start = source.find(updater_start_marker)
+updater_end = source.find(updater_end_marker, updater_start + len(updater_start_marker))
+if updater_start < 0 or updater_end < 0:
+    raise SystemExit("Pinned overlay updater adaptation boundaries changed")
+
+new_updater_patch = r'''    # Preserve bounded updater metadata reads and use the ARMv7 release decoder.
+    replace_once(
+        updater,
+        """response.use { updateResponse ->
+                        if (updateResponse.isSuccessful) {
+                            val metadata = BoundedResponseReader.read(updateResponse.body.byteStream())
+                            json.decodeFromString<UpdateInfo>(metadata)
+                        } else {
+                            throw Exception("Failed to fetch update info")
+                        }
+                    }""",
+        """response.use { updateResponse ->
+                        if (updateResponse.isSuccessful) {
+                            val metadata = BoundedResponseReader.read(updateResponse.body.byteStream())
+                            Armv7Updates.decode(metadata)
+                        } else {
+                            throw Exception("Failed to fetch update info: HTTP ${updateResponse.code}")
+                        }
+                    }"""
+    )
+'''
+source = source[:updater_start] + new_updater_patch + source[updater_end:]
 old_installer_patch = r'''    installer = root / "workspace/src/main/java/me/rerere/workspace/RootfsInstaller.kt"
     replace_once(installer, 'extractTar(archive, stagingDir, format, onProgress)\n            linuxDir.deleteRecursively()',
                  'extractTar(archive, stagingDir, format, onProgress)\n            Armv7Rootfs.validate(stagingDir)\n            linuxDir.deleteRecursively()')
