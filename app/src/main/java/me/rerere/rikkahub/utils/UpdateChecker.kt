@@ -22,6 +22,7 @@ import kotlinx.serialization.json.Json
 import me.rerere.common.http.await
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.BuildConfig
+import me.rerere.rikkahub.data.ai.RequestLoggingInterceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -40,6 +41,19 @@ class UpdateChecker(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
+    // Validate every network exchange, including each HTTPS redirect hop. Do not log
+    // signed GitHub CDN Location URLs through the shared request-logging interceptor.
+    private val updateClient = client.newBuilder().apply {
+        networkInterceptors().removeAll { it is RequestLoggingInterceptor }
+        addNetworkInterceptor { chain ->
+            val request = chain.request()
+            check(UpdaterRedirectPolicy.isAllowed(request.url)) {
+                "Untrusted updater redirect host"
+            }
+            chain.proceed(request)
+        }
+    }.build()
+
     val updateState: StateFlow<UiState<UpdateInfo>> = checkUpdate().stateIn(
         scope = appScope,
         started = SharingStarted.Lazily,
@@ -51,7 +65,7 @@ class UpdateChecker(
         emit(
             UiState.Success(
                 data = try {
-                    val response = client.newCall(
+                    val response = updateClient.newCall(
                         Request.Builder()
                             .url(API_URL)
                             .get()
@@ -105,7 +119,7 @@ class UpdateChecker(
                     }
 
                     val checksumRequest = Request.Builder().url(download.checksumUrl).get().build()
-                    val checksumResponse = client.newCall(checksumRequest).execute()
+                    val checksumResponse = updateClient.newCall(checksumRequest).execute()
                     val checksumText = checksumResponse.use {
                         check(it.isSuccessful) { "Checksum download failed (HTTP ${it.code})" }
                         val body = it.body
@@ -117,7 +131,7 @@ class UpdateChecker(
                     val partFile = File(context.cacheDir, "update-${UUID.randomUUID()}.apk.part")
                     temporaryFile = partFile
                     val apkRequest = Request.Builder().url(download.url).get().build()
-                    val apkResponse = client.newCall(apkRequest).execute()
+                    val apkResponse = updateClient.newCall(apkRequest).execute()
                     apkResponse.use { response ->
                         check(response.isSuccessful) { "APK download failed (HTTP ${response.code})" }
                         val body = response.body

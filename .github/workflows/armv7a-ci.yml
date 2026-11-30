@@ -210,7 +210,7 @@ jobs:
               encoding="utf-8",
           )
           PY
-      - name: Run unit tests and create Release APK
+      - name: Run unit tests (Debug variants)
         run: |
           ./gradlew :app:testGithubDebugUnitTest \
             :ai:testDebugUnitTest :common:testDebugUnitTest \
@@ -219,7 +219,10 @@ jobs:
             :search:testDebugUnitTest :speech:testDebugUnitTest \
             :ui:testDebugUnitTest :web:testDebugUnitTest \
             :workspace:testDebugUnitTest :terminal:testDebugUnitTest \
-            :app:assembleGithubRelease \
+            --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
+      - name: Create Release APK (separate Room KSP invocation)
+        run: |
+          ./gradlew :app:assembleGithubRelease \
             --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
       - name: Validate actual ARMv7 ELF headers (Release APK)
         run: |
