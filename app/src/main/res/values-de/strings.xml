@@ -1882,4 +1882,9 @@
   <string name="backup_page_import_deepseek_complete">DeepSeek-Import abgeschlossen</string>
   <string name="backup_page_import_deepseek_summary">Importierte Unterhaltungen: %1$d\nÜbersprungene vorhandene Unterhaltungen: %2$d\nÜbersprungene leere Unterhaltungen: %3$d\nIm Export fehlende oder nicht importierbare Anhänge: %4$d. Ihre Dateinamen wurden als Platzhalter beibehalten.</string>
   <string name="backup_page_import_deepseek_missing_attachment">[Anhang fehlt im Export oder konnte nicht importiert werden: %1$s]</string>
+  <string name="chat_page_scroll_to_top">Zum Anfang scrollen</string>
+  <string name="chat_page_scroll_up">Weiter nach oben</string>
+  <string name="chat_page_scroll_down">Weiter nach unten</string>
+  <string name="chat_message_branch_previous">Vorherige Antwort</string>
+  <string name="chat_message_branch_next">Nächste Antwort</string>
 </resources>

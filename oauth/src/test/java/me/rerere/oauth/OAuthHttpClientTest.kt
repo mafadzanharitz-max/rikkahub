@@ -286,6 +286,41 @@ class OAuthHttpClientTest {
     }
 
     @Test
+    fun `oauth response body is bounded when content length is unknown`() = runBlocking {
+        val oversized = ByteArray(1024 * 1024 + 1) { 'x'.code.toByte() }
+        val client = OAuthHttpClient(
+            OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body(object : ResponseBody() {
+                            override fun contentType() = "application/json".toMediaType()
+                            override fun contentLength() = -1L
+                            override fun source(): BufferedSource = Buffer().write(oversized)
+                        })
+                        .build()
+                }
+                .build()
+        )
+
+        val error = runCatching {
+            client.refreshToken(
+                OAuthHttpClient.RefreshTokenRequest(
+                    tokenEndpoint = "https://auth.example.com/token",
+                    clientId = "client",
+                    refreshToken = "refresh",
+                )
+            )
+        }.exceptionOrNull()
+
+        assertTrue(error is java.io.IOException)
+        assertTrue(error!!.message.orEmpty().contains("1 MiB size limit"))
+    }
+
+    @Test
     fun `oauth error response body is never included in exception`() = runBlocking {
         val secret = "refresh-token-must-not-leak"
         val client = OAuthHttpClient(

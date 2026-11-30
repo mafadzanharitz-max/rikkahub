@@ -12,6 +12,7 @@ import me.rerere.oauth.OAuthHttpClient
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import me.rerere.rikkahub.utils.BoundedResponseReader
 
 /**
  * Grok（SuperGrok）账号登录的协议参数，与 Grok CLI 一致，参照 can1357/oh-my-pi 的 xai-oauth。
@@ -52,7 +53,7 @@ internal object GrokAuth {
                 .build()
             revocationHttp.newCall(discoveryRequest).await().use { response ->
                 if (!response.isSuccessful) return false
-                val document = Json.parseToJsonElement(response.body.string()).jsonObject
+                val document = Json.parseToJsonElement(BoundedResponseReader.read(response.body.byteStream())).jsonObject
                 require(document["issuer"]?.jsonPrimitive?.contentOrNull == ISSUER) {
                     "Unexpected Grok discovery issuer"
                 }

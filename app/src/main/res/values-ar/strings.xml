@@ -1882,4 +1882,9 @@
   <string name="backup_page_import_deepseek_complete">اكتمل استيراد DeepSeek</string>
   <string name="backup_page_import_deepseek_summary">المحادثات المستوردة: %1$d\nالمحادثات الموجودة التي تم تخطيها: %2$d\nالمحادثات الفارغة التي تم تخطيها: %3$d\nالمرفقات المفقودة من التصدير أو التي تعذّر استيرادها: %4$d. تم الاحتفاظ بأسماء ملفاتها كعناصر نائبة.</string>
   <string name="backup_page_import_deepseek_missing_attachment">[مرفق مفقود من التصدير أو تعذّر استيراده: %1$s]</string>
+  <string name="chat_page_scroll_to_top">التمرير إلى الأعلى</string>
+  <string name="chat_page_scroll_up">التمرير لأعلى</string>
+  <string name="chat_page_scroll_down">التمرير لأسفل</string>
+  <string name="chat_message_branch_previous">الرد السابق</string>
+  <string name="chat_message_branch_next">الرد التالي</string>
 </resources>

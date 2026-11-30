@@ -22,12 +22,47 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.ResponseBody
 import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+
+private const val MAX_OAUTH_RESPONSE_BYTES = 1024L * 1024L
+
+private fun readBoundedOAuthResponse(body: ResponseBody): String {
+    val declaredLength = body.contentLength()
+    if (declaredLength > MAX_OAUTH_RESPONSE_BYTES) {
+        throw IOException("OAuth response exceeds the 1 MiB size limit")
+    }
+    val output = java.io.ByteArrayOutputStream()
+    body.byteStream().use { input ->
+        val buffer = ByteArray(8192)
+        var totalBytes = 0L
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            if (count == 0) {
+                val next = input.read()
+                if (next < 0) break
+                if (totalBytes >= MAX_OAUTH_RESPONSE_BYTES) {
+                    throw IOException("OAuth response exceeds the 1 MiB size limit")
+                }
+                output.write(next)
+                totalBytes++
+                continue
+            }
+            if (totalBytes > MAX_OAUTH_RESPONSE_BYTES - count.toLong()) {
+                throw IOException("OAuth response exceeds the 1 MiB size limit")
+            }
+            output.write(buffer, 0, count)
+            totalBytes += count
+        }
+    }
+    return String(output.toByteArray(), Charsets.UTF_8)
+}
 
 /** OAuth 2.x 的通用 HTTP、PKCE、授权码和刷新令牌客户端。 */
 /**
@@ -319,7 +354,7 @@ class OAuthHttpClient(
 
     private suspend fun execute(request: Request, client: OkHttpClient = httpClient): String {
         executeRaw(request, client).use { response ->
-            val body = response.body.string()
+            val body = readBoundedOAuthResponse(response.body)
             if (!response.isSuccessful) {
                 // OAuth error bodies are untrusted and may echo authorization codes,
                 // tokens, account identifiers, or other credentials. Never include them

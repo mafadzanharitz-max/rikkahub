@@ -1884,4 +1884,9 @@
   <string name="backup_page_import_deepseek_complete">Импорт из DeepSeek завершён</string>
   <string name="backup_page_import_deepseek_summary">Импортировано бесед: %1$d\nПропущено существующих бесед: %2$d\nПропущено пустых бесед: %3$d\nВложений, отсутствующих в экспорте или не импортированных: %4$d. Их имена файлов сохранены как заполнители.</string>
   <string name="backup_page_import_deepseek_missing_attachment">[Вложение отсутствует в экспорте или его не удалось импортировать: %1$s]</string>
+  <string name="chat_page_scroll_to_top">Прокрутить к началу</string>
+  <string name="chat_page_scroll_up">Прокрутить вверх</string>
+  <string name="chat_page_scroll_down">Прокрутить вниз</string>
+  <string name="chat_message_branch_previous">Предыдущий ответ</string>
+  <string name="chat_message_branch_next">Следующий ответ</string>
 </resources>

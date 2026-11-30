@@ -117,7 +117,7 @@ fun ColumnScope.ChatMessageActionButtons(
             val isSpeaking by tts.isSpeaking.collectAsState()
             val isAvailable by tts.isAvailable.collectAsState()
             // 朗读中换成带底色的方角按钮
-            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 48.dp) {
                 IconToggleButton(
                     checked = isSpeaking,
                     onCheckedChange = { speak ->

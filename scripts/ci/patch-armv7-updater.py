@@ -14,6 +14,13 @@ def replace_once(path: Path, old: str, new: str) -> None:
 
 root = Path(".")
 updater = root / "app/src/main/java/me/rerere/rikkahub/utils/Armv7Updates.kt"
+network_updater = root / "app/src/main/java/me/rerere/rikkahub/utils/UpdateChecker.kt"
+
+replace_once(
+    network_updater,
+    "Armv7Updates.decode(it.body.string())",
+    "Armv7Updates.decode(BoundedResponseReader.read(it.body.byteStream(), 4L * 1024 * 1024))",
+)
 
 replace_once(
     updater,

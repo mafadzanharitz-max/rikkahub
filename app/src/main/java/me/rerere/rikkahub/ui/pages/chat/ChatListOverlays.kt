@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -94,6 +95,7 @@ internal fun BoxScope.MessageJumper(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
+                modifier = Modifier.size(48.dp),
                 onClick = {
                     scope.launch {
                         state.scrollToItem(0)
@@ -107,12 +109,13 @@ internal fun BoxScope.MessageJumper(
             ) {
                 Icon(
                     imageVector = HugeIcons.ArrowUpDouble,
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.chat_page_scroll_to_top),
                     modifier = Modifier
-                        .padding(4.dp)
+                        .padding(12.dp)
                 )
             }
             Surface(
+                modifier = Modifier.size(48.dp),
                 onClick = {
                     scope.launch {
                         state.animateScrollToItem(
@@ -130,12 +133,13 @@ internal fun BoxScope.MessageJumper(
             ) {
                 Icon(
                     imageVector = HugeIcons.ArrowUp01,
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.chat_page_scroll_up),
                     modifier = Modifier
-                        .padding(4.dp)
+                        .padding(12.dp)
                 )
             }
             Surface(
+                modifier = Modifier.size(48.dp),
                 onClick = {
                     scope.launch {
                         state.animateScrollToItem(state.firstVisibleItemIndex + 1)
@@ -148,12 +152,13 @@ internal fun BoxScope.MessageJumper(
             ) {
                 Icon(
                     imageVector = HugeIcons.ArrowDown01,
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.chat_page_scroll_down),
                     modifier = Modifier
-                        .padding(4.dp)
+                        .padding(12.dp)
                 )
             }
             Surface(
+                modifier = Modifier.size(48.dp),
                 onClick = {
                     scope.launch {
                         state.scrollToItem(state.layoutInfo.totalItemsCount - 1)
@@ -168,7 +173,7 @@ internal fun BoxScope.MessageJumper(
                     imageVector = HugeIcons.ArrowDownDouble,
                     contentDescription = stringResource(R.string.chat_page_scroll_to_bottom),
                     modifier = Modifier
-                        .padding(4.dp)
+                        .padding(12.dp)
                 )
             }
         }

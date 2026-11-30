@@ -11,7 +11,7 @@ internal object BoundedResponseReader {
     const val DEFAULT_MAX_BYTES = 1024L * 1024L
 
     fun read(input: InputStream, maxBytes: Long = DEFAULT_MAX_BYTES): String {
-        require(maxBytes >= 0L) { "Updater response size limit must not be negative" }
+        require(maxBytes >= 0L) { "Response size limit must not be negative" }
         val output = ByteArrayOutputStream(minOf(maxBytes, 8192L).toInt())
         val buffer = ByteArray(8192)
         var totalBytes = 0L
@@ -25,14 +25,14 @@ internal object BoundedResponseReader {
                 val next = input.read()
                 if (next < 0) break
                 require(totalBytes < maxBytes) {
-                    "Updater response metadata exceeds the size limit"
+                    "Response metadata exceeds the size limit"
                 }
                 output.write(next)
                 totalBytes++
                 continue
             }
             require(totalBytes <= maxBytes - count.toLong()) {
-                "Updater response metadata exceeds the size limit"
+                "Response metadata exceeds the size limit"
             }
             output.write(buffer, 0, count)
             totalBytes += count

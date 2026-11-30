@@ -18,6 +18,7 @@ import me.rerere.common.http.await
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import me.rerere.rikkahub.utils.BoundedResponseReader
 import java.io.File
 import java.math.BigInteger
 import java.security.KeyFactory
@@ -108,7 +109,7 @@ internal object ChatGPTAuth {
         val jwksRequest = Request.Builder().url(JWKS_ENDPOINT).get().build()
         val jwks = http.newCall(jwksRequest).await().use { response ->
             if (!response.isSuccessful) error("Unable to retrieve SIWC signing keys (HTTP ${response.code})")
-            response.body.string()
+            BoundedResponseReader.read(response.body.byteStream())
         }
         return verifyIdTokenWithJwks(idToken, jwks, expectedClientId, expectedNonce, nowSeconds)
     }

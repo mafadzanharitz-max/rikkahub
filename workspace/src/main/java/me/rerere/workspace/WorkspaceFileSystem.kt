@@ -55,10 +55,20 @@ class WorkspaceFileSystem(
 
     fun importBytes(root: File, path: String, inputStream: InputStream): WorkspaceFileEntry {
         val file = resolvePath(root, path)
-        file.parentFile?.mkdirs()
+        val parent = file.parentFile ?: error("Import target has no parent directory")
+        require(parent.mkdirs() || parent.isDirectory) { "Unable to create import directory" }
         val target = if (!file.exists()) file else resolveConflict(file)
-        inputStream.use { input -> target.outputStream().use { input.copyTo(it) } }
-        return target.toEntry(root)
+        val temporary = File(parent, ".${target.name}.${java.util.UUID.randomUUID()}.partial")
+        try {
+            BoundedInputStream(inputStream, config.maxImportBytes).use { bounded ->
+                temporary.outputStream().use { output -> bounded.copyTo(output) }
+            }
+            java.nio.file.Files.move(temporary.toPath(), target.toPath())
+            return target.toEntry(root)
+        } catch (failure: Throwable) {
+            temporary.delete()
+            throw failure
+        }
     }
 
     private fun resolveConflict(file: File): File {

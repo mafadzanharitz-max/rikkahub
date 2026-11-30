@@ -16,6 +16,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import me.rerere.rikkahub.utils.BoundedResponseReader
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.Inet6Address
@@ -305,7 +306,7 @@ internal class McpOAuthDiscoveryClient(
 
     private suspend fun execute(request: Request): String {
         executeRaw(request).use { response ->
-            val body = response.body.string()
+            val body = BoundedResponseReader.read(response.body.byteStream())
             if (!response.isSuccessful) {
                 throw IOException("HTTP ${response.code} for ${request.url}: ${body.take(300)}")
             }
