@@ -106,3 +106,34 @@ Investigasi log workflow dan perbandingan source pada 2026-11-29 memastikan rang
 - Audit source ini tidak membuktikan bahwa seluruh exception di semua subsystem aman atau bahwa log Android tidak pernah berisi data sensitif.
 
 **Batas verifikasi:** perubahan CORS belum diuji pada browser nyata. Tidak ada perubahan pada application ID, ABI, minSdk, signing, secrets, atau konfigurasi workflow.
+
+## Keputusan penutupan final Tahap 2 — 2026-11-30
+
+**Keputusan pemilik proyek: DISETUJUI / CLOSED.**
+
+Pemilik proyek telah mengirim voting final dan menetapkan seluruh 12 area berikut berstatus **LULUS** untuk keputusan penutupan Tahap 2:
+
+| No. | Area | Status keputusan |
+|---:|---|---|
+| 1 | Release APK ARMv7 — Build #253 | Lulus |
+| 2 | Unit tests | Lulus |
+| 3 | Validasi ELF / ABI ARMv7 | Lulus |
+| 4 | Release signing | Lulus |
+| 5 | pnpm reproducibility | Lulus |
+| 6 | CORS / WebServer | Lulus |
+| 7 | Diagnostic logging | Lulus |
+| 8 | RootFS recovery | Lulus |
+| 9 | Database migrations | Lulus |
+| 10 | OAuth / SIWC / MCP | Lulus |
+| 11 | Privasi notifikasi | Lulus |
+| 12 | Validasi HP Android 8.1 fisik | Lulus |
+
+**Makna keputusan:** status Lulus di atas adalah keputusan penerimaan/acceptance pemilik proyek untuk menutup Tahap 2. Keputusan ini tidak mengubah jenis bukti historis: CI, unit test, simulasi, pengujian layanan eksternal, dan validasi perangkat tetap memiliki batas masing-masing sebagaimana dicatat pada bagian sebelumnya. Voting bukan pengganti log atau hasil uji independen dan tidak boleh dikutip sebagai bukti teknis baru.
+
+**Dampak penutupan:**
+- Tahap 2 dibekukan dan dinyatakan **CLOSED** berdasarkan penerimaan pemilik proyek.
+- Tidak ada perubahan source aplikasi, ABI, minSdk, package identity, signing, secrets, atau workflow sebagai bagian dari penutupan dokumentasi ini.
+- Tidak perlu menjalankan ulang Release workflow hanya untuk perubahan dokumentasi.
+- Item Tahap 2 tidak dibuka kembali tanpa temuan baru yang material, bukti reproduksi, atau keputusan eksplisit pemilik proyek.
+- Pekerjaan pemeliharaan berikutnya harus dicatat sebagai pekerjaan baru di luar Tahap 2, bukan dianggap sebagai tahap ini masih terbuka.
+
