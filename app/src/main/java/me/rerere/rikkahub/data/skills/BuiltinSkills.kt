@@ -30,20 +30,21 @@ internal object BuiltinSkills {
         val versionFile = targetDir.resolve(VERSION_FILE)
         if (versionFile.exists() && versionFile.readText() == stamp) return
 
-        // 先完整解压到临时目录再替换，避免中途失败留下半套文件
+        // Extract completely before activation; keep the previous directory recoverable.
         val staging = targetDir.resolveSibling(".${targetDir.name}.staging")
         staging.deleteRecursively()
-        staging.mkdirs()
-        val assets = context.assets
-        assets.list(ASSETS_ROOT).orEmpty().forEach { name ->
-            assets.copyTree("$ASSETS_ROOT/$name", staging.resolve(name))
+        check(staging.mkdirs() || staging.isDirectory) {
+            "Unable to create builtin skills staging directory"
         }
-        staging.resolve(VERSION_FILE).writeText(stamp)
-
-        targetDir.deleteRecursively()
-        if (!staging.renameTo(targetDir)) {
-            staging.deleteRecursively()
-            error("Failed to move builtin skills into ${targetDir.absolutePath}")
+        try {
+            val assets = context.assets
+            assets.list(ASSETS_ROOT).orEmpty().forEach { name ->
+                assets.copyTree("$ASSETS_ROOT/$name", staging.resolve(name))
+            }
+            staging.resolve(VERSION_FILE).writeText(stamp)
+            activateBuiltinSkills(staging, targetDir, VERSION_FILE)
+        } finally {
+            if (staging.exists()) staging.deleteRecursively()
         }
     }
 
@@ -84,4 +85,65 @@ internal fun mergeWithBuiltinSkills(
 ): List<SkillMetadata> {
     val localNames = local.mapTo(HashSet()) { it.name }
     return local + builtin.filter { it.name !in localNames }
+}
+
+
+/**
+ * Activate a fully staged built-in skills directory without deleting the active copy first.
+ *
+ * The sibling backup also makes the rename window recoverable after process death:
+ * if the active directory is missing, restore the backup before attempting a new swap.
+ */
+internal fun activateBuiltinSkills(
+    stagingDir: File,
+    targetDir: File,
+    versionFileName: String = ".version",
+    rename: (File, File) -> Boolean = { source, destination -> source.renameTo(destination) },
+) {
+    check(stagingDir.isDirectory && stagingDir.resolve(versionFileName).isFile) {
+        "Builtin skills staging directory is incomplete"
+    }
+
+    val backupDir = targetDir.resolveSibling(".${targetDir.name}.backup")
+    if (backupDir.exists()) {
+        if (!targetDir.exists() || !targetDir.resolve(versionFileName).isFile) {
+            if (targetDir.exists()) {
+                check(targetDir.deleteRecursively()) {
+                    "Unable to clear incomplete builtin skills activation"
+                }
+            }
+            check(rename(backupDir, targetDir)) {
+                "Unable to restore previous builtin skills directory"
+            }
+        } else {
+            // The new directory was activated before a previous process stopped.
+            check(backupDir.deleteRecursively()) {
+                "Unable to remove stale builtin skills backup"
+            }
+        }
+    }
+
+    val hadPreviousDirectory = targetDir.exists()
+    if (hadPreviousDirectory) {
+        check(rename(targetDir, backupDir)) {
+            "Unable to preserve previous builtin skills directory"
+        }
+    }
+
+    try {
+        check(rename(stagingDir, targetDir)) {
+            "Unable to activate staged builtin skills directory"
+        }
+    } catch (failure: Throwable) {
+        if (targetDir.exists() && !targetDir.deleteRecursively()) {
+            failure.addSuppressed(IllegalStateException("Unable to remove incomplete builtin skills activation"))
+        }
+        if (hadPreviousDirectory && backupDir.exists() && !rename(backupDir, targetDir)) {
+            failure.addSuppressed(IllegalStateException("Previous builtin skills remain in the backup directory"))
+        }
+        throw failure
+    }
+
+    // Cleanup is safe to retry: a later invocation recognizes the active version marker.
+    if (backupDir.exists()) backupDir.deleteRecursively()
 }
