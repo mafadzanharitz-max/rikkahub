@@ -786,6 +786,7 @@ private fun QuickMessageButton(
                     modifier = Modifier
                         .fillMaxWidth()
                         .combinedClickable(
+                            role = Role.Button,
                             onClick = {
                                 state.appendText(quickMessage.content)
                                 expanded = false
