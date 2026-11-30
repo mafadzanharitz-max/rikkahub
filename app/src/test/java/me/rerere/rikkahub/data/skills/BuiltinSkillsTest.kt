@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.data.skills
 
 import java.io.File
+import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,7 +11,7 @@ class BuiltinSkillsTest {
 
     @Test
     fun `activation replaces builtin skills and removes backup`() {
-        val root = kotlin.io.path.createTempDirectory("builtin-skills").toFile()
+        val root = Files.createTempDirectory("builtin-skills").toFile()
         try {
             val target = File(root, "builtin_skills").apply { mkdirs() }
             File(target, ".version").writeText("old")
@@ -32,7 +33,7 @@ class BuiltinSkillsTest {
 
     @Test
     fun `activation failure restores previous builtin skills`() {
-        val root = kotlin.io.path.createTempDirectory("builtin-skills-rollback").toFile()
+        val root = Files.createTempDirectory("builtin-skills-rollback").toFile()
         try {
             val target = File(root, "builtin_skills").apply { mkdirs() }
             File(target, ".version").writeText("old")
@@ -60,7 +61,7 @@ class BuiltinSkillsTest {
 
     @Test
     fun `activation recovers backup left by interrupted replacement`() {
-        val root = kotlin.io.path.createTempDirectory("builtin-skills-recovery").toFile()
+        val root = Files.createTempDirectory("builtin-skills-recovery").toFile()
         try {
             val target = File(root, "builtin_skills").apply { mkdirs() }
             File(target, ".version").writeText("old")
