@@ -72,6 +72,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -409,13 +410,14 @@ private fun SendButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .size(30.dp)
+            .size(48.dp)
             .testTag("chat_send_button")
             .clip(CircleShape)
             .combinedClickable(
                 enabled = showStop || !empty,
                 onClick = onClick,
                 onLongClick = onLongClick,
+                role = Role.Button,
             )
     ) {
         Surface(
@@ -463,7 +465,7 @@ private fun ActionIconButton(
 ) {
     Surface(
         onClick = onClick,
-        modifier = Modifier.size(30.dp),
+        modifier = Modifier.size(48.dp),
         shape = CircleShape,
         tonalElevation = 0.dp,
         color = Color.Transparent,
@@ -516,7 +518,7 @@ private fun TextInputRow(
                     Icon(
                         imageVector = HugeIcons.Cancel01,
                         contentDescription = stringResource(R.string.cancel_edit),
-                        modifier = Modifier.clickable { state.clearInput() }
+                        modifier = Modifier.size(48.dp).clickable(role = Role.Button) { state.clearInput() }
                     )
                 }
             }
@@ -650,7 +652,7 @@ private fun TextInputRow(
                             onClick = {
                                 isFullScreen = !isFullScreen
                             }) {
-                            Icon(HugeIcons.Fullscreen, null)
+                            Icon(HugeIcons.Fullscreen, stringResource(R.string.text_area_fullscreen_edit))
                         }
                     }
                 }
@@ -770,7 +772,7 @@ private fun QuickMessageButton(
         onClick = {
             expanded = !expanded
         }) {
-        Icon(HugeIcons.Zap, null)
+        Icon(HugeIcons.Zap, stringResource(R.string.assistant_page_quick_messages))
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },

@@ -173,7 +173,7 @@ fun AssistantPage(vm: AssistantVM = koinViewModel()) {
                 trailingIcon = {
                     if (searchQuery.isNotBlank()) {
                         IconButton(onClick = { searchQuery = "" }) {
-                            Icon(HugeIcons.Cancel01, contentDescription = null)
+                            Icon(HugeIcons.Cancel01, contentDescription = stringResource(R.string.assistant_page_clear_search))
                         }
                     }
                 },
