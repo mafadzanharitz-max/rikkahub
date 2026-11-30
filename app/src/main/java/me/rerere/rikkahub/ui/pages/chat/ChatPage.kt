@@ -669,7 +669,7 @@ private fun TopBar(
                             scope.launch { drawerState.open() }
                         }
                     ) {
-                        Icon(HugeIcons.Menu03, "Messages")
+                        Icon(HugeIcons.Menu03, stringResource(R.string.chat_page_history))
                     }
                 }
             }
@@ -720,7 +720,7 @@ private fun TopBar(
                         onNewChat()
                     }
                 ) {
-                    Icon(HugeIcons.MessageAdd01, "New Message")
+                    Icon(HugeIcons.MessageAdd01, stringResource(R.string.chat_page_new_message))
                 }
                 ChatPageMenu(
                     enabled = conversation.messageNodes.isNotEmpty(),

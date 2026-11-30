@@ -75,10 +75,13 @@ class UpdateChecker(
                             )
                             .build()
                     ).await()
-                    if (response.isSuccessful) {
-                        json.decodeFromString<UpdateInfo>(response.body.string())
-                    } else {
-                        throw Exception("Failed to fetch update info")
+                    response.use { updateResponse ->
+                        if (updateResponse.isSuccessful) {
+                            val metadata = BoundedResponseReader.read(updateResponse.body.byteStream())
+                            json.decodeFromString<UpdateInfo>(metadata)
+                        } else {
+                            throw Exception("Failed to fetch update info")
+                        }
                     }
                 } catch (e: Exception) {
                     throw Exception("Failed to fetch update info", e)
