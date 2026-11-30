@@ -2,10 +2,86 @@ package me.rerere.rikkahub.data.skills
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BuiltinSkillsTest {
+
+    @Test
+    fun `activation replaces builtin skills and removes backup`() {
+        val root = kotlin.io.path.createTempDirectory("builtin-skills").toFile()
+        try {
+            val target = File(root, "builtin_skills").apply { mkdirs() }
+            File(target, ".version").writeText("old")
+            File(target, "old-skill").writeText("old")
+            val staging = File(root, ".builtin_skills.staging").apply { mkdirs() }
+            File(staging, ".version").writeText("new")
+            File(staging, "new-skill").writeText("new")
+
+            activateBuiltinSkills(staging, target)
+
+            assertEquals("new", File(target, ".version").readText())
+            assertTrue(File(target, "new-skill").isFile)
+            assertFalse(File(target, "old-skill").exists())
+            assertFalse(File(root, ".builtin_skills.backup").exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `activation failure restores previous builtin skills`() {
+        val root = kotlin.io.path.createTempDirectory("builtin-skills-rollback").toFile()
+        try {
+            val target = File(root, "builtin_skills").apply { mkdirs() }
+            File(target, ".version").writeText("old")
+            File(target, "old-skill").writeText("preserve")
+            val staging = File(root, ".builtin_skills.staging").apply { mkdirs() }
+            File(staging, ".version").writeText("new")
+            File(staging, "new-skill").writeText("new")
+
+            var renameCalls = 0
+            try {
+                activateBuiltinSkills(staging, target, rename = { source, destination ->
+                    renameCalls++
+                    if (renameCalls == 2) false else source.renameTo(destination)
+                })
+                throw AssertionError("Expected activation to fail")
+            } catch (expected: IllegalStateException) {
+                assertEquals("preserve", File(target, "old-skill").readText())
+                assertFalse(File(target, "new-skill").exists())
+                assertFalse(File(root, ".builtin_skills.backup").exists())
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `activation recovers backup left by interrupted replacement`() {
+        val root = kotlin.io.path.createTempDirectory("builtin-skills-recovery").toFile()
+        try {
+            val target = File(root, "builtin_skills").apply { mkdirs() }
+            File(target, ".version").writeText("old")
+            File(target, "old-skill").writeText("preserve")
+            val backup = File(root, ".builtin_skills.backup")
+            assertTrue(target.renameTo(backup))
+            val staging = File(root, ".builtin_skills.staging").apply { mkdirs() }
+            File(staging, ".version").writeText("new")
+            File(staging, "new-skill").writeText("new")
+
+            activateBuiltinSkills(staging, target)
+
+            assertEquals("new", File(target, ".version").readText())
+            assertTrue(File(target, "new-skill").isFile)
+            assertFalse(File(target, "old-skill").exists())
+            assertFalse(backup.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test
     fun `local skill overrides builtin skill with same name`() {
         val local = SkillMetadata(name = "shared", description = "local", skillDir = File("skills/shared"))
