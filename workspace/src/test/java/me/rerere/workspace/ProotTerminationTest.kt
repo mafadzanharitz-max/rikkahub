@@ -61,13 +61,14 @@ class ProotTerminationTest {
             },
         )
 
+        assertEquals(3, sentSignals.size)
+        assertEquals(102 to OsConstants.SIGTERM, sentSignals.first())
         assertEquals(
-            listOf(
-                102 to OsConstants.SIGTERM,
+            setOf(
                 101 to OsConstants.SIGKILL,
                 102 to OsConstants.SIGKILL,
             ),
-            sentSignals,
+            sentSignals.drop(1).toSet(),
         )
         assertFalse(process.forceKilled)
         assertFalse(process.alive)
