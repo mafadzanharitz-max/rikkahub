@@ -1,6 +1,5 @@
 package me.rerere.workspace
 
-import android.system.OsConstants
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -13,6 +12,11 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 class ProotTerminationTest {
+    private companion object {
+        const val TEST_SIGTERM = 15
+        const val TEST_SIGKILL = 9
+    }
+
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
@@ -55,10 +59,12 @@ class ProotTerminationTest {
             prootPidFile = prootPidFile,
             graceMillis = 1,
             procRoot = procRoot,
+            sigterm = TEST_SIGTERM,
+            sigkill = TEST_SIGKILL,
             sendSignal = { pid, signal ->
                 sentSignals += pid to signal
                 tracerAliveWhenSignaled += process.alive
-                if (signal == OsConstants.SIGKILL) {
+                if (signal == TEST_SIGKILL) {
                     // A tracee disappears when killed; the tracer exits only after
                     // its final tracee is gone, matching waitpid(ECHILD) in PRoot.
                     File(procRoot, pid.toString()).deleteRecursively()
@@ -69,7 +75,7 @@ class ProotTerminationTest {
             },
         )
 
-        assertTrue(sentSignals.contains(102 to OsConstants.SIGTERM))
+        assertTrue(sentSignals.contains(102 to TEST_SIGTERM))
         val diagnosticShellPid = shellPidFile.readText()
             .trim()
             .split(Regex("\\s+"))
@@ -77,13 +83,13 @@ class ProotTerminationTest {
             ?.toIntOrNull()
         assertFalse(
             "shellPidFile=${shellPidFile.readText()}, parsedShellPid=$diagnosticShellPid, signals=$sentSignals",
-            sentSignals.contains(101 to OsConstants.SIGTERM),
+            sentSignals.contains(101 to TEST_SIGTERM),
         )
         assertTrue(
             sentSignals.containsAll(
                 setOf(
-                    101 to OsConstants.SIGKILL,
-                    102 to OsConstants.SIGKILL,
+                    101 to TEST_SIGKILL,
+                    102 to TEST_SIGKILL,
                 ),
             ),
         )
