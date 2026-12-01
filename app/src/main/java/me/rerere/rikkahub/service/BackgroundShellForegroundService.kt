@@ -1,19 +1,27 @@
 package me.rerere.rikkahub.service
 
+import android.app.Activity
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.ResultReceiver
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import me.rerere.rikkahub.CHAT_LIVE_UPDATE_NOTIFICATION_CHANNEL_ID
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.conversationIntent
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.uuid.Uuid
 
 private const val TAG = "BackgroundShellFgs"
@@ -29,21 +37,38 @@ class BackgroundShellForegroundService : Service() {
         private const val ACTION_RELEASE = "me.rerere.rikkahub.action.BACKGROUND_SHELL_RELEASE"
         private const val EXTRA_TASK_ID = "task_id"
         private const val EXTRA_CONVERSATION_ID = "conversation_id"
+        private const val EXTRA_RESULT_RECEIVER = "result_receiver"
+        private const val START_ACK_TIMEOUT_MS = 4_000L
 
         const val NOTIFICATION_ID = 2005
 
-        fun acquire(context: Context, taskId: String, conversationId: Uuid): Boolean {
+        suspend fun acquire(context: Context, taskId: String, conversationId: Uuid): Boolean {
+            val acknowledgement = CompletableDeferred<Boolean>()
+            val receiver = object : ResultReceiver(Handler(Looper.getMainLooper())) {
+                override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+                    acknowledgement.complete(resultCode == Activity.RESULT_OK)
+                }
+            }
             val intent = Intent(context, BackgroundShellForegroundService::class.java).apply {
                 action = ACTION_ACQUIRE
                 putExtra(EXTRA_TASK_ID, taskId)
                 putExtra(EXTRA_CONVERSATION_ID, conversationId.toString())
+                putExtra(EXTRA_RESULT_RECEIVER, receiver)
             }
-            return runCatching {
+            return try {
                 ContextCompat.startForegroundService(context, intent)
-                true
-            }.onFailure {
-                Log.e(TAG, "Unable to start background shell foreground service", it)
-            }.getOrDefault(false)
+                val started = withTimeoutOrNull(START_ACK_TIMEOUT_MS) { acknowledgement.await() }
+                if (started == null) {
+                    Log.e(TAG, "Timed out waiting for background shell foreground service")
+                    release(context, taskId)
+                    false
+                } else {
+                    started
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Unable to start background shell foreground service", e)
+                false
+            }
         }
 
         fun release(context: Context, taskId: String) {
@@ -94,11 +119,13 @@ class BackgroundShellForegroundService : Service() {
         stopSelf()
     }
 
+    @Suppress("DEPRECATION")
     private fun acquire(intent: Intent, startId: Int) {
         val taskId = intent.getStringExtra(EXTRA_TASK_ID) ?: return stopSelf(startId)
         val conversationId = intent.getStringExtra(EXTRA_CONVERSATION_ID) ?: return stopSelf(startId)
         activeTasks[taskId] = conversationId
-        updateForegroundNotification()
+        val receiver = intent.getParcelableExtra<ResultReceiver>(EXTRA_RESULT_RECEIVER)
+        updateForegroundNotification(receiver)
     }
 
     private fun release(intent: Intent, startId: Int) {
@@ -111,7 +138,17 @@ class BackgroundShellForegroundService : Service() {
         }
     }
 
-    private fun updateForegroundNotification() {
+    private fun updateForegroundNotification(resultReceiver: ResultReceiver? = null) {
+        if (isForeground) {
+            runCatching {
+                NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, buildNotification())
+            }.onFailure {
+                Log.e(TAG, "Failed to update foreground notification", it)
+            }
+            resultReceiver?.send(Activity.RESULT_OK, null)
+            return
+        }
+
         try {
             val notification = buildNotification()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -125,9 +162,11 @@ class BackgroundShellForegroundService : Service() {
                 startForeground(NOTIFICATION_ID, notification)
             }
             isForeground = true
+            resultReceiver?.send(Activity.RESULT_OK, null)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to enter foreground", e)
             activeTasks.clear()
+            resultReceiver?.send(Activity.RESULT_CANCELED, null)
             stopSelf()
         }
     }

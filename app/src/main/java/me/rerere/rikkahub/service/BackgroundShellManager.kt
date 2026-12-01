@@ -186,7 +186,15 @@ class BackgroundShellManager(
     ) {
         withBackgroundStartHandoff {
             val id = newId()
-            val backgroundCommand = workspaceRepository.startBackgroundCommand(workspaceId, command, cwd, id)
+            check(BackgroundShellForegroundService.acquire(context, id, conversationId)) {
+                "Android did not allow the background shell foreground service to start; command was not launched."
+            }
+            val backgroundCommand = try {
+                workspaceRepository.startBackgroundCommand(workspaceId, command, cwd, id)
+            } catch (e: Exception) {
+                BackgroundShellForegroundService.release(context, id)
+                throw e
+            }
             val task = BackgroundShellTask(
                 id = id,
                 conversationId = conversationId,
@@ -198,7 +206,6 @@ class BackgroundShellManager(
             val handle = Handle(backgroundCommand)
             handles[id] = handle
             _tasks.update { it + (id to task) }
-            BackgroundShellForegroundService.acquire(context, id, conversationId)
             // 每个命令一个守护线程等待退出, 不占用协程的 IO 线程池
             thread(name = "background-shell-$id", isDaemon = true) {
                 val exitCode = try {
