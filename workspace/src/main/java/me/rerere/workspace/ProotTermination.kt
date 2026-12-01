@@ -23,6 +23,8 @@ internal fun terminateProot(
     graceMillis: Long = 0,
     procRoot: File = File("/proc"),
     sendSignal: (Int, Int) -> Unit = ::signal,
+    sigterm: Int = OsConstants.SIGTERM,
+    sigkill: Int = OsConstants.SIGKILL,
 ) {
     val prootPid = readPid(process, prootPidFile)
     if (prootPid == null) {
@@ -37,12 +39,12 @@ internal fun terminateProot(
     if (graceMillis > 0) {
         val tracees = traceesOf(prootPid, procRoot)
         val gracefulTargets = tracees.filter { it != shellPid }
-        (gracefulTargets.ifEmpty { tracees }).forEach { sendSignal(it, OsConstants.SIGTERM) }
+        (gracefulTargets.ifEmpty { tracees }).forEach { sendSignal(it, sigterm) }
         if (process.waitFor(graceMillis, TimeUnit.MILLISECONDS)) return
     }
 
     repeat(KILL_ROUNDS) {
-        traceesOf(prootPid, procRoot).forEach { sendSignal(it, OsConstants.SIGKILL) }
+        traceesOf(prootPid, procRoot).forEach { sendSignal(it, sigkill) }
         if (process.waitFor(KILL_ROUND_WAIT_MS, TimeUnit.MILLISECONDS)) return
     }
 
@@ -55,7 +57,7 @@ internal fun terminateProot(
             process.waitFor()
             return
         }
-        tracees.forEach { sendSignal(it, OsConstants.SIGKILL) }
+        tracees.forEach { sendSignal(it, sigkill) }
         process.waitFor(FINAL_KILL_WAIT_MS, TimeUnit.MILLISECONDS)
     }
 }
