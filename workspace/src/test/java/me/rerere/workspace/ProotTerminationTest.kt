@@ -70,7 +70,15 @@ class ProotTerminationTest {
         )
 
         assertTrue(sentSignals.contains(102 to OsConstants.SIGTERM))
-        assertFalse(sentSignals.contains(101 to OsConstants.SIGTERM))
+        val diagnosticShellPid = shellPidFile.readText()
+            .trim()
+            .split(Regex("\\\\s+"))
+            .firstOrNull()
+            ?.toIntOrNull()
+        assertFalse(
+            sentSignals.contains(101 to OsConstants.SIGTERM),
+            "shellPidFile=${shellPidFile.readText()}, parsedShellPid=$diagnosticShellPid, signals=$sentSignals",
+        )
         assertTrue(
             sentSignals.containsAll(
                 setOf(
