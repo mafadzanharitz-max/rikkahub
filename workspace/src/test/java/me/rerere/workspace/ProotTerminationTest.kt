@@ -43,9 +43,9 @@ class ProotTerminationTest {
         val prootPidFile = File(temporaryFolder.root, "proot.pid").apply { writeText("42") }
         val procRoot = File(temporaryFolder.root, "proc").apply { mkdirs() }
         File(procRoot, "101").apply { mkdirs() }
-        File(procRoot, "101/status").writeText("Name:\\tshell\\nTracerPid:\\t42\\n")
+        File(procRoot, "101/status").writeText("Name:\tshell\nTracerPid:\t42\n")
         File(procRoot, "102").apply { mkdirs() }
-        File(procRoot, "102/status").writeText("Name:\\tchild\\nTracerPid:\\t42\\n")
+        File(procRoot, "102/status").writeText("Name:\tchild\nTracerPid:\t42\n")
         val sentSignals = mutableListOf<Pair<Int, Int>>()
 
         terminateProot(
