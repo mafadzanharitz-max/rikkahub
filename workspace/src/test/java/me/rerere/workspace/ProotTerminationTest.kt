@@ -76,8 +76,8 @@ class ProotTerminationTest {
             .firstOrNull()
             ?.toIntOrNull()
         assertFalse(
-            sentSignals.contains(101 to OsConstants.SIGTERM),
             "shellPidFile=${shellPidFile.readText()}, parsedShellPid=$diagnosticShellPid, signals=$sentSignals",
+            sentSignals.contains(101 to OsConstants.SIGTERM),
         )
         assertTrue(
             sentSignals.containsAll(
