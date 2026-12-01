@@ -47,6 +47,7 @@ class ProotTerminationTest {
         File(procRoot, "102").apply { mkdirs() }
         File(procRoot, "102/status").writeText("Name:\tchild\nTracerPid:\t42\n")
         val sentSignals = mutableListOf<Pair<Int, Int>>()
+        val tracerAliveWhenSignaled = mutableListOf<Boolean>()
 
         terminateProot(
             process = process,
@@ -56,11 +57,18 @@ class ProotTerminationTest {
             procRoot = procRoot,
             sendSignal = { pid, signal ->
                 sentSignals += pid to signal
-                if (signal == OsConstants.SIGKILL) process.alive = false
+                tracerAliveWhenSignaled += process.alive
+                if (signal == OsConstants.SIGKILL) {
+                    // A tracee disappears when killed; the tracer exits only after
+                    // its final tracee is gone, matching waitpid(ECHILD) in PRoot.
+                    File(procRoot, pid.toString()).deleteRecursively()
+                    if (procRoot.listFiles().orEmpty().none { it.name.toIntOrNull() != null }) {
+                        process.alive = false
+                    }
+                }
             },
         )
 
-        // Assert required signals, not the number or order of /proc-derived operations.
         assertTrue(sentSignals.contains(102 to OsConstants.SIGTERM))
         assertFalse(sentSignals.contains(101 to OsConstants.SIGTERM))
         assertTrue(
@@ -71,6 +79,7 @@ class ProotTerminationTest {
                 ),
             ),
         )
+        assertTrue(tracerAliveWhenSignaled.all { it })
         assertFalse(process.forceKilled)
         assertFalse(process.alive)
     }
