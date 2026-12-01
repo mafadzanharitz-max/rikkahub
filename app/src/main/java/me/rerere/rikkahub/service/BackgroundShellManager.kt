@@ -5,6 +5,8 @@ import android.util.Log
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,6 +65,19 @@ internal class BackgroundShellStartGate(
             }
             start()
         }
+}
+
+/**
+ * A started process must be handed to its lifecycle owner even if the requesting
+ * coroutine is cancelled while the blocking start operation is returning.
+ *
+ * Check cancellation before creating the resource; after that point, finish the
+ * start-and-register transaction non-cancellably so no Process/RootFS lease is lost
+ * to withContext's prompt cancellation when returning to the caller.
+ */
+internal suspend fun <T> withBackgroundStartHandoff(start: suspend () -> T): T {
+    currentCoroutineContext().ensureActive()
+    return withContext(NonCancellable) { start() }
 }
 
 enum class BackgroundShellStatus {
@@ -166,32 +181,34 @@ class BackgroundShellManager(
             tasksOf(conversationId).count { it.status == BackgroundShellStatus.RUNNING }
         },
     ) {
-        val id = newId()
-        val backgroundCommand = workspaceRepository.startBackgroundCommand(workspaceId, command, cwd, id)
-        val task = BackgroundShellTask(
-            id = id,
-            conversationId = conversationId,
-            workspaceId = workspaceId,
-            command = command,
-            logPath = backgroundCommand.logPath,
-            startedAt = System.currentTimeMillis(),
-        )
-        val handle = Handle(backgroundCommand)
-        handles[id] = handle
-        _tasks.update { it + (id to task) }
-        BackgroundShellForegroundService.acquire(context, id, conversationId)
-        // 每个命令一个守护线程等待退出, 不占用协程的 IO 线程池
-        thread(name = "background-shell-$id", isDaemon = true) {
-            val exitCode = try {
-                backgroundCommand.waitFor()
-            } catch (e: Exception) {
-                Log.e(TAG, "waitFor failed: $id", e)
-                -1
+        withBackgroundStartHandoff {
+            val id = newId()
+            val backgroundCommand = workspaceRepository.startBackgroundCommand(workspaceId, command, cwd, id)
+            val task = BackgroundShellTask(
+                id = id,
+                conversationId = conversationId,
+                workspaceId = workspaceId,
+                command = command,
+                logPath = backgroundCommand.logPath,
+                startedAt = System.currentTimeMillis(),
+            )
+            val handle = Handle(backgroundCommand)
+            handles[id] = handle
+            _tasks.update { it + (id to task) }
+            BackgroundShellForegroundService.acquire(context, id, conversationId)
+            // 每个命令一个守护线程等待退出, 不占用协程的 IO 线程池
+            thread(name = "background-shell-$id", isDaemon = true) {
+                val exitCode = try {
+                    backgroundCommand.waitFor()
+                } catch (e: Exception) {
+                    Log.e(TAG, "waitFor failed: $id", e)
+                    -1
+                }
+                onExit(id, handle, exitCode)
             }
-            onExit(id, handle, exitCode)
+            Log.i(TAG, "start: $id, conversation=$conversationId, workspace=$workspaceId")
+            task
         }
-        Log.i(TAG, "start: $id, conversation=$conversationId, workspace=$workspaceId")
-        task
     }
 
     /** 读取上次之后的新输出; [waitMillis] 大于 0 时先等待命令结束, 超时后照常返回 */

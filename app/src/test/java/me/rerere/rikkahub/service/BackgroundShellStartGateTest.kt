@@ -1,6 +1,8 @@
 package me.rerere.rikkahub.service
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
@@ -30,6 +32,28 @@ class BackgroundShellStartGateTest {
         assertEquals(5, running)
         assertEquals(5, results.count { it })
         assertEquals(27, results.count { !it })
+    }
+
+    @Test
+    fun cancellationDuringStartDoesNotLoseRegisteredTask() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val finishStart = CompletableDeferred<Unit>()
+        var registeredTask: String? = null
+
+        val job = launch {
+            registeredTask = withBackgroundStartHandoff {
+                started.complete(Unit)
+                finishStart.await()
+                "registered-task"
+            }
+        }
+
+        started.await()
+        job.cancel()
+        finishStart.complete(Unit)
+        job.join()
+
+        assertEquals("registered-task", registeredTask)
     }
 
     @Test
