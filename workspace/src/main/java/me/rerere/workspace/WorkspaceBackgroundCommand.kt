@@ -31,9 +31,14 @@ internal class ProotBackgroundCommand(
     private val process: Process,
     private val logFile: File,
     override val logPath: String,
-    private val pidFile: File,
+    private val shellPidFile: File,
+    private val prootPidFile: File,
 ) : WorkspaceBackgroundCommand {
-    override fun waitFor(): Int = process.waitFor()
+    override fun waitFor(): Int = try {
+        process.waitFor()
+    } finally {
+        cleanupPidFiles()
+    }
 
     override fun outputSize(): Long = logFile.length()
 
@@ -48,7 +53,15 @@ internal class ProotBackgroundCommand(
         }
     }
 
-    override fun kill() = terminateProot(process, pidFile, TERMINATE_GRACE_MS)
+    override fun kill() {
+        terminateProot(process, shellPidFile, prootPidFile, TERMINATE_GRACE_MS)
+        if (!process.isAlive) cleanupPidFiles()
+    }
+
+    private fun cleanupPidFiles() {
+        shellPidFile.delete()
+        prootPidFile.delete()
+    }
 
     private companion object {
         const val TERMINATE_GRACE_MS = 3_000L

@@ -1,0 +1,103 @@
+package me.rerere.workspace
+
+import android.system.OsConstants
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.OutputStream
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class ProotTerminationTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
+    @Test
+    fun missingHostPidOnlyTerminatesLauncher() {
+        val process = FakeProcess()
+        val shellPidFile = File(temporaryFolder.root, "guest.pid")
+        val prootPidFile = File(temporaryFolder.root, "proot.pid")
+        val sentSignals = mutableListOf<Pair<Int, Int>>()
+
+        terminateProot(
+            process = process,
+            shellPidFile = shellPidFile,
+            prootPidFile = prootPidFile,
+            procRoot = File(temporaryFolder.root, "proc"),
+            sendSignal = { pid, signal -> sentSignals += pid to signal },
+        )
+
+        assertFalse(process.alive)
+        assertTrue(process.forceKilled)
+        assertTrue(sentSignals.isEmpty())
+    }
+
+    @Test
+    fun hostPidAllowsTraceesToBeKilledBeforeTracerExits() {
+        val process = FakeProcess()
+        val shellPidFile = File(temporaryFolder.root, "guest.pid").apply { writeText("101 42") }
+        val prootPidFile = File(temporaryFolder.root, "proot.pid").apply { writeText("42") }
+        val procRoot = File(temporaryFolder.root, "proc").apply { mkdirs() }
+        File(procRoot, "101").apply { mkdirs() }
+        File(procRoot, "101/status").writeText("Name:\tshell\nTracerPid:\t42\n")
+        File(procRoot, "102").apply { mkdirs() }
+        File(procRoot, "102/status").writeText("Name:\tchild\nTracerPid:\t42\n")
+        val sentSignals = mutableListOf<Pair<Int, Int>>()
+
+        terminateProot(
+            process = process,
+            shellPidFile = shellPidFile,
+            prootPidFile = prootPidFile,
+            graceMillis = 1,
+            procRoot = procRoot,
+            sendSignal = { pid, signal ->
+                sentSignals += pid to signal
+                if (signal == OsConstants.SIGKILL) process.alive = false
+            },
+        )
+
+        assertEquals(
+            listOf(
+                102 to OsConstants.SIGTERM,
+                101 to OsConstants.SIGKILL,
+                102 to OsConstants.SIGKILL,
+            ),
+            sentSignals,
+        )
+        assertFalse(process.forceKilled)
+        assertFalse(process.alive)
+    }
+
+    private class FakeProcess : Process() {
+        @Volatile
+        var alive = true
+        var forceKilled = false
+
+        override fun getOutputStream(): OutputStream = ByteArrayOutputStream()
+        override fun getInputStream() = ByteArrayInputStream(ByteArray(0))
+        override fun getErrorStream() = ByteArrayInputStream(ByteArray(0))
+        override fun waitFor(): Int {
+            alive = false
+            return 0
+        }
+        override fun exitValue(): Int {
+            check(!alive)
+            return 0
+        }
+        override fun destroy() {
+            alive = false
+        }
+        override fun destroyForcibly(): Process {
+            forceKilled = true
+            alive = false
+            return this
+        }
+        override fun isAlive(): Boolean = alive
+        override fun waitFor(timeout: Long, unit: TimeUnit): Boolean = !alive
+    }
+}

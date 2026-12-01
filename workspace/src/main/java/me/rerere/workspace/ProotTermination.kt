@@ -6,68 +6,85 @@ import android.system.OsConstants
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-private const val KILL_WAIT_MS = 2_000L
 private const val KILL_ROUNDS = 10
 private const val KILL_ROUND_WAIT_MS = 200L
 private const val PID_WAIT_MS = 1_000L
+private const val FINAL_KILL_WAIT_MS = 200L
 
 /**
- * 终止 PRoot 及其中运行的所有进程, 阻塞到 PRoot 退出。
- *
- * PRoot 被 SIGKILL 后它跟踪的进程会脱离跟踪继续运行, 所以不能直接 [Process.destroyForcibly];
- * 也不能靠 PRoot 收到 SIGQUIT 后清理: 它从应用进程继承了屏蔽 SIGQUIT 的信号掩码, 信号一直挂起。
- * 做法是在 PRoot 还活着时 SIGKILL 它跟踪的所有进程, 最后一个退出后 PRoot 自己退出;
- * 命令可能正在派生新进程, 所以多扫几轮。
- * [graceMillis] 大于 0 时先给命令派生的进程发 SIGTERM, 留出这段时间让它们正常退出。
- *
- * 进程号由 shell 启动时写入 [pidFile] (`$$ $PPID`), 即 shell 自身与 PRoot 的进程号。
+ * Terminate PRoot while it is still alive so its ptraced guest processes cannot escape.
+ * The host-side PID file is written before exec replaces the launcher with PRoot;
+ * the guest-side file only supplies the initial shell PID for graceful termination.
  */
-internal fun terminateProot(process: Process, pidFile: File, graceMillis: Long = 0) {
-    val pids = readPids(process, pidFile)
-    if (pids == null) {
+internal fun terminateProot(
+    process: Process,
+    shellPidFile: File,
+    prootPidFile: File,
+    graceMillis: Long = 0,
+    procRoot: File = File("/proc"),
+    sendSignal: (Int, Int) -> Unit = ::signal,
+) {
+    val prootPid = readPid(process, prootPidFile)
+    if (prootPid == null) {
+        // The host launcher writes this before exec. If absent, PRoot was never entered,
+        // so forcibly ending the launcher cannot orphan PRoot tracees.
         process.destroyForcibly()
-        check(process.waitFor(KILL_WAIT_MS, TimeUnit.MILLISECONDS)) {
-            "PRoot process did not exit after forced termination"
-        }
+        process.waitFor()
         return
     }
-    val (shellPid, prootPid) = pids
+
+    val shellPid = readShellPid(shellPidFile)
     if (graceMillis > 0) {
-        // 命令本身先收到 SIGTERM; 直接结束 shell 会让 --kill-on-exit 立刻 SIGKILL 其余进程
-        (traceesOf(prootPid) - shellPid).ifEmpty { listOf(shellPid) }.forEach { signal(it, OsConstants.SIGTERM) }
+        val tracees = traceesOf(prootPid, procRoot)
+        val gracefulTargets = tracees.filter { it != shellPid }
+        (gracefulTargets.ifEmpty { tracees }).forEach { sendSignal(it, OsConstants.SIGTERM) }
         if (process.waitFor(graceMillis, TimeUnit.MILLISECONDS)) return
     }
+
     repeat(KILL_ROUNDS) {
-        traceesOf(prootPid).forEach { signal(it, OsConstants.SIGKILL) }
+        traceesOf(prootPid, procRoot).forEach { sendSignal(it, OsConstants.SIGKILL) }
         if (process.waitFor(KILL_ROUND_WAIT_MS, TimeUnit.MILLISECONDS)) return
     }
-    process.destroyForcibly()
-    check(process.waitFor(KILL_WAIT_MS, TimeUnit.MILLISECONDS)) {
-        "PRoot process did not exit after forced termination"
+
+    // Never kill the tracer while it still owns tracees: SIGKILL on PRoot would
+    // detach them. Keep asking the live tracer to kill its tracees instead.
+    while (process.isAlive) {
+        val tracees = traceesOf(prootPid, procRoot)
+        if (tracees.isEmpty()) {
+            process.destroyForcibly()
+            process.waitFor()
+            return
+        }
+        tracees.forEach { sendSignal(it, OsConstants.SIGKILL) }
+        process.waitFor(FINAL_KILL_WAIT_MS, TimeUnit.MILLISECONDS)
     }
 }
 
-// 刚启动时 shell 可能还没写入进程号, 稍等片刻
-private fun readPids(process: Process, pidFile: File): Pair<Int, Int>? {
+private fun readPid(process: Process, pidFile: File): Int? {
     val deadline = System.currentTimeMillis() + PID_WAIT_MS
     while (true) {
-        val pids = runCatching { pidFile.readText() }.getOrNull()
-            ?.trim()
-            ?.split(' ')
-            ?.mapNotNull { it.toIntOrNull() }
-        if (pids != null && pids.size == 2) return pids[0] to pids[1]
+        readPidFile(pidFile)?.let { return it }
         if (!process.isAlive || System.currentTimeMillis() > deadline) return null
         Thread.sleep(50)
     }
 }
 
-/** 被 [tracerPid] 跟踪的进程, 即 PRoot 内运行的所有进程 (包括脱离了进程树的守护进程) */
-private fun traceesOf(tracerPid: Int): List<Int> =
-    File("/proc").listFiles().orEmpty().mapNotNull { dir ->
+private fun readPidFile(file: File): Int? =
+    runCatching { file.readText().trim().toIntOrNull()?.takeIf { it > 0 } }.getOrNull()
+
+private fun readShellPid(file: File): Int? =
+    runCatching {
+        file.readText().trim().split(Regex("\\s+")).firstOrNull()?.toIntOrNull()?.takeIf { it > 0 }
+    }.getOrNull()
+
+/** Processes currently ptraced by PRoot, including daemonized guest descendants. */
+private fun traceesOf(tracerPid: Int, procRoot: File): List<Int> =
+    procRoot.listFiles().orEmpty().mapNotNull { dir ->
         val pid = dir.name.toIntOrNull() ?: return@mapNotNull null
         val tracer = runCatching {
             File(dir, "status").useLines { lines ->
-                lines.firstOrNull { it.startsWith("TracerPid:") }?.substringAfter(':')?.trim()?.toIntOrNull()
+                lines.firstOrNull { it.startsWith("TracerPid:") }
+                    ?.substringAfter(':')?.trim()?.toIntOrNull()
             }
         }.getOrNull()
         pid.takeIf { tracer == tracerPid }
@@ -77,6 +94,6 @@ private fun signal(pid: Int, signal: Int) {
     try {
         Os.kill(pid, signal)
     } catch (_: ErrnoException) {
-        // 进程已经退出
+        // The process may have exited between scanning /proc and sending the signal.
     }
 }
