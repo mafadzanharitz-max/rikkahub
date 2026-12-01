@@ -293,6 +293,74 @@ class WorkspaceManager(
         outputStream.use { out -> file.inputStream().use { it.copyTo(out) } }
     }
 
+    /**
+     * Resolve the effective destination after host-visible symlinks and evaluate every
+     * RootFS alias that can refer to it. Ambiguous aliases fail closed.
+     */
+    fun isWritableRootfsPath(
+        root: String,
+        path: String,
+        extraMounts: List<WorkspaceBindMount> = emptyList(),
+    ): Boolean {
+        return runCatching {
+            requireMountsAvailable(extraMounts)
+            val location = resolveRootfsPath(root, path, extraMounts)
+            val resolved = fileSystem.resolve(location.rootDir, location.relativePath)
+            val effectivePaths = canonicalRootfsPaths(root, resolved, extraMounts)
+            effectivePaths.isNotEmpty() && effectivePaths.all { layout(extraMounts).isWritable(it) }
+        }.getOrDefault(false)
+    }
+
+    /** Write only when the resolved destination remains within a no-approval root. */
+    fun writeWritableRootfsText(
+        root: String,
+        path: String,
+        text: String,
+        overwrite: Boolean,
+        extraMounts: List<WorkspaceBindMount> = emptyList(),
+    ): WorkspaceFileEntry {
+        requireMountsAvailable(extraMounts)
+        val location = resolveRootfsPath(root, path, extraMounts)
+        val resolved = fileSystem.resolve(location.rootDir, location.relativePath)
+        val effectivePaths = canonicalRootfsPaths(root, resolved, extraMounts)
+        require(effectivePaths.isNotEmpty() && effectivePaths.all { layout(extraMounts).isWritable(it) }) {
+            "Resolved write destination requires user approval: $path"
+        }
+        return fileSystem.writeResolved(location.rootDir, resolved, text, overwrite).copy(path = path)
+    }
+
+    private fun canonicalRootfsPaths(
+        root: String,
+        file: File,
+        extraMounts: List<WorkspaceBindMount>,
+    ): List<String> {
+        val canonical = file.canonicalFile
+        val paths = LinkedHashSet<String>()
+
+        fun addMapping(base: File, target: String) {
+            val canonicalBase = base.canonicalFile
+            val prefix = canonicalBase.path.trimEnd(File.separatorChar)
+            val resolvedPath = canonical.path
+            if (resolvedPath == prefix || resolvedPath.startsWith(prefix + File.separator)) {
+                val relative = resolvedPath.removePrefix(prefix).trimStart(File.separatorChar)
+                    .replace(File.separatorChar, '/')
+                val normalizedTarget = target.trimEnd('/').ifEmpty { "/" }
+                paths += when {
+                    relative.isEmpty() -> normalizedTarget
+                    normalizedTarget == "/" -> "/$relative"
+                    else -> "$normalizedTarget/$relative"
+                }
+            }
+        }
+
+        // Include every matching bind alias, not just the lexically selected mount:
+        // nested approval mounts must also constrain a symlink target.
+        mountsOf(extraMounts).forEach { mount -> addMapping(mount.source, mount.target) }
+        addMapping(filesDir(root), ROOTFS_WORKSPACE_DIR)
+        addMapping(linuxDir(root), "/")
+        return paths.toList()
+    }
+
     /** Rootfs 内绝对路径对应的宿主机文件, 不检查是否存在 */
     fun resolveRootfsFile(root: String, path: String, extraMounts: List<WorkspaceBindMount> = emptyList()): File {
         val location = resolveRootfsPath(root, path, extraMounts)

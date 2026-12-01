@@ -46,6 +46,25 @@ private const val LOG_TAIL_BYTES = 32 * 1024L
 
 private const val COMMAND_PREVIEW_CHARS = 80
 
+/**
+ * Serializes the check-and-start transaction. The lock is released as soon as the
+ * new task has been registered; it is not held for the process lifetime.
+ */
+internal class BackgroundShellStartGate(
+    private val maxRunningPerConversation: Int = MAX_RUNNING_PER_CONVERSATION,
+) {
+    private val mutex = Mutex()
+
+    suspend fun <T> withSlot(runningCount: () -> Int, start: suspend () -> T): T =
+        mutex.withLock {
+            val running = runningCount()
+            require(running < maxRunningPerConversation) {
+                "$running background commands are already running. Wait for one to finish or stop one with workspace_shell_kill."
+            }
+            start()
+        }
+}
+
 enum class BackgroundShellStatus {
     RUNNING,
     EXITED,
@@ -125,6 +144,7 @@ class BackgroundShellManager(
     }
 
     private val handles = ConcurrentHashMap<String, Handle>()
+    private val startGate = BackgroundShellStartGate()
     private val readMutex = Mutex()
 
     private val _tasks = MutableStateFlow<Map<String, BackgroundShellTask>>(emptyMap())
@@ -141,11 +161,11 @@ class BackgroundShellManager(
         workspaceId: String,
         command: String,
         cwd: String,
-    ): BackgroundShellTask {
-        val running = tasksOf(conversationId).count { it.status == BackgroundShellStatus.RUNNING }
-        require(running < MAX_RUNNING_PER_CONVERSATION) {
-            "$running background commands are already running. Wait for one to finish or stop one with workspace_shell_kill."
-        }
+    ): BackgroundShellTask = startGate.withSlot(
+        runningCount = {
+            tasksOf(conversationId).count { it.status == BackgroundShellStatus.RUNNING }
+        },
+    ) {
         val id = newId()
         val backgroundCommand = workspaceRepository.startBackgroundCommand(workspaceId, command, cwd, id)
         val task = BackgroundShellTask(
@@ -171,7 +191,7 @@ class BackgroundShellManager(
             onExit(id, handle, exitCode)
         }
         Log.i(TAG, "start: $id, conversation=$conversationId, workspace=$workspaceId")
-        return task
+        task
     }
 
     /** 读取上次之后的新输出; [waitMillis] 大于 0 时先等待命令结束, 超时后照常返回 */

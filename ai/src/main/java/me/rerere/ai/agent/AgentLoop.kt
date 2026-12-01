@@ -69,18 +69,18 @@ internal class AgentLoop(
 
     // 新的工具调用按定义判断是否需要审批，需要的标为 Pending；返回仍在等待审批的调用
     private suspend fun requestApprovals(current: UIMessage): Set<String> {
-        val updated = current.copy(
-            parts = current.parts.map { part ->
-                if (part is UIMessagePart.Tool && !part.isExecuted &&
-                    part.approvalState == ToolApprovalState.Auto &&
-                    findTool(part.toolName)?.needsApproval?.invoke(part.inputAsJson()) == true
-                ) {
-                    part.copy(approvalState = ToolApprovalState.Pending)
-                } else {
-                    part
-                }
+        val updatedParts = ArrayList<UIMessagePart>(current.parts.size)
+        for (part in current.parts) {
+            val requiresApproval = part is UIMessagePart.Tool && !part.isExecuted &&
+                part.approvalState == ToolApprovalState.Auto &&
+                findTool(part.toolName)?.needsApproval?.invoke(part.inputAsJson()) == true
+            updatedParts += if (requiresApproval) {
+                (part as UIMessagePart.Tool).copy(approvalState = ToolApprovalState.Pending)
+            } else {
+                part
             }
-        )
+        }
+        val updated = current.copy(parts = updatedParts)
         if (updated != current) update(updated)
         return updated.getTools().filter { it.isPending }.mapTo(LinkedHashSet()) { it.toolCallId }
     }

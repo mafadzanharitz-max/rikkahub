@@ -249,7 +249,7 @@ class SshWorkspaceBackendTest {
         val backend = backend()
         val path = "${remoteDir.path}/deep/dir/file.txt"
 
-        val entry = backend.writeAbsoluteText(path, "abc", overwrite = false)
+        val entry = backend.writeAbsoluteText(path, "abc", overwrite = false, approved = true)
         assertEquals(path, entry.path)
         assertEquals("file.txt", entry.name)
         assertEquals(3L, backend.absoluteFileSize(path))
@@ -260,6 +260,17 @@ class SshWorkspaceBackendTest {
         val systemPath = path.removePrefix("/")
         assertEquals(3L, backend.fileSize(WorkspaceStorageArea.LINUX, systemPath))
         assertEquals(null, backend.localAbsoluteFile(path))
+    }
+
+    @Test
+    fun absoluteSftpWritesRequireExplicitApproval() {
+        val remote = SshWorkspaceBackend(pool, WORKSPACE_ID, config())
+        val path = "${remoteDir.path}/unapproved.txt"
+
+        assertFalse(remote.isWritableAbsolutePath(path))
+        assertThrows(IllegalArgumentException::class.java) {
+            remote.writeAbsoluteText(path, "blocked", overwrite = true, approved = false)
+        }
     }
 
     @Test

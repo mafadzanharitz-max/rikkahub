@@ -50,8 +50,23 @@ class LocalWorkspaceBackend(
     override fun exportAbsoluteFile(path: String, outputStream: OutputStream) =
         manager.withRootfsLease(root) { manager.ensureWorkspace(root); manager.exportRootfsFile(root, path, outputStream, extraMounts) }
 
-    // 在 Rootfs 内用 shell 写入: Rootfs 里的绝对路径软链只有 PRoot 内才能正确解析
-    override fun writeAbsoluteText(path: String, text: String, overwrite: Boolean): WorkspaceFileEntry {
+    override fun isWritableAbsolutePath(path: String): Boolean =
+        manager.isWritableRootfsPath(root, path, extraMounts)
+
+    // 未获批准的写入只允许落在解析后的 writable root, 并使用宿主机 canonical 路径写入。
+    // 已批准的写入保留 PRoot 语义, 以支持用户明确授权的 RootFS 内部路径。
+    override fun writeAbsoluteText(
+        path: String,
+        text: String,
+        overwrite: Boolean,
+        approved: Boolean,
+    ): WorkspaceFileEntry {
+        if (!approved) {
+            return manager.withRootfsLease(root) {
+                manager.ensureWorkspace(root)
+                manager.writeWritableRootfsText(root, path, text, overwrite, extraMounts)
+            }
+        }
         val pathArg = path.shellQuote()
         val result = runCommand(
             action = "Write file",

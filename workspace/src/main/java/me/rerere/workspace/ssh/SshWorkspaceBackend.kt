@@ -151,7 +151,17 @@ class SshWorkspaceBackend(
         }
     }
 
-    override fun writeAbsoluteText(path: String, text: String, overwrite: Boolean): WorkspaceFileEntry {
+    // SFTP v3 cannot guarantee no-follow resolution for every path component; require
+    // explicit per-call approval for all remote absolute writes.
+    override fun isWritableAbsolutePath(path: String): Boolean = false
+
+    override fun writeAbsoluteText(
+        path: String,
+        text: String,
+        overwrite: Boolean,
+        approved: Boolean,
+    ): WorkspaceFileEntry {
+        require(approved) { "SSH workspace writes require explicit user approval" }
         val file = normalizeAbsolute(path)
         val bytes = text.toByteArray(Charsets.UTF_8)
         require(bytes.size <= workspaceConfig.maxWriteBytes) {

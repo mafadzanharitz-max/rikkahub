@@ -515,16 +515,31 @@ class WorkspaceRepository(
     /** 执行命令实际使用的 shell 路径 */
     suspend fun shell(id: String): String = readFromBackend(id) { it.shell() }
 
-    /** 按环境内绝对路径写入文本; 本地工作区在 Rootfs 内执行 shell 写入, 因此和命令一样支持取消 */
+    /** Resolve the actual absolute write target; errors and unsupported backends require approval. */
+    suspend fun requiresApprovalForWrite(id: String, path: String): Boolean {
+        val workspace = dao.getById(id) ?: return true
+        return try {
+            runInterruptible(Dispatchers.IO) {
+                !backendOf(workspace).isWritableAbsolutePath(path)
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    /** 按环境内绝对路径写入文本; 未批准的写入由后端再次校验实际目标 */
     suspend fun writeAbsoluteText(
         id: String,
         path: String,
         text: String,
         overwrite: Boolean,
+        approved: Boolean,
     ): WorkspaceFileEntry {
         val workspace = dao.getById(id) ?: error("Workspace not found: $id")
         return runInterruptible(Dispatchers.IO) {
-            backendOf(workspace).writeAbsoluteText(path, text, overwrite)
+            backendOf(workspace).writeAbsoluteText(path, text, overwrite, approved)
         }
     }
 

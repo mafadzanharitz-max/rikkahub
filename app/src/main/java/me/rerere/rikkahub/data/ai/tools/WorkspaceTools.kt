@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.data.ai.tools
 
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -52,6 +53,11 @@ suspend fun createWorkspaceTools(
     val workspace = workspaceRepository.getById(workspaceId) ?: return emptyList()
     val approvalOverrides = workspace.toolApprovalOverrides()
     fun needsApproval(name: String) = resolveWorkspaceToolApproval(name, approvalOverrides)
+    suspend fun requiresWriteApproval(name: String, args: JsonElement): Boolean {
+        if (needsApproval(name)) return true
+        val path = runCatching { args.jsonObject.absolutePath("path") }.getOrNull()
+        return path.isNullOrBlank() || workspaceRepository.requiresApprovalForWrite(workspaceId, path)
+    }
 
     val shellCwd = cwd?.let(layout::relativeToWorkspace)
     // 后台命令按会话归属, 没有会话时不提供
@@ -62,8 +68,8 @@ suspend fun createWorkspaceTools(
     return buildList {
         add(createReadFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
         if (workspace.capabilities().fileWriteTools) {
-            add(createWriteFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
-            add(createEditFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
+            add(createWriteFileTool(workspaceId, layout, ::requiresWriteApproval, workspaceRepository))
+            add(createEditFileTool(workspaceId, layout, ::requiresWriteApproval, workspaceRepository))
         }
         add(createShellTool(workspaceId, layout, ::needsApproval, workspaceRepository, shellCwd, background))
         if (background != null) {
@@ -122,7 +128,7 @@ private fun createReadFileTool(
 private fun createWriteFileTool(
     workspaceId: String,
     layout: WorkspaceLayout,
-    needsApproval: (String) -> Boolean,
+    needsApproval: suspend (String, JsonElement) -> Boolean,
     workspaceRepository: WorkspaceRepository,
 ) = Tool(
     name = "workspace_write_file",
@@ -146,21 +152,17 @@ private fun createWriteFileTool(
             required = listOf("path", "text"),
         )
     },
-    needsApproval = { needsApproval("workspace_write_file") || it.pathOutsideWritableRoots(layout, "path") },
-    execute = {
-        val params = it.jsonObject
-        val path = params.absolutePath("path")
-        val text = params.string("text") ?: error("text is required")
-        val overwrite = params["overwrite"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: true
-        val entry = workspaceRepository.writeAbsoluteText(workspaceId, path, text, overwrite)
-        listOf(UIMessagePart.Text(entry.toJson().toString()))
+    needsApproval = { args -> needsApproval("workspace_write_file", args) },
+    execute = { args -> executeWorkspaceWriteFile(workspaceId, workspaceRepository, args, approved = false) },
+    executeWithApproval = { args, approved ->
+        executeWorkspaceWriteFile(workspaceId, workspaceRepository, args, approved)
     },
 )
 
 private fun createEditFileTool(
     workspaceId: String,
     layout: WorkspaceLayout,
-    needsApproval: (String) -> Boolean,
+    needsApproval: suspend (String, JsonElement) -> Boolean,
     workspaceRepository: WorkspaceRepository,
 ) = Tool(
     name = "workspace_edit_file",
@@ -190,39 +192,69 @@ private fun createEditFileTool(
             required = listOf("path", "old_text", "new_text"),
         )
     },
-    needsApproval = { needsApproval("workspace_edit_file") || it.pathOutsideWritableRoots(layout, "path") },
-    execute = {
-        val params = it.jsonObject
-        val path = params.absolutePath("path")
-        val oldText = params.string("old_text") ?: error("old_text is required")
-        val newText = params.string("new_text") ?: error("new_text is required")
-        val replaceAll = params["replace_all"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
-        require(oldText.isNotEmpty()) { "old_text must not be empty" }
-
-        val original = workspaceRepository.readTextInRootfs(workspaceId, path)
-        // 逐级尝试 exact -> line_trimmed -> block_anchor 替换器, 见 TextReplacers.kt
-        val result = try {
-            replaceText(original, oldText, newText, replaceAll)
-        } catch (e: IllegalArgumentException) {
-            error("${e.message} (path: $path)")
-        }
-        val entry = workspaceRepository.writeAbsoluteText(workspaceId, path, result.updated, overwrite = true)
-        val diff = generateUnifiedDiff(original, result.updated, entry.path)
-        listOf(
-            UIMessagePart.Text(
-                text = buildJsonObject {
-                    put("path", entry.path)
-                    put("replacements", result.replacements)
-                    if (result.strategy != ExactReplacer.name) put("matchStrategy", result.strategy)
-                    put("sizeBytes", entry.sizeBytes)
-                    put("updatedAt", entry.updatedAt)
-                }.toString(),
-                // diff 存入 metadata 供 UI 渲染 diff view, 不会随工具结果发送给 API
-                metadata = diff?.let { d -> DiffMetadata(diff = d).toMetadata() },
-            )
-        )
+    needsApproval = { args -> needsApproval("workspace_edit_file", args) },
+    execute = { args -> executeWorkspaceEditFile(workspaceId, workspaceRepository, args, approved = false) },
+    executeWithApproval = { args, approved ->
+        executeWorkspaceEditFile(workspaceId, workspaceRepository, args, approved)
     },
 )
+
+private suspend fun executeWorkspaceWriteFile(
+    workspaceId: String,
+    workspaceRepository: WorkspaceRepository,
+    args: JsonElement,
+    approved: Boolean,
+): List<UIMessagePart> {
+    val params = args.jsonObject
+    val path = params.absolutePath("path")
+    val text = params.string("text") ?: error("text is required")
+    val overwrite = params["overwrite"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: true
+    val entry = workspaceRepository.writeAbsoluteText(workspaceId, path, text, overwrite, approved)
+    return listOf(UIMessagePart.Text(entry.toJson().toString()))
+}
+
+private suspend fun executeWorkspaceEditFile(
+    workspaceId: String,
+    workspaceRepository: WorkspaceRepository,
+    args: JsonElement,
+    approved: Boolean,
+): List<UIMessagePart> {
+    val params = args.jsonObject
+    val path = params.absolutePath("path")
+    val oldText = params.string("old_text") ?: error("old_text is required")
+    val newText = params.string("new_text") ?: error("new_text is required")
+    val replaceAll = params["replace_all"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
+    require(oldText.isNotEmpty()) { "old_text must not be empty" }
+
+    val original = workspaceRepository.readTextInRootfs(workspaceId, path)
+    // 逐级尝试 exact -> line_trimmed -> block_anchor 替换器, 见 TextReplacers.kt
+    val result = try {
+        replaceText(original, oldText, newText, replaceAll)
+    } catch (e: IllegalArgumentException) {
+        error("${e.message} (path: $path)")
+    }
+    val entry = workspaceRepository.writeAbsoluteText(
+        workspaceId,
+        path,
+        result.updated,
+        overwrite = true,
+        approved = approved,
+    )
+    val diff = generateUnifiedDiff(original, result.updated, entry.path)
+    return listOf(
+        UIMessagePart.Text(
+            text = buildJsonObject {
+                put("path", entry.path)
+                put("replacements", result.replacements)
+                if (result.strategy != ExactReplacer.name) put("matchStrategy", result.strategy)
+                put("sizeBytes", entry.sizeBytes)
+                put("updatedAt", entry.updatedAt)
+            }.toString(),
+            // diff 存入 metadata 供 UI 渲染 diff view, 不会随工具结果发送给 API
+            metadata = diff?.let { d -> DiffMetadata(diff = d).toMetadata() },
+        )
+    )
+}
 
 private class BackgroundShell(val manager: BackgroundShellManager, val conversationId: Uuid)
 
@@ -444,15 +476,6 @@ private fun kotlinx.serialization.json.JsonObject.absolutePath(name: String): St
     require(!path.contains('\u0000')) { "$name contains invalid character" }
     return path
 }
-
-// 免强制审批的可写安全区由工作区后端给出, 本地为工作区文件目录、临时目录和技能目录
-private fun kotlinx.serialization.json.JsonElement.pathOutsideWritableRoots(
-    layout: WorkspaceLayout,
-    name: String,
-): Boolean =
-    runCatching {
-        !layout.isWritable(jsonObject.absolutePath(name))
-    }.getOrDefault(true)
 
 private fun JsonObjectBuilder.putPathProperty(layout: WorkspaceLayout, required: Boolean) {
     put("path", buildJsonObject {
