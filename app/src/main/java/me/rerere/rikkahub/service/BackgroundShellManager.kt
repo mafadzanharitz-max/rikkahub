@@ -57,8 +57,11 @@ internal class BackgroundShellStartGate(
 ) {
     private val mutex = Mutex()
 
+    suspend fun <T> withExclusive(block: suspend () -> T): T =
+        mutex.withLock { block() }
+
     suspend fun <T> withSlot(runningCount: () -> Int, start: suspend () -> T): T =
-        mutex.withLock {
+        withExclusive {
             val running = runningCount()
             require(running < maxRunningPerConversation) {
                 "$running background commands are already running. Wait for one to finish or stop one with workspace_shell_kill."
@@ -264,15 +267,18 @@ class BackgroundShellManager(
     /** 删除工作区前终止在其中运行的后台命令, 避免进程继续写入将被删除的目录 */
     suspend fun killWorkspace(workspaceId: String) = killAll { it.workspaceId == workspaceId }
 
-    private suspend fun killAll(predicate: (BackgroundShellTask) -> Boolean) {
-        val ids = _tasks.value.values.filter(predicate).map { it.id }.toSet()
-        if (ids.isEmpty()) return
-        _tasks.update { it - ids }
-        val removed = ids.mapNotNull(handles::remove)
-        coroutineScope {
-            removed.forEach { handle -> launch { terminate(handle) } }
+    private suspend fun killAll(predicate: (BackgroundShellTask) -> Boolean) =
+        startGate.withExclusive {
+            // Serialize cleanup with start-and-register so a process cannot appear just
+            // after the cleanup snapshot and outlive its conversation/workspace owner.
+            val ids = _tasks.value.values.filter(predicate).map { it.id }.toSet()
+            if (ids.isEmpty()) return@withExclusive
+            _tasks.update { it - ids }
+            val removed = ids.mapNotNull(handles::remove)
+            coroutineScope {
+                removed.forEach { handle -> launch { terminate(handle) } }
+            }
         }
-    }
 
     // 终止过程不受调用方取消影响, 否则进程可能只收到 SIGTERM 而留在后台
     private suspend fun terminate(handle: Handle) {

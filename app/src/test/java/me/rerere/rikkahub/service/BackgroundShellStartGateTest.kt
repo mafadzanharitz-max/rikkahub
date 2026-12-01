@@ -57,6 +57,40 @@ class BackgroundShellStartGateTest {
     }
 
     @Test
+    fun cleanupWaitsForStartRegistrationBeforeTakingSnapshot() = runTest {
+        val gate = BackgroundShellStartGate(maxRunningPerConversation = 1)
+        val startEntered = CompletableDeferred<Unit>()
+        val finishStart = CompletableDeferred<Unit>()
+        var registeredTasks = 0
+        var cleanupSnapshot = -1
+
+        val startJob = launch {
+            gate.withSlot(runningCount = { registeredTasks }) {
+                startEntered.complete(Unit)
+                finishStart.await()
+                registeredTasks++
+            }
+        }
+
+        startEntered.await()
+        val cleanupJob = launch {
+            gate.withExclusive {
+                cleanupSnapshot = registeredTasks
+                registeredTasks = 0
+            }
+        }
+        yield()
+
+        assertEquals(false, cleanupJob.isCompleted)
+        finishStart.complete(Unit)
+        startJob.join()
+        cleanupJob.join()
+
+        assertEquals(1, cleanupSnapshot)
+        assertEquals(0, registeredTasks)
+    }
+
+    @Test
     fun failedStartReleasesTheGate() = runTest {
         val gate = BackgroundShellStartGate(maxRunningPerConversation = 1)
         try {
