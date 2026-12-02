@@ -1,0 +1,183 @@
+package me.rerere.rikkahub.data.repository
+
+import android.content.Context
+import android.webkit.MimeTypeMap
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import me.rerere.document.DocxParser
+import me.rerere.document.EpubParser
+import me.rerere.document.PdfParser
+import me.rerere.document.PptxParser
+import me.rerere.rikkahub.data.db.entity.KnowledgeChunkEntity
+import me.rerere.rikkahub.data.db.entity.KnowledgeSourceEntity
+import me.rerere.workspace.WorkspaceFileEntry
+import me.rerere.workspace.WorkspaceStorageArea
+import java.io.File
+import java.security.MessageDigest
+import java.util.UUID
+
+class KnowledgeIngestionService(
+    context: Context,
+    private val workspaceRepository: WorkspaceRepository,
+    private val knowledgeRepository: KnowledgeRepository,
+) {
+    private val cacheDir = File(context.cacheDir, "knowledge_ingestion")
+
+    suspend fun indexWorkspaceFile(workspaceId: String, area: WorkspaceStorageArea, entry: WorkspaceFileEntry): KnowledgeSourceEntity =
+        withContext(Dispatchers.IO) {
+            require(!entry.isDirectory) { "Folders cannot be indexed" }
+            require(entry.sizeBytes in 0..MAX_INDEX_FILE_BYTES) { "File exceeds the 64 MiB indexing limit" }
+            val extension = entry.name.substringAfterLast('.', "").lowercase()
+            val mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
+            val sourceUri = workspaceSourceUri(workspaceId, area, entry.path)
+            val existing = knowledgeRepository.getSourceByUri(sourceUri, workspaceId)
+            val temporaryFile = File.createTempFile("source-", ".tmp", cacheDir.apply { mkdirs() })
+            try {
+                temporaryFile.outputStream().use { output ->
+                    workspaceRepository.exportFile(workspaceId, area, entry.path, output)
+                }
+                currentCoroutineContext().ensureActive()
+                val actualSize = temporaryFile.length()
+                require(actualSize in 1..MAX_INDEX_FILE_BYTES) { "Exported file is empty or exceeds the 64 MiB indexing limit" }
+                val sha256 = temporaryFile.sha256()
+                if (existing?.contentSha256 == sha256 && existing.status == KnowledgeRepository.STATUS_INDEXED) {
+                    return@withContext existing
+                }
+                val now = System.currentTimeMillis()
+                val source = KnowledgeSourceEntity(
+                    id = existing?.id ?: UUID.randomUUID().toString(),
+                    sourceUri = sourceUri,
+                    workspaceId = workspaceId,
+                    scopeKey = workspaceId,
+                    displayName = entry.name,
+                    mimeType = mimeType,
+                    sizeBytes = actualSize,
+                    contentSha256 = sha256,
+                    status = KnowledgeRepository.STATUS_PENDING,
+                    indexedAt = null,
+                    errorMessage = null,
+                    createdAt = existing?.createdAt ?: now,
+                    updatedAt = now,
+                )
+                knowledgeRepository.saveSource(source)
+                try {
+                    val text = extractText(temporaryFile, extension)
+                    val chunks = chunk(source.id, text)
+                    currentCoroutineContext().ensureActive()
+                    check(knowledgeRepository.replaceIndexedContent(source, chunks)) {
+                        "The source changed while it was being indexed; retry indexing"
+                    }
+                    knowledgeRepository.getSource(source.id) ?: source.copy(
+                        status = KnowledgeRepository.STATUS_INDEXED,
+                        indexedAt = System.currentTimeMillis(),
+                    )
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    knowledgeRepository.markIndexingFailed(source, error.message ?: "Document extraction failed")
+                    throw error
+                }
+            } finally {
+                temporaryFile.delete()
+            }
+        }
+
+    suspend fun deleteWorkspacePath(workspaceId: String, area: WorkspaceStorageArea, path: String, recursive: Boolean) {
+        knowledgeRepository.deleteWorkspacePath(
+            workspaceId = workspaceId,
+            sourceUri = workspaceSourceUri(workspaceId, area, path),
+            recursive = recursive,
+        )
+    }
+
+    private fun extractText(file: File, extension: String): String {
+        val extracted = when (extension) {
+            "pdf" -> PdfParser.parserPdf(file)
+            "docx" -> DocxParser.parse(file)
+            "pptx" -> PptxParser.parse(file)
+            "epub" -> EpubParser.parse(file)
+            in TEXT_EXTENSIONS -> {
+                require(file.length() <= MAX_TEXT_FILE_BYTES) { "Text document exceeds the 2 MiB extraction limit" }
+                file.readText(Charsets.UTF_8)
+            }
+            else -> error("Unsupported knowledge document type: .$extension")
+        }
+        require('\u0000' !in extracted) { "The file does not contain valid UTF-8 text" }
+        val cleaned = extracted.lineSequence()
+            .filterNot { it.contains("[Failed to extract text from this page:") }
+            .joinToString("\n")
+            .replace(Regex("(?m)^---Page \\d+:\\s*$"), "")
+            .replace(Regex("(?m)^## Slide \\d+\\s*$"), "")
+            .trim()
+        require(cleaned.isNotBlank()) { "No readable text was found in the document" }
+        val errorPrefixes = listOf("Error parsing", "Unable to find ", "Unable to read ", "No slides found ", "No readable content found ")
+        require(errorPrefixes.none { cleaned.contains(it, ignoreCase = true) }) {
+            "The document parser could not extract readable content"
+        }
+        return cleaned
+    }
+
+    private suspend fun chunk(sourceId: String, text: String): List<KnowledgeChunkEntity> {
+        val chunks = mutableListOf<KnowledgeChunkEntity>()
+        var start = 0
+        var ordinal = 0
+        while (start < text.length && chunks.size < MAX_CHUNKS_PER_SOURCE) {
+            currentCoroutineContext().ensureActive()
+            var end = (start + CHUNK_CHARS).coerceAtMost(text.length)
+            if (end < text.length) {
+                val paragraphBreak = text.lastIndexOf("\n\n", end)
+                if (paragraphBreak > start + CHUNK_CHARS / 2) end = paragraphBreak
+            }
+            val content = text.substring(start, end).trim()
+            if (content.isNotBlank()) {
+                val actualStart = text.indexOf(content, start).takeIf { it >= 0 } ?: start
+                chunks += KnowledgeChunkEntity(
+                    id = UUID.randomUUID().toString(),
+                    sourceId = sourceId,
+                    ordinal = ordinal++,
+                    content = content,
+                    charStart = actualStart,
+                    charEnd = actualStart + content.length,
+                    pageNumber = null,
+                    tokenEstimate = (content.length + 3) / 4,
+                )
+            }
+            if (end >= text.length) break
+            start = (end - CHUNK_OVERLAP_CHARS).coerceAtLeast(start + 1)
+        }
+        require(chunks.isNotEmpty()) { "No indexable text was extracted" }
+        return chunks
+    }
+
+    private fun workspaceSourceUri(workspaceId: String, area: WorkspaceStorageArea, path: String): String =
+        "workspace://${workspaceId}/${area.name}/${path.trimStart('/')}"
+
+    private fun File.sha256(): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        inputStream().buffered().use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    companion object {
+        private const val MAX_INDEX_FILE_BYTES = 64L * 1024 * 1024
+        private const val MAX_TEXT_FILE_BYTES = 2L * 1024 * 1024
+        private const val CHUNK_CHARS = 1_200
+        private const val CHUNK_OVERLAP_CHARS = 160
+        private const val MAX_CHUNKS_PER_SOURCE = 2_000
+        private val TEXT_EXTENSIONS = setOf(
+            "txt", "md", "markdown", "csv", "json", "xml", "html", "htm", "log",
+            "yaml", "yml", "kt", "java", "py", "js", "ts", "css", "sql", "sh",
+            "toml", "properties",
+        )
+    }
+}

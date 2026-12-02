@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
 import me.rerere.rikkahub.data.model.WorkspaceStorageMount
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
+import me.rerere.rikkahub.data.repository.KnowledgeIngestionService
 import me.rerere.rikkahub.service.BackgroundShellManager
 import me.rerere.workspace.RootfsInstallProgress
 import me.rerere.workspace.RootfsInstallStage
@@ -35,11 +36,31 @@ class WorkspaceDetailVM(
     private val repository: WorkspaceRepository,
     private val terminalSessionManager: WorkspaceTerminalSessionManager,
     private val backgroundShellManager: BackgroundShellManager,
+    private val knowledgeIngestionService: KnowledgeIngestionService,
 ) : ViewModel() {
     private val _state = MutableStateFlow(WorkspaceDetailState())
     val state = _state.asStateFlow()
 
     private var pendingExport: Pair<WorkspaceStorageArea, List<WorkspaceFileEntry>>? = null
+    private var indexingJob: Job? = null
+
+    fun indexFile(entry: WorkspaceFileEntry) {
+        if (entry.isDirectory || indexingJob?.isActive == true) return
+        val area = state.value.area
+        _state.update { it.copy(indexingPath = entry.path, knowledgeStatus = null) }
+        indexingJob = viewModelScope.launch {
+            try {
+                knowledgeIngestionService.indexWorkspaceFile(id, area, entry)
+                _state.update { it.copy(knowledgeStatus = "Indexed ${entry.name} for AI search") }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _state.update { it.copy(knowledgeStatus = "Indexing failed: ${error.message ?: "unknown error"}") }
+            } finally {
+                _state.update { it.copy(indexingPath = null) }
+            }
+        }
+    }
 
     fun prepareBatchExport(entries: List<WorkspaceFileEntry>): Boolean {
         val files = entries.filterNot { it.isDirectory }
@@ -195,17 +216,15 @@ class WorkspaceDetailVM(
     }
 
     fun delete(entry: WorkspaceFileEntry) {
+        val area = state.value.area
         viewModelScope.launch {
-            runCatching {
-                repository.deleteFile(
-                    id = id,
-                    area = state.value.area,
-                    path = entry.path,
-                    recursive = entry.isDirectory,
-                )
-            }.onSuccess {
+            try {
+                repository.deleteFile(id = id, area = area, path = entry.path, recursive = entry.isDirectory)
+                knowledgeIngestionService.deleteWorkspacePath(id, area, entry.path, entry.isDirectory)
                 refresh()
-            }.onFailure { error ->
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
                 _state.update { it.copy(error = error.message ?: "删除失败") }
             }
         }
@@ -438,6 +457,8 @@ data class WorkspaceDetailState(
     val exportCompleted: Int = 0,
     val exportTotal: Int = 0,
     val exportResult: String? = null,
+    val indexingPath: String? = null,
+    val knowledgeStatus: String? = null,
 )
 
 data class WorkspaceTerminalState(

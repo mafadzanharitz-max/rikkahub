@@ -138,6 +138,13 @@ class KnowledgeRepository(
         sourceDao.deleteById(sourceId) > 0
     }
 
+    suspend fun deleteWorkspacePath(workspaceId: String, sourceUri: String, recursive: Boolean) {
+        val prefix = if (recursive) sourceUri.trimEnd('/') + "/" else null
+        sourceDao.getByWorkspace(workspaceId)
+            .filter { source -> source.sourceUri == sourceUri || (prefix != null && source.sourceUri.startsWith(prefix)) }
+            .forEach { source -> deleteSource(source.id) }
+    }
+
     suspend fun search(
         query: String,
         workspaceId: String? = null,

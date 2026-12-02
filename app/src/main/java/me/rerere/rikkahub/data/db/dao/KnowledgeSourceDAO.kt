@@ -20,6 +20,9 @@ interface KnowledgeSourceDAO {
     @Query("SELECT * FROM knowledge_sources ORDER BY updated_at DESC")
     fun observeAll(): Flow<List<KnowledgeSourceEntity>>
 
+    @Query("SELECT * FROM knowledge_sources WHERE workspace_id = :workspaceId")
+    suspend fun getByWorkspace(workspaceId: String): List<KnowledgeSourceEntity>
+
     @Query("DELETE FROM knowledge_sources WHERE id = :id")
     suspend fun deleteById(id: String): Int
 }

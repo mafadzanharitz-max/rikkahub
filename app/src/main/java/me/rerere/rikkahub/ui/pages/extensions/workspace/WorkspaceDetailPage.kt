@@ -268,6 +268,7 @@ fun WorkspaceDetailPage(id: String) {
                         onSelectArea = vm::selectArea,
                         onGoUp = vm::goUp,
                         onResolveImage = { entry, area -> vm.resolveImageFile(entry, area) },
+                        onIndexFile = vm::indexFile,
                         onOpen = { entry ->
                             when {
                                 entry.isDirectory -> vm.open(entry)
@@ -753,6 +754,7 @@ private fun WorkspaceFilesPage(
     onSelectArea: (WorkspaceStorageArea) -> Unit,
     onGoUp: () -> Unit,
     onResolveImage: suspend (WorkspaceFileEntry, WorkspaceStorageArea) -> File?,
+    onIndexFile: (WorkspaceFileEntry) -> Unit,
     onOpen: (WorkspaceFileEntry) -> Unit,
     onDelete: (WorkspaceFileEntry) -> Unit,
     onExport: (WorkspaceFileEntry) -> Unit,
@@ -812,6 +814,8 @@ private fun WorkspaceFilesPage(
                         )
                     }
                     state.error?.let { ErrorCard(it) }
+                    state.indexingPath?.let { path -> Text("Indexing $path…", style = MaterialTheme.typography.bodySmall) }
+                    state.knowledgeStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
 
@@ -856,6 +860,7 @@ private fun WorkspaceFilesPage(
                         if (selecting && !entry.isDirectory) toggleSelection(entry) else onOpen(entry)
                     },
                     onDelete = { onDelete(entry) },
+                    onIndex = { onIndexFile(entry) },
                     onExport = { onExport(entry) },
                     onShare = { onShare(entry) },
                 )
@@ -1010,6 +1015,7 @@ private fun WorkspaceFileItem(
     onLongClick: () -> Unit,
     onOpen: () -> Unit,
     onDelete: () -> Unit,
+    onIndex: () -> Unit,
     onExport: () -> Unit,
     onShare: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1159,6 +1165,13 @@ private fun WorkspaceFileItem(
                             )
                         }
                         if (!entry.isDirectory) {
+                            add(
+                                ItemAction(
+                                    text = stringResource(R.string.workspace_detail_index_for_ai),
+                                    icon = HugeIcons.FileView,
+                                    onClick = onIndex,
+                                )
+                            )
                             add(
                                 ItemAction(
                                     text = stringResource(R.string.common_export),

@@ -97,6 +97,7 @@ val viewModelModule = module {
             repository = get(),
             terminalSessionManager = get(),
             backgroundShellManager = get(),
+            knowledgeIngestionService = get(),
         )
     }
     viewModel<WorkspaceSshEditorVM> {
