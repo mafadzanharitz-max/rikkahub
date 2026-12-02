@@ -20,6 +20,7 @@ import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
 import me.rerere.rikkahub.data.model.WorkspaceStorageMount
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.data.repository.KnowledgeIngestionService
+import me.rerere.rikkahub.data.repository.isSupportedKnowledgeFileName
 import me.rerere.rikkahub.service.BackgroundShellManager
 import me.rerere.workspace.RootfsInstallProgress
 import me.rerere.workspace.RootfsInstallStage
@@ -233,18 +234,35 @@ class WorkspaceDetailVM(
     }
 
     fun importFile(inputStream: InputStream, fileName: String) {
+        val area = state.value.area
+        val destinationPath = state.value.path
         viewModelScope.launch {
-            runCatching {
-                repository.importFile(
+            try {
+                val entry = repository.importFile(
                     id = id,
-                    area = state.value.area,
-                    destinationPath = state.value.path,
+                    area = area,
+                    destinationPath = destinationPath,
                     fileName = fileName,
                     inputStream = inputStream,
                 )
-            }.onSuccess {
+                if (isSupportedKnowledgeFileName(entry.name)) {
+                    try {
+                        knowledgeIngestionService.indexWorkspaceFile(id, area, entry)
+                        _state.update {
+                            it.copy(knowledgeStatus = "Imported and indexed ${entry.name} for AI search")
+                        }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        _state.update {
+                            it.copy(error = "File imported, but AI indexing failed: ${error.message ?: "unknown error"}")
+                        }
+                    }
+                }
                 refresh()
-            }.onFailure { error ->
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
                 _state.update { it.copy(error = error.message ?: "导入文件失败") }
             }
         }
