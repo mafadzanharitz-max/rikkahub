@@ -83,9 +83,25 @@ class WorkspaceManager(
         }
         return RootfsMaintenance(
             root = root,
-            awaitIdleAction = {
+            awaitIdleAction = { timeoutMillis ->
+                val deadlineNanos = System.nanoTime() +
+                    java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeoutMillis)
                 synchronized(gate.monitor) {
-                    while (gate.activeLeases > 0) gate.monitor.wait()
+                    while (gate.activeLeases > 0) {
+                        val remainingNanos = deadlineNanos - System.nanoTime()
+                        if (remainingNanos <= 0) {
+                            throw java.util.concurrent.TimeoutException(
+                                "Timed out waiting for RootFS leases to close for $root " +
+                                    "(active=${gate.activeLeases}); RootFS was not modified."
+                            )
+                        }
+                        val waitMillis = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(remainingNanos)
+                        val waitNanos = (
+                            remainingNanos -
+                                java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(waitMillis)
+                            ).toInt()
+                        gate.monitor.wait(waitMillis, waitNanos)
+                    }
                 }
             },
             releaseAction = {
@@ -127,8 +143,7 @@ class WorkspaceManager(
         val token = requestRootfsMaintenance(root)
         return try {
             token.awaitIdle()
-            withRootfsLock(root, block)
-        } finally {
+            withRootfsLock(root, block)        } finally {
             token.close()
         }
     }
@@ -257,8 +272,7 @@ class WorkspaceManager(
 
         // 按 target 长度降序, 保证 /a/b 优先于 /a 匹配
         mountsOf(extraMounts).sortedByDescending { it.target.trimEnd('/').length }.forEach { mount ->
-            val target = mount.target.trimEnd('/')
-            if (trimmed == target) return RootfsLocation(mount.source, "")
+            val target = mount.target.trimEnd('/')            if (trimmed == target) return RootfsLocation(mount.source, "")
             if (trimmed.startsWith("$target/")) {
                 return RootfsLocation(mount.source, trimmed.removePrefix("$target/"))
             }
@@ -387,8 +401,7 @@ class WorkspaceManager(
         fileSystem.glob(filesDir(root), pattern, path)
 
     fun grep(
-        root: String,
-        query: String,
+        root: String,        query: String,
         path: String = "",
         regex: Boolean = false,
         ignoreCase: Boolean = true,
@@ -517,8 +530,7 @@ class WorkspaceManager(
                 listOf("tmp", "var/tmp").forEach { relativePath ->
                     File(linuxDir(root), relativePath).listFiles()?.forEach { it.deleteRecursively() }
                 }
-            }
-        }
+            }        }
     }
 
     companion object {
@@ -591,15 +603,26 @@ class RootfsLease internal constructor(private val releaseAction: () -> Unit) : 
 /** Admission barrier used to stop new processes before workspace maintenance. */
 class RootfsMaintenance internal constructor(
     val root: String,
-    private val awaitIdleAction: () -> Unit,
+    private val awaitIdleAction: (Long) -> Unit,
     private val releaseAction: () -> Unit,
 ) : AutoCloseable {
     private val closed = java.util.concurrent.atomic.AtomicBoolean(false)
-    fun awaitIdle() {
+
+    /**
+     * Wait for all RootFS users to release their leases.
+     * A timeout never releases leases or opens admission; callers must close the token explicitly.
+     */
+    fun awaitIdle(timeoutMillis: Long = DEFAULT_AWAIT_IDLE_TIMEOUT_MS) {
         check(!closed.get()) { "RootFS maintenance token is already closed" }
-        awaitIdleAction()
+        require(timeoutMillis > 0) { "timeoutMillis must be positive" }
+        awaitIdleAction(timeoutMillis)
     }
+
     override fun close() {
         if (closed.compareAndSet(false, true)) releaseAction()
+    }
+
+    private companion object {
+        const val DEFAULT_AWAIT_IDLE_TIMEOUT_MS = 15_000L
     }
 }

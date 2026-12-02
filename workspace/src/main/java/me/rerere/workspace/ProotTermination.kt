@@ -25,13 +25,31 @@ internal fun terminateProot(
     sendSignal: (Int, Int) -> Unit = ::signal,
     sigterm: Int = OsConstants.SIGTERM,
     sigkill: Int = OsConstants.SIGKILL,
+    maxDurationMillis: Long = 15_000L,
 ) {
+    require(maxDurationMillis > 0) { "maxDurationMillis must be positive" }
+    val deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(maxDurationMillis)
+    fun remainingMillis(): Long {
+        val remainingNanos = deadlineNanos - System.nanoTime()
+        if (remainingNanos <= 0) {
+            throw java.util.concurrent.TimeoutException(
+                "Timed out terminating PRoot; process remains alive and its RootFS lease must be retained."
+            )
+        }
+        return TimeUnit.NANOSECONDS.toMillis(remainingNanos).coerceAtLeast(1L)
+    }
+    fun awaitExitWithinDeadline() {
+        while (process.isAlive) {
+            if (process.waitFor(remainingMillis(), TimeUnit.MILLISECONDS)) return
+        }
+    }
+
     val prootPid = readPid(process, prootPidFile)
     if (prootPid == null) {
         // The host launcher writes this before exec. If absent, PRoot was never entered,
         // so forcibly ending the launcher cannot orphan PRoot tracees.
         process.destroyForcibly()
-        process.waitFor()
+        awaitExitWithinDeadline()
         return
     }
 
@@ -40,12 +58,12 @@ internal fun terminateProot(
         val tracees = traceesOf(prootPid, procRoot)
         val gracefulTargets = tracees.filter { it != shellPid }
         (gracefulTargets.ifEmpty { tracees }).forEach { sendSignal(it, sigterm) }
-        if (process.waitFor(graceMillis, TimeUnit.MILLISECONDS)) return
+        if (process.waitFor(minOf(graceMillis, remainingMillis()), TimeUnit.MILLISECONDS)) return
     }
 
     repeat(KILL_ROUNDS) {
         traceesOf(prootPid, procRoot).forEach { sendSignal(it, sigkill) }
-        if (process.waitFor(KILL_ROUND_WAIT_MS, TimeUnit.MILLISECONDS)) return
+        if (process.waitFor(minOf(KILL_ROUND_WAIT_MS, remainingMillis()), TimeUnit.MILLISECONDS)) return
     }
 
     // Never kill the tracer while it still owns tracees: SIGKILL on PRoot would
@@ -54,11 +72,11 @@ internal fun terminateProot(
         val tracees = traceesOf(prootPid, procRoot)
         if (tracees.isEmpty()) {
             process.destroyForcibly()
-            process.waitFor()
+            awaitExitWithinDeadline()
             return
         }
         tracees.forEach { sendSignal(it, sigkill) }
-        process.waitFor(FINAL_KILL_WAIT_MS, TimeUnit.MILLISECONDS)
+        process.waitFor(minOf(FINAL_KILL_WAIT_MS, remainingMillis()), TimeUnit.MILLISECONDS)
     }
 }
 

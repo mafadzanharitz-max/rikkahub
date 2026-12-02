@@ -41,6 +41,39 @@ class ProotTerminationTest {
     }
 
     @Test
+    fun terminationTimesOutWithoutReleasingControlOfLiveTracer() {
+        val process = FakeProcess(waitDelayMs = 2)
+        val shellPidFile = File(temporaryFolder.root, "guest-timeout.pid").apply { writeText("101 42") }
+        val prootPidFile = File(temporaryFolder.root, "proot-timeout.pid").apply { writeText("42") }
+        val procRoot = File(temporaryFolder.root, "proc-timeout").apply { mkdirs() }
+        File(procRoot, "101").apply { mkdirs() }
+        File(procRoot, "101/status").writeText("Name:\tshell\nTracerPid:\t42\n")
+        val sentSignals = mutableListOf<Pair<Int, Int>>()
+        var timedOut = false
+
+        try {
+            terminateProot(
+                process = process,
+                shellPidFile = shellPidFile,
+                prootPidFile = prootPidFile,
+                procRoot = procRoot,
+                sigterm = TEST_SIGTERM,
+                sigkill = TEST_SIGKILL,
+                sendSignal = { pid, signal -> sentSignals += pid to signal },
+                maxDurationMillis = 35,
+            )
+        } catch (_: java.util.concurrent.TimeoutException) {
+            timedOut = true
+        }
+
+        assertTrue("termination must report a bounded timeout", timedOut)
+        assertTrue("the tracer must remain alive while it still owns tracees", process.alive)
+        assertFalse("the tracer must not be force-killed with tracees attached", process.forceKilled)
+        assertTrue(sentSignals.isNotEmpty())
+        assertTrue(sentSignals.all { it == (101 to TEST_SIGKILL) })
+    }
+
+    @Test
     fun hostPidAllowsTraceesToBeKilledBeforeTracerExits() {
         val process = FakeProcess()
         val shellPidFile = File(temporaryFolder.root, "guest.pid").apply { writeText("101 42") }
@@ -98,7 +131,7 @@ class ProotTerminationTest {
         assertFalse(process.alive)
     }
 
-    private class FakeProcess : Process() {
+    private class FakeProcess(private val waitDelayMs: Long = 0) : Process() {
         @Volatile
         var alive = true
         var forceKilled = false
@@ -123,6 +156,11 @@ class ProotTerminationTest {
             return this
         }
         override fun isAlive(): Boolean = alive
-        override fun waitFor(timeout: Long, unit: TimeUnit): Boolean = !alive
+        override fun waitFor(timeout: Long, unit: TimeUnit): Boolean {
+            if (alive && waitDelayMs > 0) {
+                Thread.sleep(minOf(waitDelayMs, unit.toMillis(timeout).coerceAtLeast(1)))
+            }
+            return !alive
+        }
     }
 }

@@ -34,10 +34,22 @@ internal class ProotBackgroundCommand(
     private val shellPidFile: File,
     private val prootPidFile: File,
 ) : WorkspaceBackgroundCommand {
-    override fun waitFor(): Int = try {
-        process.waitFor()
-    } finally {
-        cleanupPidFiles()
+    override fun waitFor(): Int {
+        var interrupted = false
+        try {
+            while (true) {
+                try {
+                    val exitCode = process.waitFor()
+                    cleanupPidFiles()
+                    return exitCode
+                } catch (_: InterruptedException) {
+                    // This daemon waiter owns the process lease; keep waiting until real exit.
+                    interrupted = true
+                }
+            }
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt()
+        }
     }
 
     override fun outputSize(): Long = logFile.length()
@@ -76,10 +88,10 @@ internal class LeasedWorkspaceBackgroundCommand(
 ) : WorkspaceBackgroundCommand {
     private val released = AtomicBoolean(false)
     override val logPath: String get() = delegate.logPath
-    override fun waitFor(): Int = try {
-        delegate.waitFor()
-    } finally {
+    override fun waitFor(): Int {
+        val exitCode = delegate.waitFor()
         release()
+        return exitCode
     }
     override fun outputSize(): Long = delegate.outputSize()
     override fun readOutput(offset: Long, maxBytes: Int): ByteArray = delegate.readOutput(offset, maxBytes)
