@@ -23,6 +23,9 @@ interface KnowledgeSourceDAO {
     @Query("SELECT * FROM knowledge_sources WHERE workspace_id = :workspaceId")
     suspend fun getByWorkspace(workspaceId: String): List<KnowledgeSourceEntity>
 
+    @Query("DELETE FROM knowledge_sources WHERE workspace_id = :workspaceId")
+    suspend fun deleteByWorkspace(workspaceId: String): Int
+
     @Query("DELETE FROM knowledge_sources WHERE id = :id")
     suspend fun deleteById(id: String): Int
 }

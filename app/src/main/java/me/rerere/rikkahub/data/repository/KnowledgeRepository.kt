@@ -12,6 +12,12 @@ import me.rerere.rikkahub.data.db.fts.buildFtsMatchQuery
 
 internal fun knowledgeScopeKey(workspaceId: String?): String = workspaceId.orEmpty()
 
+internal fun canSaveWorkspaceKnowledge(
+    workspaceExists: Boolean,
+    sourceWorkspaceId: String?,
+    workspaceId: String,
+): Boolean = workspaceExists && sourceWorkspaceId == workspaceId
+
 internal fun isSameKnowledgeIndexRevision(
     current: KnowledgeSourceEntity,
     expected: KnowledgeSourceEntity,
@@ -39,6 +45,7 @@ class KnowledgeRepository(
 ) {
     private val sourceDao = database.knowledgeSourceDao()
     private val chunkDao = database.knowledgeChunkDao()
+    private val workspaceDao = database.workspaceDao()
     private val db: SupportSQLiteDatabase
         get() = database.openHelper.writableDatabase
 
@@ -52,6 +59,31 @@ class KnowledgeRepository(
     ): KnowledgeSourceEntity? = sourceDao.getByUri(sourceUri, knowledgeScopeKey(workspaceId))
 
     suspend fun saveSource(source: KnowledgeSourceEntity) = database.withTransaction {
+        saveSourceInTransaction(source)
+    }
+
+    /**
+     * Persists a workspace source only while its owning workspace still exists.
+     * The existence check and upsert share a transaction with workspace deletion.
+     */
+    suspend fun saveWorkspaceSource(source: KnowledgeSourceEntity): Boolean {
+        val workspaceId = source.workspaceId ?: return false
+        val scopedSource = source.withNormalizedScope()
+        return database.withTransaction {
+            if (!canSaveWorkspaceKnowledge(
+                    workspaceExists = workspaceDao.getById(workspaceId) != null,
+                    sourceWorkspaceId = scopedSource.workspaceId,
+                    workspaceId = workspaceId,
+                )
+            ) {
+                return@withTransaction false
+            }
+            saveSourceInTransaction(scopedSource)
+            true
+        }
+    }
+
+    private suspend fun saveSourceInTransaction(source: KnowledgeSourceEntity) {
         val scopedSource = source.withNormalizedScope()
         val previous = sourceDao.getById(scopedSource.id)
         if (previous != null && previous.contentSha256 != scopedSource.contentSha256) {
@@ -59,6 +91,18 @@ class KnowledgeRepository(
             chunkDao.deleteBySource(scopedSource.id)
         }
         sourceDao.upsert(scopedSource)
+    }
+
+    /**
+     * Removes workspace knowledge and the workspace row atomically.
+     * This also prevents an in-flight index operation from recreating orphaned sources.
+     */
+    suspend fun deleteWorkspace(workspaceId: String): Boolean = database.withTransaction {
+        sourceDao.getByWorkspace(workspaceId).forEach { source ->
+            deleteFtsRowsForSource(source.id)
+        }
+        sourceDao.deleteByWorkspace(workspaceId)
+        workspaceDao.deleteById(workspaceId) > 0
     }
 
     suspend fun getChunks(sourceId: String): List<KnowledgeChunkEntity> =

@@ -97,7 +97,9 @@ class KnowledgeIngestionService(
                     createdAt = existing?.createdAt ?: now,
                     updatedAt = now,
                 )
-                knowledgeRepository.saveSource(source)
+                check(knowledgeRepository.saveWorkspaceSource(source)) {
+                    "Workspace was deleted while the file was being indexed"
+                }
                 try {
                     val text = extractText(temporaryFile, extension)
                     val chunks = chunkKnowledgeText(source.id, text)

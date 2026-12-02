@@ -53,6 +53,7 @@ class WorkspaceRepository(
     private val rootfsInstaller: RootfsInstaller,
     private val settingsStore: SettingsStore,
     private val sshPool: SshConnectionPool,
+    private val knowledgeRepository: KnowledgeRepository,
 ) {
     fun listFlow(): Flow<List<WorkspaceEntity>> = dao.listFlow()
 
@@ -588,7 +589,7 @@ class WorkspaceRepository(
             sshPool.close(id)
             manager.deleteWorkspace(workspace.root, maintenance)
         }
-        dao.deleteById(id)
+        if (!knowledgeRepository.deleteWorkspace(id)) return false
         cleanupAssistantReferences(id)
         return true
     }
