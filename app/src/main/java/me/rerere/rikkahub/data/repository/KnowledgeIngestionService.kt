@@ -54,6 +54,16 @@ private const val KNOWLEDGE_CHUNK_CHARS = 1_200
 private const val KNOWLEDGE_CHUNK_OVERLAP_CHARS = 160
 private const val MAX_KNOWLEDGE_CHUNKS_PER_SOURCE = 2_000
 
+internal fun isSupportedKnowledgeFileName(fileName: String): Boolean =
+    fileName.substringAfterLast('.', "").lowercase() in KNOWLEDGE_SUPPORTED_EXTENSIONS
+
+private val KNOWLEDGE_SUPPORTED_EXTENSIONS = setOf(
+    "pdf", "docx", "pptx", "epub",
+    "txt", "md", "markdown", "csv", "json", "xml", "html", "htm", "log",
+    "yaml", "yml", "kt", "java", "py", "js", "ts", "css", "sql", "sh",
+    "toml", "properties",
+)
+
 class KnowledgeIngestionService(
     context: Context,
     private val workspaceRepository: WorkspaceRepository,
@@ -174,10 +184,6 @@ class KnowledgeIngestionService(
     companion object {
         private const val MAX_INDEX_FILE_BYTES = 64L * 1024 * 1024
         private const val MAX_TEXT_FILE_BYTES = 2L * 1024 * 1024
-        private val TEXT_EXTENSIONS = setOf(
-            "txt", "md", "markdown", "csv", "json", "xml", "html", "htm", "log",
-            "yaml", "yml", "kt", "java", "py", "js", "ts", "css", "sql", "sh",
-            "toml", "properties",
-        )
+        private val TEXT_EXTENSIONS = KNOWLEDGE_SUPPORTED_EXTENSIONS - setOf("pdf", "docx", "pptx", "epub")
     }
 }
