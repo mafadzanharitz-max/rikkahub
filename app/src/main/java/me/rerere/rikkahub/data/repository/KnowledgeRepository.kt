@@ -141,7 +141,7 @@ class KnowledgeRepository(
             ORDER BY knowledge_chunks_fts.rank
             LIMIT ?
             """.trimIndent(),
-            arrayOf(matchQuery, scopeKey, safeLimit),
+            arrayOf<Any>(matchQuery, scopeKey, safeLimit),
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 results += KnowledgeSearchResult(
