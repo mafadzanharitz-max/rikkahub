@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: armv7a-compatibility-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-armv7a:
