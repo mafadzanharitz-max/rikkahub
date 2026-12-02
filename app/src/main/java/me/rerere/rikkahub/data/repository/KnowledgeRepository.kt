@@ -12,6 +12,14 @@ import me.rerere.rikkahub.data.db.fts.buildFtsMatchQuery
 
 internal fun knowledgeScopeKey(workspaceId: String?): String = workspaceId.orEmpty()
 
+internal fun isSameKnowledgeIndexRevision(
+    current: KnowledgeSourceEntity,
+    expected: KnowledgeSourceEntity,
+): Boolean = current.id == expected.id &&
+    current.sourceUri == expected.sourceUri &&
+    current.scopeKey == expected.scopeKey &&
+    current.contentSha256 == expected.contentSha256
+
 data class KnowledgeSearchResult(
     val chunkId: String,
     val sourceId: String,
@@ -71,18 +79,24 @@ class KnowledgeRepository(
             "Knowledge chunks must contain valid text ranges"
         }
 
-        val now = System.currentTimeMillis()
-        database.withTransaction {
+        return database.withTransaction {
+            val current = sourceDao.getById(scopedSource.id)
+                ?: return@withTransaction false
+            if (!isSameKnowledgeIndexRevision(current, scopedSource)) {
+                return@withTransaction false
+            }
+
+            val now = System.currentTimeMillis()
             sourceDao.upsert(
-                scopedSource.copy(
+                current.copy(
                     status = STATUS_INDEXED,
                     indexedAt = now,
                     errorMessage = null,
                     updatedAt = now,
                 )
             )
-            deleteFtsRowsForSource(scopedSource.id)
-            chunkDao.deleteBySource(scopedSource.id)
+            deleteFtsRowsForSource(current.id)
+            chunkDao.deleteBySource(current.id)
             if (chunks.isNotEmpty()) {
                 chunkDao.insertAll(chunks)
                 chunks.forEach { chunk ->
@@ -92,20 +106,31 @@ class KnowledgeRepository(
                     )
                 }
             }
+            true
         }
     }
 
-    suspend fun markIndexingFailed(source: KnowledgeSourceEntity, message: String) = database.withTransaction {
-        deleteFtsRowsForSource(source.id)
-        chunkDao.deleteBySource(source.id)
-        sourceDao.upsert(
-            source.withNormalizedScope().copy(
-                status = STATUS_FAILED,
-                indexedAt = null,
-                errorMessage = message.take(MAX_ERROR_MESSAGE_CHARS),
-                updatedAt = System.currentTimeMillis(),
+    suspend fun markIndexingFailed(source: KnowledgeSourceEntity, message: String): Boolean {
+        val expected = source.withNormalizedScope()
+        return database.withTransaction {
+            val current = sourceDao.getById(expected.id)
+                ?: return@withTransaction false
+            if (!isSameKnowledgeIndexRevision(current, expected)) {
+                return@withTransaction false
+            }
+
+            sourceDao.upsert(
+                current.copy(
+                    status = STATUS_FAILED,
+                    indexedAt = null,
+                    errorMessage = message.take(MAX_ERROR_MESSAGE_CHARS),
+                    updatedAt = System.currentTimeMillis(),
+                )
             )
-        )
+            deleteFtsRowsForSource(current.id)
+            chunkDao.deleteBySource(current.id)
+            true
+        }
     }
 
     suspend fun deleteSource(sourceId: String): Boolean = database.withTransaction {
