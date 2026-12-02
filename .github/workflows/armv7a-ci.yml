@@ -226,6 +226,7 @@ jobs:
           path: |
             **/build/reports/tests/**
             **/build/test-results/**
+            app/schemas/**/*.json
           if-no-files-found: warn
           retention-days: 7
       - name: Create Release APK (separate Room KSP invocation)
