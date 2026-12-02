@@ -208,6 +208,7 @@ jobs:
               encoding="utf-8",
           )
           PY
+      # Includes the Knowledge Engine chunking, scope and revision unit tests.
       - name: Run unit tests (Debug variants)
         run: |
           ./gradlew :app:testGithubDebugUnitTest \
