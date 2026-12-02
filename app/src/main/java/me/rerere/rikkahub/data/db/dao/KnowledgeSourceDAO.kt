@@ -1,0 +1,25 @@
+package me.rerere.rikkahub.data.db.dao
+
+import androidx.room.Dao
+import androidx.room.Query
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+import me.rerere.rikkahub.data.db.entity.KnowledgeSourceEntity
+
+@Dao
+interface KnowledgeSourceDAO {
+    @Upsert
+    suspend fun upsert(source: KnowledgeSourceEntity)
+
+    @Query("SELECT * FROM knowledge_sources WHERE id = :id")
+    suspend fun getById(id: String): KnowledgeSourceEntity?
+
+    @Query("SELECT * FROM knowledge_sources WHERE source_uri = :sourceUri")
+    suspend fun getByUri(sourceUri: String): KnowledgeSourceEntity?
+
+    @Query("SELECT * FROM knowledge_sources ORDER BY updated_at DESC")
+    fun observeAll(): Flow<List<KnowledgeSourceEntity>>
+
+    @Query("DELETE FROM knowledge_sources WHERE id = :id")
+    suspend fun deleteById(id: String): Int
+}

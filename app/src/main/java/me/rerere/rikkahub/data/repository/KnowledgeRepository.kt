@@ -1,0 +1,176 @@
+package me.rerere.rikkahub.data.repository
+
+import androidx.room.withTransaction
+import androidx.sqlite.db.SupportSQLiteDatabase
+import kotlinx.coroutines.flow.Flow
+import me.rerere.rikkahub.data.db.AppDatabase
+import me.rerere.rikkahub.data.db.entity.KnowledgeChunkEntity
+import me.rerere.rikkahub.data.db.entity.KnowledgeSourceEntity
+
+data class KnowledgeSearchResult(
+    val chunkId: String,
+    val sourceId: String,
+    val ordinal: Int,
+    val content: String,
+    val charStart: Int,
+    val charEnd: Int,
+    val pageNumber: Int?,
+    val displayName: String,
+    val sourceUri: String,
+    val workspaceId: String?,
+    val snippet: String,
+)
+
+class KnowledgeRepository(
+    private val database: AppDatabase,
+) {
+    private val sourceDao = database.knowledgeSourceDao()
+    private val chunkDao = database.knowledgeChunkDao()
+    private val db: SupportSQLiteDatabase
+        get() = database.openHelper.writableDatabase
+
+    fun observeSources(): Flow<List<KnowledgeSourceEntity>> = sourceDao.observeAll()
+
+    suspend fun getSource(id: String): KnowledgeSourceEntity? = sourceDao.getById(id)
+
+    suspend fun getSourceByUri(sourceUri: String): KnowledgeSourceEntity? =
+        sourceDao.getByUri(sourceUri)
+
+    suspend fun saveSource(source: KnowledgeSourceEntity) = database.withTransaction {
+        val previous = sourceDao.getById(source.id)
+        if (previous != null && previous.contentSha256 != source.contentSha256) {
+            deleteFtsRowsForSource(source.id)
+            chunkDao.deleteBySource(source.id)
+        }
+        sourceDao.upsert(source)
+    }
+
+    suspend fun getChunks(sourceId: String): List<KnowledgeChunkEntity> =
+        chunkDao.getBySource(sourceId)
+
+    suspend fun replaceIndexedContent(
+        source: KnowledgeSourceEntity,
+        chunks: List<KnowledgeChunkEntity>,
+    ) {
+        require(chunks.all { it.sourceId == source.id }) {
+            "Every knowledge chunk must belong to the supplied source"
+        }
+        require(chunks.map { it.ordinal }.distinct().size == chunks.size) {
+            "Knowledge chunk ordinals must be unique within a source"
+        }
+        require(chunks.all { it.content.isNotBlank() && it.charStart >= 0 && it.charEnd >= it.charStart }) {
+            "Knowledge chunks must contain valid text ranges"
+        }
+
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            sourceDao.upsert(
+                source.copy(
+                    status = STATUS_INDEXED,
+                    indexedAt = now,
+                    errorMessage = null,
+                    updatedAt = now,
+                )
+            )
+            deleteFtsRowsForSource(source.id)
+            chunkDao.deleteBySource(source.id)
+            if (chunks.isNotEmpty()) {
+                chunkDao.insertAll(chunks)
+                chunks.forEach { chunk ->
+                    db.execSQL(
+                        "INSERT INTO knowledge_chunks_fts(content, chunk_id, source_id) VALUES (?, ?, ?)",
+                        arrayOf(chunk.content, chunk.id, chunk.sourceId),
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun markIndexingFailed(source: KnowledgeSourceEntity, message: String) = database.withTransaction {
+        deleteFtsRowsForSource(source.id)
+        chunkDao.deleteBySource(source.id)
+        sourceDao.upsert(
+            source.copy(
+                status = STATUS_FAILED,
+                indexedAt = null,
+                errorMessage = message.take(MAX_ERROR_MESSAGE_CHARS),
+                updatedAt = System.currentTimeMillis(),
+            )
+        )
+    }
+
+    suspend fun deleteSource(sourceId: String): Boolean = database.withTransaction {
+        deleteFtsRowsForSource(sourceId)
+        sourceDao.deleteById(sourceId) > 0
+    }
+
+    suspend fun search(
+        query: String,
+        workspaceId: String? = null,
+        limit: Int = DEFAULT_SEARCH_LIMIT,
+    ): List<KnowledgeSearchResult> {
+        val normalizedQuery = query.trim()
+        if (normalizedQuery.isEmpty()) return emptyList()
+
+        val phrase = "\"" + normalizedQuery.replace("\"", "\"\"") + "\""
+        val safeLimit = limit.coerceIn(1, MAX_SEARCH_LIMIT)
+        val workspaceFilter = if (workspaceId == null) "" else "AND s.workspace_id = ?"
+        val args = if (workspaceId == null) {
+            arrayOf<Any>(phrase, safeLimit)
+        } else {
+            arrayOf<Any>(phrase, workspaceId, safeLimit)
+        }
+
+        val results = mutableListOf<KnowledgeSearchResult>()
+        db.query(
+            """
+            SELECT c.id, c.source_id, c.ordinal, c.content, c.char_start, c.char_end,
+                   c.page_number, s.display_name, s.source_uri, s.workspace_id,
+                   snippet(knowledge_chunks_fts, 0, '[', ']', '…', 24)
+            FROM knowledge_chunks_fts
+            JOIN knowledge_chunks AS c ON c.id = knowledge_chunks_fts.chunk_id
+            JOIN knowledge_sources AS s ON s.id = c.source_id
+            WHERE knowledge_chunks_fts MATCH ?
+              AND s.status = '$STATUS_INDEXED'
+              $workspaceFilter
+            ORDER BY knowledge_chunks_fts.rank
+            LIMIT ?
+            """.trimIndent(),
+            args,
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                results += KnowledgeSearchResult(
+                    chunkId = cursor.getString(0),
+                    sourceId = cursor.getString(1),
+                    ordinal = cursor.getInt(2),
+                    content = cursor.getString(3),
+                    charStart = cursor.getInt(4),
+                    charEnd = cursor.getInt(5),
+                    pageNumber = if (cursor.isNull(6)) null else cursor.getInt(6),
+                    displayName = cursor.getString(7),
+                    sourceUri = cursor.getString(8),
+                    workspaceId = if (cursor.isNull(9)) null else cursor.getString(9),
+                    snippet = cursor.getString(10),
+                )
+            }
+        }
+        return results
+    }
+
+    private fun deleteFtsRowsForSource(sourceId: String) {
+        db.execSQL(
+            "DELETE FROM knowledge_chunks_fts WHERE source_id = ?",
+            arrayOf(sourceId),
+        )
+    }
+
+    companion object {
+        const val STATUS_PENDING = "PENDING"
+        const val STATUS_INDEXED = "INDEXED"
+        const val STATUS_FAILED = "FAILED"
+
+        private const val DEFAULT_SEARCH_LIMIT = 8
+        private const val MAX_SEARCH_LIMIT = 20
+        private const val MAX_ERROR_MESSAGE_CHARS = 500
+    }
+}

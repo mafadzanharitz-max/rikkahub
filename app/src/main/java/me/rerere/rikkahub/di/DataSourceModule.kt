@@ -29,6 +29,7 @@ import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.AppDatabaseFactory
 import me.rerere.rikkahub.data.db.fts.MessageFtsManager
+import me.rerere.rikkahub.data.repository.KnowledgeRepository
 import me.rerere.rikkahub.data.remote.ModelsDevUpdater
 import me.rerere.rikkahub.data.remote.RemoteFileStore
 import me.rerere.rikkahub.data.remote.RikkaHubAPI
@@ -134,6 +135,10 @@ val dataSourceModule = module {
 
     single {
         MessageFtsManager(get())
+    }
+
+    single {
+        KnowledgeRepository(get())
     }
 
     single { McpManager(settingsStore = get(), appScope = get(), filesManager = get()) }
