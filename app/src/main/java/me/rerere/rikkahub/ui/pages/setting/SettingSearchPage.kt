@@ -457,7 +457,7 @@ private fun MultiSearchSettings(
                             val nextIds = if (checked) {
                                 (selectedIds + service.id).toList()
                             } else {
-                                selectedIds - service.id
+                                (selectedIds - service.id).toList()
                             }
                             onUpdate(settings.searchMultiEnabled && nextIds.size >= 2, nextIds)
                         },
