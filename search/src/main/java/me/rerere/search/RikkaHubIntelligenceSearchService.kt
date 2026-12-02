@@ -16,6 +16,7 @@ import kotlinx.serialization.json.put
 import me.rerere.ai.core.InputSchema
 import me.rerere.common.js.QuickJsFetchPolicy
 import me.rerere.common.js.validateFetchUrl
+import me.rerere.search.SearchService.Companion.json
 
 object RikkaHubIntelligenceSearchService : SearchService<SearchServiceOptions.RikkaHubIntelligenceOptions> {
     override val name: String = "RikkaHub Intelligence"
