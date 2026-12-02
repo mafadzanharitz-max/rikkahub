@@ -62,7 +62,7 @@ object RikkaHubIntelligenceSearchService : SearchService<SearchServiceOptions.Ri
         commonOptions: SearchCommonOptions,
         serviceOptions: SearchServiceOptions.RikkaHubIntelligenceOptions,
     ): Result<SearchResult> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatching<SearchResult> {
             val query = params["query"]?.jsonPrimitive?.content
                 ?.takeIf { it.isNotBlank() }
                 ?.take(512)
@@ -82,7 +82,7 @@ object RikkaHubIntelligenceSearchService : SearchService<SearchServiceOptions.Ri
         commonOptions: SearchCommonOptions,
         serviceOptions: SearchServiceOptions.RikkaHubIntelligenceOptions,
     ): Result<ScrapedResult> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatching<ScrapedResult> {
             val urls = params["urls"]?.jsonArray ?: error("urls is required")
             require(urls.isNotEmpty() && urls.size <= 5) { "Provide between one and five URLs" }
             val urlStrings = urls.map { it.jsonPrimitive.content }
