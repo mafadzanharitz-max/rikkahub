@@ -122,4 +122,12 @@ class CustomJsSearchServiceTest {
         val valid = options.copy(searchScript = "async function search() { return {items: []}; }")
         assertTrue(CustomJsSearchService.search(params, SearchCommonOptions(), valid).getOrThrow().items.isEmpty())
     }
+    @Test
+    fun `custom JS defaults empty and built-in intelligence is independently registered`() {
+        assertTrue(SearchServiceOptions.CustomJsOptions().searchScript.isBlank())
+        assertTrue(SearchServiceOptions.CustomJsOptions().scrapeScript.isBlank())
+        val builtIn = SearchServiceOptions.RikkaHubIntelligenceOptions()
+        assertEquals("RikkaHub Intelligence", SearchService.getService(builtIn).name)
+    }
+
 }

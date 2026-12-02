@@ -14,8 +14,67 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okio.Buffer
+import java.net.InetAddress
+import java.util.concurrent.atomic.AtomicInteger
 
 private val json = Json { ignoreUnknownKeys = true }
+
+data class QuickJsFetchPolicy(
+    val maxRequests: Int = 20,
+    val maxResponseBytes: Long = 1_048_576,
+    val maxRequestBodyBytes: Int = 16_384,
+    val requireHttps: Boolean = true,
+    val rejectPrivateAddresses: Boolean = true,
+) {
+    init {
+        require(maxRequests > 0 && maxResponseBytes > 0 && maxRequestBodyBytes > 0)
+    }
+}
+
+private fun InetAddress.isPublicForFetch(): Boolean {
+    if (isAnyLocalAddress || isLoopbackAddress || isLinkLocalAddress ||
+        isSiteLocalAddress || isMulticastAddress
+    ) return false
+    val bytes = address.map { it.toInt() and 0xff }
+    if (bytes.size == 4) {
+        val first = bytes[0]
+        val second = bytes[1]
+        val third = bytes[2]
+        if (first == 0 || first == 10 || first == 127 || first >= 224) return false
+        if (first == 169 && second == 254) return false
+        if (first == 172 && second in 16..31) return false
+        if (first == 192 && (second == 168 || second == 0)) return false
+        if (first == 192 && second == 88 && third == 99) return false
+        if (first == 100 && second in 64..127) return false
+        if (first == 198 && (second in 18..19 || second == 51)) return false
+        if (first == 203 && second == 0 && third == 113) return false
+    } else if (bytes.size == 16) {
+        if ((bytes[0] and 0xfe) == 0xfc) return false
+        if (bytes[0] == 0xfe && (bytes[1] and 0xc0) == 0x80) return false
+        if (bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x0d && bytes[3] == 0xb8) return false
+    }
+    return true
+}
+
+fun validateFetchUrl(url: String, policy: QuickJsFetchPolicy) {
+    val parsed = url.toHttpUrlOrNull() ?: error("Only absolute HTTP(S) URLs are supported")
+    if (policy.requireHttps && !parsed.isHttps) error("Built-in requests require HTTPS")
+    if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) {
+        error("URLs containing credentials are not allowed")
+    }
+    if (policy.rejectPrivateAddresses) {
+        val host = parsed.host.lowercase()
+        if (host == "localhost" || host.endsWith(".localhost") ||
+            host.endsWith(".local") || host.endsWith(".internal")
+        ) error("Local and internal hosts are not allowed")
+        val addresses = InetAddress.getAllByName(host)
+        if (addresses.isEmpty() || addresses.any { !it.isPublicForFetch() }) {
+            error("Private or non-public network destinations are not allowed")
+        }
+    }
+}
 
 @Serializable
 private data class HttpResponseDto(
@@ -53,13 +112,27 @@ globalThis.fetch = function(url, options) {
 };
 """
 
-suspend fun QuickJs.injectFetch(httpClient: OkHttpClient) {
+suspend fun QuickJs.injectFetch(httpClient: OkHttpClient, policy: QuickJsFetchPolicy? = null) {
     val parentJob = currentCoroutineContext().job
+    val requestCount = AtomicInteger(0)
     function("__httpRequest") { args ->
         val url = args[0] as? String ?: error("url is required")
         val method = (args[1] as? String ?: "GET").uppercase()
         val headersJson = args[2] as? String
         val body = args[3] as? String
+
+        if (policy != null) {
+            if (requestCount.incrementAndGet() > policy.maxRequests) {
+                error("Built-in request limit exceeded")
+            }
+            validateFetchUrl(url, policy)
+            if (body != null && body.toByteArray(Charsets.UTF_8).size > policy.maxRequestBodyBytes) {
+                error("Request body exceeds the built-in size limit")
+            }
+            if (method !in setOf("GET", "HEAD", "POST")) {
+                error("HTTP method is not allowed by the built-in provider")
+            }
+        }
 
         val requestBuilder = Request.Builder().url(url)
 
@@ -106,7 +179,22 @@ suspend fun QuickJs.injectFetch(httpClient: OkHttpClient) {
                         status = response.code,
                         ok = response.isSuccessful,
                         statusText = response.message,
-                        body = response.body.string(),
+                        body = if (policy == null) {
+                            response.body.string()
+                        } else {
+                            val source = response.body.source()
+                            val buffer = Buffer()
+                            var remaining = policy.maxResponseBytes + 1
+                            while (remaining > 0) {
+                                val read = source.read(buffer, minOf(8_192L, remaining))
+                                if (read == -1L) break
+                                remaining -= read
+                            }
+                            if (buffer.size > policy.maxResponseBytes) {
+                                error("Response exceeds the built-in size limit")
+                            }
+                            buffer.readUtf8()
+                        },
                     )
                 )
             }

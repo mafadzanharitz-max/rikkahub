@@ -72,8 +72,12 @@ interface SearchService<T : SearchServiceOptions> {
                 is SearchServiceOptions.SerperOptions -> SerperSearchService
                 is SearchServiceOptions.DeepSeekOptions -> DeepSeekSearchService
                 is SearchServiceOptions.CustomJsOptions -> CustomJsSearchService
+                is SearchServiceOptions.RikkaHubIntelligenceOptions -> RikkaHubIntelligenceSearchService
             } as SearchService<T>
         }
+
+        @Volatile
+        internal var appContext: Context? = null
 
         @Volatile
         internal var httpClient: OkHttpClient = OkHttpClient.Builder()
@@ -87,6 +91,7 @@ interface SearchService<T : SearchServiceOptions> {
         internal var keyRoulette: KeyRoulette = KeyRoulette.default()
 
         fun init(client: OkHttpClient, context: Context? = null) {
+            appContext = context?.applicationContext
             // Search requests may carry provider API keys in headers or query parameters.
             httpClient = client.newBuilder()
                 .followRedirects(false)
@@ -184,6 +189,7 @@ sealed class SearchServiceOptions {
             SerperOptions::class to "Serper",
             DeepSeekOptions::class to "DeepSeek",
             CustomJsOptions::class to "Custom JS",
+            RikkaHubIntelligenceOptions::class to "RikkaHub Intelligence",
         )
 
         /** 新建各类型的默认配置，避免依赖 kotlin-reflect 调用构造函数 */
@@ -208,6 +214,7 @@ sealed class SearchServiceOptions {
             SerperOptions::class to { SerperOptions() },
             DeepSeekOptions::class to { DeepSeekOptions() },
             CustomJsOptions::class to { CustomJsOptions() },
+            RikkaHubIntelligenceOptions::class to { RikkaHubIntelligenceOptions() },
         )
     }
 
@@ -361,11 +368,17 @@ sealed class SearchServiceOptions {
     ) : SearchServiceOptions()
 
     @Serializable
+    @SerialName("rikka_intelligence")
+    data class RikkaHubIntelligenceOptions(
+        override val id: Uuid = Uuid.random(),
+    ) : SearchServiceOptions()
+
+    @Serializable
     @SerialName("custom_js")
     data class CustomJsOptions(
         override val id: Uuid = Uuid.random(),
         val name: String = "",
-        val searchScript: String = DEFAULT_SEARCH_SCRIPT,
+        val searchScript: String = "",
         val scrapeScript: String = "",
     ) : SearchServiceOptions() {
         override val displayName: String
@@ -387,21 +400,7 @@ function scrape(urls) {
   };
 }"""
 
-            const val DEFAULT_SEARCH_SCRIPT = """// Implement search(query, resultSize) function
-// Use fetch(url, options?) for HTTP requests
-// fetch() returns { status, ok, text(), json() }
-// Return { items: [{ title, url, text }], answer?: string }
-
-function search(query, resultSize) {
-  const encoded = encodeURIComponent(query);
-  const res = fetch("https://example.com/search?q=" + encoded + "&limit=" + resultSize);
-  const data = res.json();
-  return {
-    items: data.results.map(function(r) {
-      return { title: r.title, url: r.url, text: r.snippet };
-    })
-  };
-}"""
+            const val DEFAULT_SEARCH_SCRIPT = ""
         }
     }
 }

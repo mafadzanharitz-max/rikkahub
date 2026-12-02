@@ -1024,6 +1024,7 @@ internal fun CustomJsOptions(
             modifier = Modifier.fillMaxWidth(),
             minLines = 8,
             maxLines = 20,
+            placeholder = { Text(stringResource(R.string.search_detail_custom_js_search_placeholder)) },
             visualTransformation = HighlightCodeVisualTransformation(
                 language = "javascript",
                 highlighter = highlighter,

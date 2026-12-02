@@ -1891,4 +1891,5 @@
   <string name="chat_page_scroll_down">Scroll down</string>
   <string name="chat_message_branch_previous">Previous response</string>
   <string name="chat_message_branch_next">Next response</string>
+  <string name="search_detail_custom_js_search_placeholder">// Implement search(query, resultSize) and return { items: [{ title, url, text }] }</string>
 </resources>
