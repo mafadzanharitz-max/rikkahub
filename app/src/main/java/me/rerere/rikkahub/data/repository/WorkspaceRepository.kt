@@ -585,9 +585,13 @@ class WorkspaceRepository(
 
     suspend fun delete(id: String, maintenance: RootfsMaintenance? = null): Boolean {
         val workspace = dao.getById(id) ?: return false
-        withContext(Dispatchers.IO) {
+        val storageDeleted = withContext(Dispatchers.IO) {
             sshPool.close(id)
             manager.deleteWorkspace(workspace.root, maintenance)
+        }
+        if (!storageDeleted) {
+            Log.w(TAG, "Workspace storage deletion failed; preserving database and knowledge records: id=$id")
+            return false
         }
         if (!knowledgeRepository.deleteWorkspace(id)) return false
         cleanupAssistantReferences(id)
