@@ -2,10 +2,15 @@ package me.rerere.rikkahub.data.repository
 
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.entity.KnowledgeChunkEntity
 import me.rerere.rikkahub.data.db.entity.KnowledgeSourceEntity
+import me.rerere.rikkahub.data.db.fts.buildFtsMatchQuery
+
+internal fun knowledgeScopeKey(workspaceId: String?): String = workspaceId.orEmpty()
 
 data class KnowledgeSearchResult(
     val chunkId: String,
@@ -33,16 +38,19 @@ class KnowledgeRepository(
 
     suspend fun getSource(id: String): KnowledgeSourceEntity? = sourceDao.getById(id)
 
-    suspend fun getSourceByUri(sourceUri: String): KnowledgeSourceEntity? =
-        sourceDao.getByUri(sourceUri)
+    suspend fun getSourceByUri(
+        sourceUri: String,
+        workspaceId: String? = null,
+    ): KnowledgeSourceEntity? = sourceDao.getByUri(sourceUri, knowledgeScopeKey(workspaceId))
 
     suspend fun saveSource(source: KnowledgeSourceEntity) = database.withTransaction {
-        val previous = sourceDao.getById(source.id)
-        if (previous != null && previous.contentSha256 != source.contentSha256) {
-            deleteFtsRowsForSource(source.id)
-            chunkDao.deleteBySource(source.id)
+        val scopedSource = source.withNormalizedScope()
+        val previous = sourceDao.getById(scopedSource.id)
+        if (previous != null && previous.contentSha256 != scopedSource.contentSha256) {
+            deleteFtsRowsForSource(scopedSource.id)
+            chunkDao.deleteBySource(scopedSource.id)
         }
-        sourceDao.upsert(source)
+        sourceDao.upsert(scopedSource)
     }
 
     suspend fun getChunks(sourceId: String): List<KnowledgeChunkEntity> =
@@ -52,7 +60,8 @@ class KnowledgeRepository(
         source: KnowledgeSourceEntity,
         chunks: List<KnowledgeChunkEntity>,
     ) {
-        require(chunks.all { it.sourceId == source.id }) {
+        val scopedSource = source.withNormalizedScope()
+        require(chunks.all { it.sourceId == scopedSource.id }) {
             "Every knowledge chunk must belong to the supplied source"
         }
         require(chunks.map { it.ordinal }.distinct().size == chunks.size) {
@@ -65,15 +74,15 @@ class KnowledgeRepository(
         val now = System.currentTimeMillis()
         database.withTransaction {
             sourceDao.upsert(
-                source.copy(
+                scopedSource.copy(
                     status = STATUS_INDEXED,
                     indexedAt = now,
                     errorMessage = null,
                     updatedAt = now,
                 )
             )
-            deleteFtsRowsForSource(source.id)
-            chunkDao.deleteBySource(source.id)
+            deleteFtsRowsForSource(scopedSource.id)
+            chunkDao.deleteBySource(scopedSource.id)
             if (chunks.isNotEmpty()) {
                 chunkDao.insertAll(chunks)
                 chunks.forEach { chunk ->
@@ -90,7 +99,7 @@ class KnowledgeRepository(
         deleteFtsRowsForSource(source.id)
         chunkDao.deleteBySource(source.id)
         sourceDao.upsert(
-            source.copy(
+            source.withNormalizedScope().copy(
                 status = STATUS_FAILED,
                 indexedAt = null,
                 errorMessage = message.take(MAX_ERROR_MESSAGE_CHARS),
@@ -108,35 +117,31 @@ class KnowledgeRepository(
         query: String,
         workspaceId: String? = null,
         limit: Int = DEFAULT_SEARCH_LIMIT,
-    ): List<KnowledgeSearchResult> {
-        val normalizedQuery = query.trim()
-        if (normalizedQuery.isEmpty()) return emptyList()
+    ): List<KnowledgeSearchResult> = withContext(Dispatchers.IO) {
+        val normalizedQuery = query.trim().take(MAX_QUERY_CHARS)
+        if (normalizedQuery.isEmpty()) return@withContext emptyList()
 
-        val phrase = "\"" + normalizedQuery.replace("\"", "\"\"") + "\""
+        val matchQuery = buildFtsMatchQuery(normalizedQuery, ::simpleQuery)
+            ?: return@withContext emptyList()
         val safeLimit = limit.coerceIn(1, MAX_SEARCH_LIMIT)
-        val workspaceFilter = if (workspaceId == null) "" else "AND s.workspace_id = ?"
-        val args = if (workspaceId == null) {
-            arrayOf<Any>(phrase, safeLimit)
-        } else {
-            arrayOf<Any>(phrase, workspaceId, safeLimit)
-        }
+        val scopeKey = knowledgeScopeKey(workspaceId)
 
         val results = mutableListOf<KnowledgeSearchResult>()
         db.query(
             """
             SELECT c.id, c.source_id, c.ordinal, c.content, c.char_start, c.char_end,
                    c.page_number, s.display_name, s.source_uri, s.workspace_id,
-                   snippet(knowledge_chunks_fts, 0, '[', ']', '…', 24)
+                   simple_snippet(knowledge_chunks_fts, 0, '[', ']', '…', 24)
             FROM knowledge_chunks_fts
             JOIN knowledge_chunks AS c ON c.id = knowledge_chunks_fts.chunk_id
             JOIN knowledge_sources AS s ON s.id = c.source_id
             WHERE knowledge_chunks_fts MATCH ?
               AND s.status = '$STATUS_INDEXED'
-              $workspaceFilter
+              AND s.scope_key = ?
             ORDER BY knowledge_chunks_fts.rank
             LIMIT ?
             """.trimIndent(),
-            args,
+            arrayOf(matchQuery, scopeKey, safeLimit),
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 results += KnowledgeSearchResult(
@@ -154,8 +159,16 @@ class KnowledgeRepository(
                 )
             }
         }
-        return results
+        results
     }
+
+    private fun simpleQuery(text: String): String =
+        db.query("SELECT simple_query(?)", arrayOf(text)).use {
+            if (it.moveToFirst()) it.getString(0).orEmpty() else ""
+        }
+
+    private fun KnowledgeSourceEntity.withNormalizedScope(): KnowledgeSourceEntity =
+        copy(scopeKey = knowledgeScopeKey(workspaceId))
 
     private fun deleteFtsRowsForSource(sourceId: String) {
         db.execSQL(
@@ -171,6 +184,7 @@ class KnowledgeRepository(
 
         private const val DEFAULT_SEARCH_LIMIT = 8
         private const val MAX_SEARCH_LIMIT = 20
+        private const val MAX_QUERY_CHARS = 512
         private const val MAX_ERROR_MESSAGE_CHARS = 500
     }
 }

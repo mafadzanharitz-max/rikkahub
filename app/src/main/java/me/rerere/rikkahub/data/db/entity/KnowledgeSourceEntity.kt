@@ -8,7 +8,7 @@ import androidx.room.PrimaryKey
 @Entity(
     tableName = "knowledge_sources",
     indices = [
-        Index(value = ["source_uri"], unique = true),
+        Index(value = ["scope_key", "source_uri"], unique = true),
         Index(value = ["workspace_id"]),
         Index(value = ["status"]),
     ],
@@ -21,6 +21,8 @@ data class KnowledgeSourceEntity(
     val sourceUri: String,
     @ColumnInfo(name = "workspace_id")
     val workspaceId: String? = null,
+    @ColumnInfo(name = "scope_key", defaultValue = "''")
+    val scopeKey: String = workspaceId.orEmpty(),
     @ColumnInfo(name = "display_name")
     val displayName: String,
     @ColumnInfo(name = "mime_type")
