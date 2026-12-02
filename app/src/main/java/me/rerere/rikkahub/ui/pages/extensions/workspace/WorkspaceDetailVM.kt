@@ -219,7 +219,9 @@ class WorkspaceDetailVM(
         val area = state.value.area
         viewModelScope.launch {
             try {
-                repository.deleteFile(id = id, area = area, path = entry.path, recursive = entry.isDirectory)
+                check(repository.deleteFile(id = id, area = area, path = entry.path, recursive = entry.isDirectory)) {
+                    "File could not be deleted; its knowledge index was preserved"
+                }
                 knowledgeIngestionService.deleteWorkspacePath(id, area, entry.path, entry.isDirectory)
                 refresh()
             } catch (error: CancellationException) {
