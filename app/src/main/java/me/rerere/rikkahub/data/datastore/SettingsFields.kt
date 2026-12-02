@@ -206,6 +206,8 @@ internal val SETTINGS_FIELDS: List<SettingsField<*, *>> = with(SettingsStore) {
         encryptedJson(SEARCH_SERVICES, Settings::searchServices) { copy(searchServices = it) },
         json(SEARCH_COMMON, Settings::searchCommonOptions) { copy(searchCommonOptions = it) },
         plain(SEARCH_SELECTED, Settings::searchServiceSelected) { copy(searchServiceSelected = it) },
+        plain(SEARCH_MULTI_ENABLED, Settings::searchMultiEnabled) { copy(searchMultiEnabled = it) },
+        json(SEARCH_MULTI_SERVICES, Settings::searchMultiServiceIds) { copy(searchMultiServiceIds = it) },
 
         // MCP
         encryptedJson(MCP_SERVERS, Settings::mcpServers) { copy(mcpServers = it) },

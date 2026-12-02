@@ -125,6 +125,8 @@ data class SearchResult(
         /** Provider-supplied publication date. Null means that no date was supplied. */
         val publishedDate: String? = null,
         val highlights: List<String> = emptyList(),
+        /** Providers that returned this URL after multi-source result fusion. */
+        val sources: List<String> = emptyList(),
     )
 }
 

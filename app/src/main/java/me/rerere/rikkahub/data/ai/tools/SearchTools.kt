@@ -11,6 +11,7 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.utils.JsonInstantPretty
 import me.rerere.rikkahub.utils.toLocalString
+import me.rerere.search.MultiSearchEngine
 import me.rerere.search.SearchService
 import me.rerere.search.SearchServiceOptions
 import java.time.LocalDate
@@ -31,6 +32,8 @@ fun createSearchTools(settings: Settings): Set<Tool> {
                     If a date or primary source is missing, or sources conflict, run another focused search
                     or use scrape_web to verify the most relevant source before answering.
                     Generate focused keywords and run multiple searches if needed.
+                    If multi-source search is enabled in settings, selected providers are queried concurrently;
+                    results are deduplicated and ranked across sources. Provider usage fees may apply.
                     Today is ${LocalDate.now().toLocalString(true)}.
 
                     Response format:
@@ -53,22 +56,36 @@ fun createSearchTools(settings: Settings): Set<Tool> {
                     The population is about 2.1 million. [citation,example.com](abc123) [citation,example2.com](def456)
                     """.trimIndent(),
                 parameters = {
-                    val options = settings.searchServices.getOrElse(
+                    val selectedOptions = settings.searchServices.getOrElse(
                         index = settings.searchServiceSelected,
                         defaultValue = { SearchServiceOptions.DEFAULT })
-                    val service = SearchService.getService(options)
-                    service.parameters(options)
+                    val multiOptions = settings.searchServices.filter { it.id in settings.searchMultiServiceIds }
+                    val parameterOptions = if (settings.searchMultiEnabled && multiOptions.size >= 2) {
+                        multiOptions.first()
+                    } else {
+                        selectedOptions
+                    }
+                    SearchService.getService(parameterOptions).parameters(parameterOptions)
                 },
                 execute = {
                     val options = settings.searchServices.getOrElse(
                         index = settings.searchServiceSelected,
                         defaultValue = { SearchServiceOptions.DEFAULT })
-                    val service = SearchService.getService(options)
-                    val result = service.search(
-                        params = it.jsonObject,
-                        commonOptions = settings.searchCommonOptions,
-                        serviceOptions = options,
-                    ).getOrThrow().copy(retrievedAt = Clock.System.now().toString())
+                    val multiOptions = settings.searchServices.filter { it.id in settings.searchMultiServiceIds }
+                    val searchResult = if (settings.searchMultiEnabled && multiOptions.size >= 2) {
+                        MultiSearchEngine.search(
+                            params = it.jsonObject,
+                            commonOptions = settings.searchCommonOptions,
+                            providers = multiOptions,
+                        )
+                    } else {
+                        SearchService.getService(options).search(
+                            params = it.jsonObject,
+                            commonOptions = settings.searchCommonOptions,
+                            serviceOptions = options,
+                        )
+                    }
+                    val result = searchResult.getOrThrow().copy(retrievedAt = Clock.System.now().toString())
                     val results =
                         JsonInstantPretty.encodeToJsonElement(result).jsonObject.let { json ->
                             val map = json.toMutableMap()

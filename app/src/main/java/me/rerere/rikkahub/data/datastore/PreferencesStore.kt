@@ -148,6 +148,8 @@ class SettingsStore internal constructor(
         val SEARCH_SERVICES = stringPreferencesKey("search_services")
         val SEARCH_COMMON = stringPreferencesKey("search_common")
         val SEARCH_SELECTED = intPreferencesKey("search_selected")
+        val SEARCH_MULTI_ENABLED = booleanPreferencesKey("search_multi_enabled")
+        val SEARCH_MULTI_SERVICES = stringPreferencesKey("search_multi_services")
 
         // MCP
         val MCP_SERVERS = stringPreferencesKey("mcp_servers")

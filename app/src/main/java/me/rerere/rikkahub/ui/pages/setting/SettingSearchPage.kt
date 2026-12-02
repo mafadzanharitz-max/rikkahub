@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
@@ -27,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -140,6 +142,20 @@ fun SettingSearchPage(vm: SettingVM = koinViewModel()) {
                             .then(longPressReorder(isDragging))
                     )
                 }
+            }
+
+            item("multi_search") {
+                MultiSearchSettings(
+                    settings = settings,
+                    onUpdate = { enabled, serviceIds ->
+                        vm.updateSettings { latest ->
+                            latest.copy(
+                                searchMultiEnabled = enabled,
+                                searchMultiServiceIds = serviceIds,
+                            )
+                        }
+                    },
+                )
             }
 
             item("common_options") {
@@ -380,6 +396,81 @@ private fun CommonOptions(
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun MultiSearchSettings(
+    settings: me.rerere.rikkahub.data.datastore.Settings,
+    onUpdate: (Boolean, List<kotlin.uuid.Uuid>) -> Unit,
+) {
+    val selectedIds = settings.searchMultiServiceIds.toSet()
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = CustomColors.listItemColors.containerColor
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Multi-source search", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Search multiple selected providers, merge duplicate links, and rank results across sources.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.searchMultiEnabled,
+                    enabled = selectedIds.size >= 2 || settings.searchMultiEnabled,
+                    onCheckedChange = { enabled -> onUpdate(enabled, settings.searchMultiServiceIds) },
+                )
+            }
+
+            Text(
+                "Select at least two providers to enable multi-source search.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            settings.searchServices.forEach { service ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Checkbox(
+                        checked = service.id in selectedIds,
+                        onCheckedChange = { checked ->
+                            val nextIds = if (checked) {
+                                (selectedIds + service.id).toList()
+                            } else {
+                                selectedIds - service.id
+                            }
+                            onUpdate(settings.searchMultiEnabled && nextIds.size >= 2, nextIds)
+                        },
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(service.displayName, style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Selected sources are queried; provider usage fees may apply.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }
