@@ -10,6 +10,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Dns
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -17,6 +18,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okio.Buffer
 import java.net.InetAddress
+import java.net.Proxy
+import java.net.UnknownHostException
 import java.util.concurrent.atomic.AtomicInteger
 
 private val json = Json { ignoreUnknownKeys = true }
@@ -33,7 +36,7 @@ data class QuickJsFetchPolicy(
     }
 }
 
-private fun InetAddress.isPublicForFetch(): Boolean {
+internal fun InetAddress.isPublicForFetch(): Boolean {
     if (isAnyLocalAddress || isLoopbackAddress || isLinkLocalAddress ||
         isSiteLocalAddress || isMulticastAddress
     ) return false
@@ -58,22 +61,43 @@ private fun InetAddress.isPublicForFetch(): Boolean {
     return true
 }
 
-fun validateFetchUrl(url: String, policy: QuickJsFetchPolicy) {
+internal fun requirePublicFetchAddresses(addresses: List<InetAddress>) {
+    if (addresses.isEmpty() || addresses.any { !it.isPublicForFetch() }) {
+        error("Private or non-public network destinations are not allowed")
+    }
+}
+
+internal fun pinnedFetchDns(host: String, addresses: List<InetAddress>): Dns {
+    require(addresses.isNotEmpty()) { "At least one validated address is required" }
+    return Dns { requestedHost ->
+        if (!requestedHost.equals(host, ignoreCase = true)) {
+            throw UnknownHostException("No validated addresses available for host")
+        }
+        addresses
+    }
+}
+
+/**
+ * Validates the destination and returns the exact public addresses that must be used
+ * for the subsequent connection. Pinning this result prevents a second DNS lookup
+ * from resolving the same hostname to a private address after validation.
+ */
+fun validateFetchUrl(url: String, policy: QuickJsFetchPolicy): List<InetAddress> {
     val parsed = url.toHttpUrlOrNull() ?: error("Only absolute HTTP(S) URLs are supported")
     if (policy.requireHttps && !parsed.isHttps) error("Built-in requests require HTTPS")
     if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) {
         error("URLs containing credentials are not allowed")
     }
-    if (policy.rejectPrivateAddresses) {
-        val host = parsed.host.lowercase()
-        if (host == "localhost" || host.endsWith(".localhost") ||
-            host.endsWith(".local") || host.endsWith(".internal")
-        ) error("Local and internal hosts are not allowed")
-        val addresses = InetAddress.getAllByName(host)
-        if (addresses.isEmpty() || addresses.any { !it.isPublicForFetch() }) {
-            error("Private or non-public network destinations are not allowed")
-        }
-    }
+    if (!policy.rejectPrivateAddresses) return emptyList()
+
+    val host = parsed.host.lowercase()
+    if (host == "localhost" || host.endsWith(".localhost") ||
+        host.endsWith(".local") || host.endsWith(".internal")
+    ) error("Local and internal hosts are not allowed")
+
+    val addresses = InetAddress.getAllByName(host).toList()
+    requirePublicFetchAddresses(addresses)
+    return addresses
 }
 
 @Serializable
@@ -121,11 +145,24 @@ suspend fun QuickJs.injectFetch(httpClient: OkHttpClient, policy: QuickJsFetchPo
         val headersJson = args[2] as? String
         val body = args[3] as? String
 
-        if (policy != null) {
+        val pinnedAddresses = if (policy != null) {
             if (requestCount.incrementAndGet() > policy.maxRequests) {
                 error("Built-in request limit exceeded")
             }
-            validateFetchUrl(url, policy)
+            validateFetchUrl(url, policy).takeIf { policy.rejectPrivateAddresses }
+                ?.also {
+                    if (body != null && body.toByteArray(Charsets.UTF_8).size > policy.maxRequestBodyBytes) {
+                        error("Request body exceeds the built-in size limit")
+                    }
+                    if (method !in setOf("GET", "HEAD", "POST")) {
+                        error("HTTP method is not allowed by the built-in provider")
+                    }
+                }
+        } else {
+            null
+        }
+
+        if (policy != null && pinnedAddresses == null) {
             if (body != null && body.toByteArray(Charsets.UTF_8).size > policy.maxRequestBodyBytes) {
                 error("Request body exceeds the built-in size limit")
             }
@@ -134,7 +171,8 @@ suspend fun QuickJs.injectFetch(httpClient: OkHttpClient, policy: QuickJsFetchPo
             }
         }
 
-        val requestBuilder = Request.Builder().url(url)
+        val parsedUrl = url.toHttpUrlOrNull() ?: error("Only absolute HTTP(S) URLs are supported")
+        val requestBuilder = Request.Builder().url(parsedUrl)
 
         val parsedHeaders = if (!headersJson.isNullOrBlank() && headersJson != "null") {
             json.parseToJsonElement(headersJson).jsonObject
@@ -165,7 +203,15 @@ suspend fun QuickJs.injectFetch(httpClient: OkHttpClient, policy: QuickJsFetchPo
             }
         }
 
-        val call = httpClient.newCall(requestBuilder.build())
+        val requestClient = if (pinnedAddresses != null) {
+            httpClient.newBuilder()
+                .dns(pinnedFetchDns(parsedUrl.host, pinnedAddresses))
+                .proxy(Proxy.NO_PROXY)
+                .build()
+        } else {
+            httpClient
+        }
+        val call = requestClient.newCall(requestBuilder.build())
         // Native JS interruption cannot interrupt a blocking HTTP callback. A child job
         // observes cancellation immediately, even while evaluate() is still running.
         val cancellation = Job(parentJob)
