@@ -19,6 +19,41 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
 
+internal fun chunkKnowledgeText(sourceId: String, text: String): List<KnowledgeChunkEntity> {
+    val chunks = mutableListOf<KnowledgeChunkEntity>()
+    var start = 0
+    var ordinal = 0
+    while (start < text.length && chunks.size < MAX_KNOWLEDGE_CHUNKS_PER_SOURCE) {
+        var end = (start + KNOWLEDGE_CHUNK_CHARS).coerceAtMost(text.length)
+        if (end < text.length) {
+            val paragraphBreak = text.lastIndexOf("\n\n", end)
+            if (paragraphBreak > start + KNOWLEDGE_CHUNK_CHARS / 2) end = paragraphBreak
+        }
+        val content = text.substring(start, end).trim()
+        if (content.isNotBlank()) {
+            val actualStart = text.indexOf(content, start).takeIf { it >= 0 } ?: start
+            chunks += KnowledgeChunkEntity(
+                id = UUID.randomUUID().toString(),
+                sourceId = sourceId,
+                ordinal = ordinal++,
+                content = content,
+                charStart = actualStart,
+                charEnd = actualStart + content.length,
+                pageNumber = null,
+                tokenEstimate = (content.length + 3) / 4,
+            )
+        }
+        if (end >= text.length) break
+        start = (end - KNOWLEDGE_CHUNK_OVERLAP_CHARS).coerceAtLeast(start + 1)
+    }
+    require(chunks.isNotEmpty()) { "No indexable text was extracted" }
+    return chunks
+}
+
+private const val KNOWLEDGE_CHUNK_CHARS = 1_200
+private const val KNOWLEDGE_CHUNK_OVERLAP_CHARS = 160
+private const val MAX_KNOWLEDGE_CHUNKS_PER_SOURCE = 2_000
+
 class KnowledgeIngestionService(
     context: Context,
     private val workspaceRepository: WorkspaceRepository,
@@ -65,15 +100,13 @@ class KnowledgeIngestionService(
                 knowledgeRepository.saveSource(source)
                 try {
                     val text = extractText(temporaryFile, extension)
-                    val chunks = chunk(source.id, text)
+                    val chunks = chunkKnowledgeText(source.id, text)
                     currentCoroutineContext().ensureActive()
                     check(knowledgeRepository.replaceIndexedContent(source, chunks)) {
                         "The source changed while it was being indexed; retry indexing"
                     }
-                    knowledgeRepository.getSource(source.id) ?: source.copy(
-                        status = KnowledgeRepository.STATUS_INDEXED,
-                        indexedAt = System.currentTimeMillis(),
-                    )
+                    knowledgeRepository.getSource(source.id)
+                        ?: error("Indexed source disappeared before it could be verified")
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
@@ -120,38 +153,6 @@ class KnowledgeIngestionService(
         return cleaned
     }
 
-    private suspend fun chunk(sourceId: String, text: String): List<KnowledgeChunkEntity> {
-        val chunks = mutableListOf<KnowledgeChunkEntity>()
-        var start = 0
-        var ordinal = 0
-        while (start < text.length && chunks.size < MAX_CHUNKS_PER_SOURCE) {
-            currentCoroutineContext().ensureActive()
-            var end = (start + CHUNK_CHARS).coerceAtMost(text.length)
-            if (end < text.length) {
-                val paragraphBreak = text.lastIndexOf("\n\n", end)
-                if (paragraphBreak > start + CHUNK_CHARS / 2) end = paragraphBreak
-            }
-            val content = text.substring(start, end).trim()
-            if (content.isNotBlank()) {
-                val actualStart = text.indexOf(content, start).takeIf { it >= 0 } ?: start
-                chunks += KnowledgeChunkEntity(
-                    id = UUID.randomUUID().toString(),
-                    sourceId = sourceId,
-                    ordinal = ordinal++,
-                    content = content,
-                    charStart = actualStart,
-                    charEnd = actualStart + content.length,
-                    pageNumber = null,
-                    tokenEstimate = (content.length + 3) / 4,
-                )
-            }
-            if (end >= text.length) break
-            start = (end - CHUNK_OVERLAP_CHARS).coerceAtLeast(start + 1)
-        }
-        require(chunks.isNotEmpty()) { "No indexable text was extracted" }
-        return chunks
-    }
-
     private fun workspaceSourceUri(workspaceId: String, area: WorkspaceStorageArea, path: String): String =
         "workspace://${workspaceId}/${area.name}/${path.trimStart('/')}"
 
@@ -171,9 +172,6 @@ class KnowledgeIngestionService(
     companion object {
         private const val MAX_INDEX_FILE_BYTES = 64L * 1024 * 1024
         private const val MAX_TEXT_FILE_BYTES = 2L * 1024 * 1024
-        private const val CHUNK_CHARS = 1_200
-        private const val CHUNK_OVERLAP_CHARS = 160
-        private const val MAX_CHUNKS_PER_SOURCE = 2_000
         private val TEXT_EXTENSIONS = setOf(
             "txt", "md", "markdown", "csv", "json", "xml", "html", "htm", "log",
             "yaml", "yml", "kt", "java", "py", "js", "ts", "css", "sql", "sh",
