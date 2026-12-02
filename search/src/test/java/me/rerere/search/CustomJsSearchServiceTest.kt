@@ -98,7 +98,12 @@ class CustomJsSearchServiceTest {
                 CustomJsSearchService.search(
                     buildJsonObject { put("query", "test") },
                     SearchCommonOptions(),
-                    SearchServiceOptions.CustomJsOptions(),
+                    SearchServiceOptions.CustomJsOptions(searchScript = """
+                        function search(query, resultSize) {
+                            const response = fetch("https://example.com");
+                            return { items: [] };
+                        }
+                    """.trimIndent()),
                 )
             }
             withTimeout(3_000) { started.await() }
