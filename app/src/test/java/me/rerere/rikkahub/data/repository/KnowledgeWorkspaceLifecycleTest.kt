@@ -48,4 +48,18 @@ class KnowledgeWorkspaceLifecycleTest {
             )
         )
     }
+
+    @Test
+    fun `supported document types can be indexed automatically after import`() {
+        listOf("guide.pdf", "notes.docx", "slides.pptx", "book.epub", "readme.md", "data.json").forEach {
+            assertTrue(isSupportedKnowledgeFileName(it))
+        }
+    }
+
+    @Test
+    fun `unsupported and extensionless files are not auto indexed`() {
+        listOf("photo.png", "archive.zip", "README", "script.exe").forEach {
+            assertFalse(isSupportedKnowledgeFileName(it))
+        }
+    }
 }
