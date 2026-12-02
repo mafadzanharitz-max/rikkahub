@@ -145,30 +145,17 @@ suspend fun QuickJs.injectFetch(httpClient: OkHttpClient, policy: QuickJsFetchPo
         val headersJson = args[2] as? String
         val body = args[3] as? String
 
-        val pinnedAddresses = if (policy != null) {
-            if (requestCount.incrementAndGet() > policy.maxRequests) {
+        val pinnedAddresses = policy?.let { fetchPolicy ->
+            if (requestCount.incrementAndGet() > fetchPolicy.maxRequests) {
                 error("Built-in request limit exceeded")
             }
-            validateFetchUrl(url, policy).takeIf { policy.rejectPrivateAddresses }
-                ?.also {
-                    if (body != null && body.toByteArray(Charsets.UTF_8).size > policy.maxRequestBodyBytes) {
-                        error("Request body exceeds the built-in size limit")
-                    }
-                    if (method !in setOf("GET", "HEAD", "POST")) {
-                        error("HTTP method is not allowed by the built-in provider")
-                    }
-                }
-        } else {
-            null
-        }
-
-        if (policy != null && pinnedAddresses == null) {
-            if (body != null && body.toByteArray(Charsets.UTF_8).size > policy.maxRequestBodyBytes) {
+            if (body != null && body.toByteArray(Charsets.UTF_8).size > fetchPolicy.maxRequestBodyBytes) {
                 error("Request body exceeds the built-in size limit")
             }
             if (method !in setOf("GET", "HEAD", "POST")) {
                 error("HTTP method is not allowed by the built-in provider")
             }
+            validateFetchUrl(url, fetchPolicy).takeIf { fetchPolicy.rejectPrivateAddresses }
         }
 
         val parsedUrl = url.toHttpUrlOrNull() ?: error("Only absolute HTTP(S) URLs are supported")
