@@ -67,7 +67,7 @@ class KnowledgeRepository(
     suspend fun replaceIndexedContent(
         source: KnowledgeSourceEntity,
         chunks: List<KnowledgeChunkEntity>,
-    ) {
+    ): Boolean {
         val scopedSource = source.withNormalizedScope()
         require(chunks.all { it.sourceId == scopedSource.id }) {
             "Every knowledge chunk must belong to the supplied source"
