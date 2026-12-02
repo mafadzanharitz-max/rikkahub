@@ -143,7 +143,8 @@ class WorkspaceManager(
         val token = requestRootfsMaintenance(root)
         return try {
             token.awaitIdle()
-            withRootfsLock(root, block)        } finally {
+            withRootfsLock(root, block)
+        } finally {
             token.close()
         }
     }
@@ -272,7 +273,8 @@ class WorkspaceManager(
 
         // 按 target 长度降序, 保证 /a/b 优先于 /a 匹配
         mountsOf(extraMounts).sortedByDescending { it.target.trimEnd('/').length }.forEach { mount ->
-            val target = mount.target.trimEnd('/')            if (trimmed == target) return RootfsLocation(mount.source, "")
+            val target = mount.target.trimEnd('/')
+            if (trimmed == target) return RootfsLocation(mount.source, "")
             if (trimmed.startsWith("$target/")) {
                 return RootfsLocation(mount.source, trimmed.removePrefix("$target/"))
             }
@@ -401,7 +403,8 @@ class WorkspaceManager(
         fileSystem.glob(filesDir(root), pattern, path)
 
     fun grep(
-        root: String,        query: String,
+        root: String,
+        query: String,
         path: String = "",
         regex: Boolean = false,
         ignoreCase: Boolean = true,
@@ -530,7 +533,8 @@ class WorkspaceManager(
                 listOf("tmp", "var/tmp").forEach { relativePath ->
                     File(linuxDir(root), relativePath).listFiles()?.forEach { it.deleteRecursively() }
                 }
-            }        }
+            }
+        }
     }
 
     companion object {
