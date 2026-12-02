@@ -316,7 +316,7 @@ jobs:
           name: RikkaHub-3.3.0-ARMv7a-release
           path: app/build/outputs/apk/github/release/*.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
       - name: Remove generated CI configuration and temporary signing material
         if: always()
         run: |
