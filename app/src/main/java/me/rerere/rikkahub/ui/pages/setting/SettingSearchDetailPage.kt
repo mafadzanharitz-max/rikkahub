@@ -171,6 +171,7 @@ private fun SearchServiceOptionsEditor(
     onUpdateOptions: (SearchServiceOptions) -> Unit
 ) {
     when (options) {
+        is SearchServiceOptions.RikkaHubIntelligenceOptions -> {}
         is SearchServiceOptions.TavilyOptions -> {
             TavilyOptions(options) { onUpdateOptions(it) }
         }
