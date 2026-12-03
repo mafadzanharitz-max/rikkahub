@@ -172,3 +172,30 @@ Verified against the current official branch HEAD `317696b3ee54a5f3b916d242d9e58
 3. Add registry-level tests proving approval remains enforced when settings change between proposal, approval, and invocation; include server/tool disable and session replacement races.
 4. Continue source-symbol search for workflow definitions, scheduling, execution persistence, retry/cancel/recovery and A2A protocol surfaces. Do not infer nonexistence from filenames alone.
 5. Finish API 27 runtime guard, native ABI, manifest merge, local-tool permissions, privacy/consent and product UX/control-plane audits before implementation planning is frozen.
+
+
+## 2026-12-04 continuation — credential storage / backup / Android lifecycle audit (partial)
+
+Verified source evidence:
+
+- `SettingsFields.kt` defines `SettingsSecretCodec` backed by `SecretCipher` (Android Keystore AES/GCM). Sensitive settings fields use encrypted JSON/string codecs. The MCP server list is persisted through `encryptedJson(MCP_SERVERS, Settings::mcpServers)`, so MCP OAuth client secrets and tokens contained in that object are encrypted at rest in DataStore.
+- `PreferencesStore` performs an atomic first-start migration of legacy plaintext sensitive settings before exposing loaded settings. The inspected list includes provider settings, MCP servers, network settings, WebDAV/S3 settings, media generation and TTS providers. If migration/read fails, it does not silently fall back to empty defaults.
+- `SecretCipher` documents a device-bound, non-exportable Android Keystore AES key. This means ciphertext cannot be decrypted after uninstall/device migration unless the caller re-provisions the secret; this is an explicit portability constraint.
+- Portable backups omit ChatGPT SIWC credentials and registration data from exported settings, covered by `BackupCredentialPrivacyTest`. Backup archives use password-derived AES-GCM encryption; SSH credentials are transformed from device-bound ciphertext into portable password-encrypted ciphertext in the database snapshot, then rebound to the destination device Keystore during restore. The inspected code does not prove every credential class is excluded from portable backup; MCP OAuth data is retained inside the password-encrypted archive by current settings serialization.
+- Backup transport requires HTTPS for remote endpoints, permits HTTP only for loopback, rejects URL user-info credentials, caps archive size at 2 GiB and enforces streamed byte limits. Restore uses a mutex, stages content, validates paths and database schema before publishing; full archive traversal/rollback test coverage still needs inspection.
+- `allowBackup=false` is declared in the application manifest. This is a positive baseline but does not replace review of platform data-extraction rules, app-private files, exported providers and explicit backup flows.
+- Foreground service implementations inspected for chat generation, memory dreaming, background shell and local web server use an Android-version branch: API 34+ calls `ServiceCompat.startForeground` with declared service type; earlier versions use the legacy `startForeground`. The chat generation service includes `onTimeout` handling. This supports the inspected paths but is not a complete API 27 compatibility audit.
+- `app/build.gradle.kts` currently declares `minSdk=27`, `targetSdk=37`, and its ABI filters/splits list only `arm64-v8a` and `x86_64`. This is a critical live configuration discrepancy against the project mandate of ARMv7 `armeabi-v7a`. Prior CI/overlay patching may transform build configuration during workflow execution, but the checked-in Gradle file itself does not currently declare ARMv7. Must trace the complete workflow patch/build pipeline and inspect the final APK ABI before any Release claim. Do not change signing or package identity.
+- Existing CI helper scripts found include ARMv7 ELF verification and overlay/updater/RootFS patch validators, plus Knowledge SQL tests. No dedicated API-27 runtime guard test script was found by filename inventory. This does not prove no relevant unit tests exist.
+- GitHub source-search queries for `A2A`, `AgentCard`, `WorkflowDefinition`, `WorkflowRun`, `WorkflowEngine`, and `workflowId` returned no results. The connector search result is not an exhaustive source index, so no proof of nonexistence is claimed.
+
+### High-priority verification gate
+
+The checked-in `app/build.gradle.kts` ABI filters are inconsistent with the ARMv7 mandate. This is not a cosmetic finding. Before the next Release build or any source implementation:
+1. Read the full `.github/workflows/armv7a-ci.yml` and every invoked patch/build/validation script.
+2. Determine exactly where `armeabi-v7a` is injected and whether both APK split and native dependency packaging include it.
+3. Inspect the final Release APK's ZIP ABI directories and every native ELF header, machine type, and minimum Android API requirement.
+4. Compare against a previously verified ARMv7 Release artifact and certificate fingerprint.
+5. Only then decide whether the Gradle configuration is an intentional CI overlay or a repository configuration defect.
+
+No application source code was modified and no workflow was triggered during this continuation.
