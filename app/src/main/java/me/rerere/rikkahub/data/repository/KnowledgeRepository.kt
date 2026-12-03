@@ -27,6 +27,15 @@ internal fun isSameKnowledgeIndexRevision(
     current.scopeKey == expected.scopeKey &&
     current.contentSha256 == expected.contentSha256
 
+internal fun canReplaceKnowledgeIndexRevision(
+    current: KnowledgeSourceEntity?,
+    expected: KnowledgeSourceEntity?,
+): Boolean = when {
+    expected == null -> current == null
+    current == null -> false
+    else -> isSameKnowledgeIndexRevision(current, expected)
+}
+
 data class KnowledgeSearchResult(
     val chunkId: String,
     val sourceId: String,
@@ -108,6 +117,91 @@ class KnowledgeRepository(
 
     suspend fun getChunks(sourceId: String): List<KnowledgeChunkEntity> =
         chunkDao.getBySource(sourceId)
+
+    /**
+     * Atomically publishes a fully extracted Workspace revision. Previous indexed
+     * content remains searchable until this transaction commits successfully.
+     */
+    suspend fun replaceWorkspaceIndexedContent(
+        source: KnowledgeSourceEntity,
+        chunks: List<KnowledgeChunkEntity>,
+        expectedPreviousSource: KnowledgeSourceEntity?,
+    ): Boolean {
+        val scopedSource = source.withNormalizedScope()
+        val workspaceId = scopedSource.workspaceId ?: return false
+        require(chunks.isNotEmpty() && chunks.all { it.sourceId == scopedSource.id }) {
+            "Every knowledge chunk must belong to the supplied source"
+        }
+        require(chunks.map { it.ordinal }.distinct().size == chunks.size) {
+            "Knowledge chunk ordinals must be unique within a source"
+        }
+        require(chunks.all { it.content.isNotBlank() && it.charStart >= 0 && it.charEnd >= it.charStart }) {
+            "Knowledge chunks must contain valid text ranges"
+        }
+
+        return database.withTransaction {
+            if (workspaceDao.getById(workspaceId) == null) return@withTransaction false
+            val current = sourceDao.getById(scopedSource.id)
+            if (!canReplaceKnowledgeIndexRevision(current, expectedPreviousSource?.withNormalizedScope())) {
+                return@withTransaction false
+            }
+
+            val now = System.currentTimeMillis()
+            sourceDao.upsert(
+                scopedSource.copy(
+                    status = STATUS_INDEXED,
+                    indexedAt = now,
+                    errorMessage = null,
+                    updatedAt = now,
+                )
+            )
+            deleteFtsRowsForSource(scopedSource.id)
+            chunkDao.deleteBySource(scopedSource.id)
+            chunkDao.insertAll(chunks)
+            chunks.forEach { chunk ->
+                db.execSQL(
+                    "INSERT INTO knowledge_chunks_fts(content, chunk_id, source_id) VALUES (?, ?, ?)",
+                    arrayOf(chunk.content, chunk.id, chunk.sourceId),
+                )
+            }
+            true
+        }
+    }
+
+    /**
+     * Records an initial indexing failure, or annotates an existing revision
+     * without changing its status or deleting its searchable chunks.
+     */
+    suspend fun recordWorkspaceIndexFailure(source: KnowledgeSourceEntity, message: String): Boolean {
+        val expected = source.withNormalizedScope()
+        val workspaceId = expected.workspaceId ?: return false
+        return database.withTransaction {
+            if (workspaceDao.getById(workspaceId) == null) return@withTransaction false
+            val current = sourceDao.getById(expected.id)
+            val now = System.currentTimeMillis()
+            if (current == null) {
+                sourceDao.upsert(
+                    expected.copy(
+                        status = STATUS_FAILED,
+                        indexedAt = null,
+                        errorMessage = message.take(MAX_ERROR_MESSAGE_CHARS),
+                        updatedAt = now,
+                    )
+                )
+                true
+            } else if (current.sourceUri == expected.sourceUri && current.scopeKey == expected.scopeKey) {
+                sourceDao.upsert(
+                    current.copy(
+                        errorMessage = message.take(MAX_ERROR_MESSAGE_CHARS),
+                        updatedAt = now,
+                    )
+                )
+                true
+            } else {
+                false
+            }
+        }
+    }
 
     suspend fun replaceIndexedContent(
         source: KnowledgeSourceEntity,

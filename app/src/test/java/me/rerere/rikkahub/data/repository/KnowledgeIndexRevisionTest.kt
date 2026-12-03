@@ -41,4 +41,30 @@ class KnowledgeIndexRevisionTest {
     fun `rejects indexing after source uri changes`() {
         assertFalse(isSameKnowledgeIndexRevision(source(sourceUri = "upload/renamed.pdf"), source()))
     }
+
+    @Test
+    fun `allows publishing a new source only when no previous source exists`() {
+        assertTrue(canReplaceKnowledgeIndexRevision(current = null, expected = null))
+        assertFalse(canReplaceKnowledgeIndexRevision(current = source(), expected = null))
+    }
+
+    @Test
+    fun `allows publishing over the exact previous source revision`() {
+        assertTrue(canReplaceKnowledgeIndexRevision(current = source(), expected = source()))
+    }
+
+    @Test
+    fun `rejects publishing when the source changed during extraction`() {
+        assertFalse(
+            canReplaceKnowledgeIndexRevision(
+                current = source(contentSha256 = "sha-newer"),
+                expected = source(),
+            )
+        )
+    }
+
+    @Test
+    fun `rejects publishing when the previous source disappeared`() {
+        assertFalse(canReplaceKnowledgeIndexRevision(current = null, expected = source()))
+    }
 }

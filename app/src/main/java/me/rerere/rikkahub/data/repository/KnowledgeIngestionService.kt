@@ -128,22 +128,22 @@ class KnowledgeIngestionService(
                     createdAt = existing?.createdAt ?: now,
                     updatedAt = now,
                 )
-                check(knowledgeRepository.saveWorkspaceSource(source)) {
-                    "Workspace was deleted while the file was being indexed"
-                }
                 try {
                     val text = extractText(temporaryFile, extension)
                     val chunks = chunkKnowledgeText(source.id, text)
                     currentCoroutineContext().ensureActive()
-                    check(knowledgeRepository.replaceIndexedContent(source, chunks)) {
-                        "The source changed while it was being indexed; retry indexing"
+                    check(knowledgeRepository.replaceWorkspaceIndexedContent(source, chunks, existing)) {
+                        "The Workspace or source changed while it was being indexed; retry indexing"
                     }
                     knowledgeRepository.getSource(source.id)
                         ?: error("Indexed source disappeared before it could be verified")
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    knowledgeRepository.markIndexingFailed(source, error.message ?: "Document extraction failed")
+                    knowledgeRepository.recordWorkspaceIndexFailure(
+                        source,
+                        error.message ?: "Document extraction failed",
+                    )
                     throw error
                 }
             } finally {
