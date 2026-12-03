@@ -154,11 +154,11 @@ class KnowledgeIngestionService(
     suspend fun reindexWorkspaceSource(source: KnowledgeSourceEntity): KnowledgeSourceEntity {
         val location = parseWorkspaceKnowledgeFileLocation(source.workspaceId, source.sourceUri)
             ?: error("Knowledge source is not a valid Workspace file")
-        val parentPath = location.path.substringBeforeLast('/', missingDelimiterValue = "")
-        val entry = workspaceRepository.listFiles(location.workspaceId, location.area, parentPath)
-            .firstOrNull { it.path.trim('/') == location.path.trim('/') }
-            ?: error("Workspace file no longer exists: ${source.displayName}")
-        require(!entry.isDirectory) { "Workspace source points to a directory" }
+        val entry = workspaceRepository.getFileEntry(
+            location.workspaceId,
+            location.area,
+            location.path,
+        )
         return indexWorkspaceFile(location.workspaceId, location.area, entry)
     }
 

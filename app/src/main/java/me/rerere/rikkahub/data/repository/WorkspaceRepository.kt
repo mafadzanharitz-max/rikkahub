@@ -437,6 +437,20 @@ class WorkspaceRepository(
         return runInterruptible(Dispatchers.IO) { backendOf(workspace).listFiles(area, path) }
     }
 
+    suspend fun getFileEntry(
+        id: String,
+        area: WorkspaceStorageArea,
+        path: String,
+    ): WorkspaceFileEntry = readFromBackend(id) { backend ->
+        WorkspaceFileEntry(
+            path = path,
+            name = path.trimEnd('/').substringAfterLast('/').ifBlank { "/" },
+            isDirectory = false,
+            sizeBytes = backend.fileSize(area, path),
+            updatedAt = 0L,
+        )
+    }
+
     suspend fun readText(
         id: String,
         path: String,
