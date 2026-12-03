@@ -377,16 +377,37 @@ class ChatService(
         }
 
     // 只删上次落库时引用、这次落库不再引用的文件；只在内存里出现过的文件宁可漏删也不误删
-    private fun deleteUnreferencedFiles(previous: Conversation, current: Conversation) {
+    private suspend fun deleteUnreferencedFiles(previous: Conversation, current: Conversation) {
         val session = sessionManager.get(current.id)
         val queuedFiles = (session?.inbox?.state?.value?.messages.orEmpty() +
             listOfNotNull(session?.submittingMessage))
             .flatMap { it.parts }.localFileUrls().map { it.toUri() }
         val retainedFiles = (current.files + queuedFiles).toSet()
-        val deletedFiles = previous.files.filter { it !in retainedFiles }
-        if (deletedFiles.isNotEmpty()) {
-            filesManager.deleteChatFiles(deletedFiles)
-            Log.w(TAG, "deleteUnreferencedFiles: $deletedFiles")
+        val candidates = previous.files.filterNot { it in retainedFiles }.mapTo(linkedSetOf()) { it.toString() }
+        deleteUnreferencedConversationFiles(current.id, candidates)
+    }
+
+    /**
+     * A file may be shared by forked conversations or still be held by another live session.
+     * Never remove its bytes or Knowledge scopes while any persisted or in-memory reference remains.
+     */
+    private suspend fun deleteUnreferencedConversationFiles(
+        excludedConversationId: Uuid,
+        candidateUrls: Set<String>,
+    ) {
+        if (candidateUrls.isEmpty()) return
+        val persistedReferences = candidateUrls.filter { conversationRepo.hasFileReference(it) }.toSet()
+        val otherSessions = sessionManager.snapshot().filterNot { it.id == excludedConversationId }
+        val retainedUrls = unreferencedAttachmentUrls(
+            candidates = candidateUrls - persistedReferences,
+            conversations = otherSessions.map { it.state.value },
+            pendingMessages = otherSessions.flatMap { session ->
+                session.inbox.state.value.messages + listOfNotNull(session.submittingMessage)
+            },
+        )
+        if (retainedUrls.isNotEmpty()) {
+            filesManager.deleteChatFiles(retainedUrls.map { it.toUri() })
+            Log.w(TAG, "deleteUnreferencedConversationFiles: $retainedUrls")
         }
     }
 
@@ -1380,9 +1401,14 @@ class ChatService(
         val session = sessionManager.getOrCreate(conversationId)
         discardQueuedMessages(session)
         session.replace(newConversation(conversationId), existsInDatabase = false) { previous ->
-            conversationRepo.getConversationById(conversationId)?.let { conversationRepo.deleteConversation(it) }
-            // 数据库那份不知道只在内存里出现过的附件
-            previous?.let { filesManager.deleteChatFiles(it.files) }
+            val candidateUrls = buildSet {
+                previous?.files?.forEach { add(it.toString()) }
+                conversationRepo.getConversationById(conversationId)?.let { persisted ->
+                    persisted.files.forEach { add(it.toString()) }
+                    conversationRepo.deleteConversation(persisted)
+                }
+            }
+            deleteUnreferencedConversationFiles(conversationId, candidateUrls)
         }
         sessionManager.removeIfIdle(session)
         // 后台命令随会话一起终止, 撤销删除也不会恢复; 终止要等宽限期, 不阻塞删除
@@ -1475,18 +1501,31 @@ class ChatService(
     ): Conversation {
         val source = withLoadedSession(conversationId) { it.state.value }
         val existingTitles = conversationRepo.getTitlesOfAssistant(source.assistantId)
-        val fork = source.fork(messageId, existingTitles, copyFile = ::copyChatFile)
-            ?: throw NotFoundException("Message not found")
+        val copiedFiles = mutableListOf<android.net.Uri>()
+        val fork = try {
+            source.fork(messageId, existingTitles) { url ->
+                val copied = filesManager.createChatFilesByContents(listOf(url.toUri())).firstOrNull()
+                    ?: throw IllegalStateException("Unable to copy local attachment while forking conversation")
+                copiedFiles += copied
+                copied.toString()
+            } ?: throw NotFoundException("Message not found")
+        } catch (error: Exception) {
+            if (copiedFiles.isNotEmpty()) filesManager.deleteChatFiles(copiedFiles)
+            throw error
+        }
         // 新会话直接落库，打开时再从数据库加载
         val forkConversation = conversationStore.prepareWrite()(fork)
-        conversationRepo.insertConversation(forkConversation)
+        try {
+            conversationRepo.insertConversation(forkConversation)
+        } catch (error: Exception) {
+            if (!conversationRepo.existsConversationById(forkConversation.id) && copiedFiles.isNotEmpty()) {
+                filesManager.deleteChatFiles(copiedFiles)
+            }
+            throw error
+        }
         memoryConsolidationScheduler.onConversationForked(forkConversation)
         indexNewChatFiles(forkConversation, emptySet())
         return forkConversation
-    }
-
-    private fun copyChatFile(url: String): String =
-        filesManager.createChatFilesByContents(listOf(url.toUri())).firstOrNull()?.toString() ?: url
 
     suspend fun selectMessageNode(
         conversationId: Uuid,

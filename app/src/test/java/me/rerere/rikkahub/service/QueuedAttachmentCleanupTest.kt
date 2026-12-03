@@ -154,4 +154,43 @@ class QueuedAttachmentCleanupTest {
             ).isEmpty()
         )
     }
+
+    @Test
+    fun `conversation deletion retains an attachment referenced by another conversation`() {
+        val otherConversation = Conversation(
+            assistantId = Uuid.random(),
+            messageNodes = listOf(
+                UIMessage(role = MessageRole.USER, parts = listOf(image)).toMessageNode()
+            ),
+        )
+
+        assertTrue(
+            unreferencedAttachmentUrls(
+                candidates = setOf(image.url),
+                conversations = listOf(otherConversation),
+                pendingMessages = emptyList(),
+            ).isEmpty()
+        )
+        assertEquals(
+            setOf(image.url),
+            unreferencedAttachmentUrls(
+                candidates = setOf(image.url),
+                conversations = emptyList(),
+                pendingMessages = emptyList(),
+            )
+        )
+    }
+
+    @Test
+    fun `conversation deletion retains an attachment held by another queued message`() {
+        val pending = QueuedMessage(parts = listOf(image))
+
+        assertTrue(
+            unreferencedAttachmentUrls(
+                candidates = setOf(image.url),
+                conversations = emptyList(),
+                pendingMessages = listOf(pending),
+            ).isEmpty()
+        )
+    }
 }

@@ -51,16 +51,25 @@ sealed interface InboxTurn {
     data object Notices : InboxTurn
 }
 
+internal fun unreferencedAttachmentUrls(
+    candidates: Set<String>,
+    conversations: List<Conversation>,
+    pendingMessages: List<QueuedMessage>,
+): Set<String> {
+    val retainedUrls = conversations.flatMap { it.files }.mapTo(HashSet()) { it.toString() } +
+        pendingMessages.flatMap { it.parts }.localFileUrls()
+    return candidates - retainedUrls
+}
+
 internal fun unreferencedQueuedAttachmentUrls(
     previous: QueuedMessage,
     conversations: List<Conversation>,
     pendingMessages: List<QueuedMessage>,
-): Set<String> {
-    val retainedParts = conversations.flatMap { conversation ->
-        conversation.messageNodes.flatMap { node -> node.messages.flatMap { it.parts } }
-    } + pendingMessages.flatMap { it.parts }
-    return previous.parts.localFileUrls() - retainedParts.localFileUrls()
-}
+): Set<String> = unreferencedAttachmentUrls(
+    candidates = previous.parts.localFileUrls(),
+    conversations = conversations,
+    pendingMessages = pendingMessages,
+)
 
 /** Pending input is kept outside conversation history until dispatched. */
 class MessageQueuePausedException : IllegalStateException()
