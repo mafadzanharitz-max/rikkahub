@@ -1,0 +1,199 @@
+package me.rerere.rikkahub.ui.pages.extensions.knowledge
+
+import android.text.format.Formatter
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Delete01
+import me.rerere.hugeicons.stroke.File02
+import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.db.entity.KnowledgeSourceEntity
+import me.rerere.rikkahub.ui.components.ai.ExtensionEmptyState
+import me.rerere.rikkahub.ui.components.nav.BackButton
+import me.rerere.rikkahub.ui.theme.CustomColors
+import me.rerere.rikkahub.utils.plus
+import org.koin.androidx.compose.koinViewModel
+
+@Composable
+fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
+    val sources by vm.sources.collectAsStateWithLifecycle()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    var deleteTarget by remember { mutableStateOf<KnowledgeSourceEntity?>(null) }
+
+    Scaffold(
+        topBar = {
+            LargeFlexibleTopAppBar(
+                title = { Text(stringResource(R.string.knowledge_page_title)) },
+                navigationIcon = { BackButton() },
+                scrollBehavior = scrollBehavior,
+                colors = CustomColors.topBarColors,
+            )
+        },
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = CustomColors.topBarColors.containerColor,
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = innerPadding + PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (sources.isEmpty()) {
+                item {
+                    ExtensionEmptyState(
+                        message = stringResource(R.string.knowledge_page_empty_title),
+                        description = stringResource(R.string.knowledge_page_empty_description),
+                        icon = HugeIcons.File02,
+                    )
+                }
+            } else {
+                item {
+                    Text(
+                        text = stringResource(R.string.knowledge_page_source_count, sources.size),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                items(sources, key = { it.id }) { source ->
+                    KnowledgeSourceItem(
+                        source = source,
+                        onDelete = { deleteTarget = source },
+                    )
+                }
+            }
+        }
+    }
+
+    deleteTarget?.let { source ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text(stringResource(R.string.knowledge_page_delete_title)) },
+            text = { Text(stringResource(R.string.knowledge_page_delete_message, source.displayName)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        vm.deleteSource(source.id)
+                        deleteTarget = null
+                    },
+                ) {
+                    Text(stringResource(R.string.common_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun KnowledgeSourceItem(
+    source: KnowledgeSourceEntity,
+    onDelete: () -> Unit,
+) {
+    val context = LocalContext.current
+    val statusText = when (source.status) {
+        KnowledgeRepositoryStatus.INDEXED -> stringResource(R.string.knowledge_page_status_indexed)
+        KnowledgeRepositoryStatus.PENDING -> stringResource(R.string.knowledge_page_status_pending)
+        KnowledgeRepositoryStatus.FAILED -> stringResource(R.string.knowledge_page_status_failed)
+        else -> source.status
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = CustomColors.listItemColors.containerColor,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = source.displayName,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = when (source.status) {
+                        KnowledgeRepositoryStatus.INDEXED -> MaterialTheme.colorScheme.primary
+                        KnowledgeRepositoryStatus.FAILED -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+                Text(
+                    text = stringResource(
+                        if (source.workspaceId == null) R.string.knowledge_page_global_source
+                        else R.string.knowledge_page_workspace_source,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = Formatter.formatShortFileSize(context, source.sizeBytes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                source.errorMessage?.takeIf { source.status == KnowledgeRepositoryStatus.FAILED }?.let { error ->
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+            IconButton(onClick = onDelete) {
+                Icon(
+                    imageVector = HugeIcons.Delete01,
+                    contentDescription = stringResource(R.string.knowledge_page_delete_action),
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+private object KnowledgeRepositoryStatus {
+    const val INDEXED = "INDEXED"
+    const val PENDING = "PENDING"
+    const val FAILED = "FAILED"
+}

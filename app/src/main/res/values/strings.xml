@@ -1893,4 +1893,19 @@
   <string name="chat_message_branch_previous">Previous response</string>
   <string name="chat_message_branch_next">Next response</string>
   <string name="search_detail_custom_js_search_placeholder">// Implement search(query, resultSize) and return { items: [{ title, url, text }] }</string>
+
+  <string name="knowledge_page_title">Knowledge &amp; RAG</string>
+  <string name="knowledge_page_description">Manage indexed documents used for AI knowledge search</string>
+  <string name="knowledge_page_empty_title">No knowledge sources yet</string>
+  <string name="knowledge_page_empty_description">Import a supported document into a Workspace and index it for AI search</string>
+  <string name="knowledge_page_source_count">%1$d knowledge sources</string>
+  <string name="knowledge_page_status_indexed">Indexed and ready for search</string>
+  <string name="knowledge_page_status_pending">Waiting for indexing</string>
+  <string name="knowledge_page_status_failed">Indexing failed</string>
+  <string name="knowledge_page_global_source">Global knowledge source</string>
+  <string name="knowledge_page_workspace_source">Workspace knowledge source</string>
+  <string name="knowledge_page_delete_title">Delete knowledge source?</string>
+  <string name="knowledge_page_delete_message">Delete the indexed content for %1$s? The original Workspace file will not be deleted.</string>
+  <string name="knowledge_page_delete_action">Delete knowledge source</string>
+
 </resources>
