@@ -83,3 +83,29 @@ Verified against the live branch after the handoff commit:
 - Inspect Knowledge Room migrations, FTS table creation on actual Android SQLite, transaction rollback tests, reindex failure/deletion races and source controls.
 - Search symbols and runtime entry points for workflow execution and A2A rather than relying on filename matching.
 - Audit permission gates for every tool, MCP trust boundaries, privacy/consent and API 27 guards.
+
+
+## 2026-12-04 continuation — provider and integration call-path audit
+
+Verified against live HEAD `dac1b8358c28362dd6aaa8c09ec18d26f6bf6796` (branch ref fetched directly from GitHub):
+
+- `AGENTS.md` and the full `docs/engineering/skill.md` v1.1 were read before continuing.
+- The live recursive Git tree contains 2,287 entries and is not truncated.
+- `app/.../ChatRequestFactory.kt` is the app-layer constructor of `AgentRequest`: it wraps the selected provider in `UsageRecorder`, sets one `providerSetting`, and applies the turn's retry policy. `ChatService.kt` calls `createAgent` and collects `runAgent` events.
+- The chat model/provider is resolved from the conversation snapshot via `Settings.getChatModelOf` and `Model.findProvider`. `findProvider` first requires the model to belong to a provider in `Settings.providers`; if `Model.providerOverwrite` exists, it returns a copy of that override with an empty model list. This override can change provider configuration and must not be discarded by naive candidate selection.
+- `ProviderManager.getProviderByType` dispatches only by concrete setting type (OpenAI, Google, Claude, ChatGPT, Grok). The `Provider` interface is generic over `ProviderSetting`; no generic cross-provider router is present in the inspected path.
+- Compression is a separate non-streaming path in `ChatRequestFactory.requestCompressionSummary`: it directly invokes the selected provider's `generateText` under `withRetry`, preserving the chat provider/model and request prefix. It does not pass through `AgentLoop`.
+- Title and suggestion generation use `ConversationMetaGenerator`, resolve the configured fast model/provider independently, and call `generateText` directly. The inspected implementation does not use the AgentLoop or its RetryPolicy.
+- `AgentLoop.stream` wraps each same-provider stream request in `withRetry`; preview updates can be emitted before a later transport failure, and retry restarts the current step from its original base message while retaining the message ID. Existing tests explicitly cover partial-stream same-provider retry. A cross-provider fallback must therefore define a stricter pre-output boundary and preserve event/message semantics; simply reusing the existing retry wrapper would not prove safe fallback.
+- `RetryPolicy.NETWORK` retries IOException and `ProviderHttpException.retryEligible`; cancellation is checked via coroutine activity before retry, and HTTP auth/rate-limit/invalid-request classes are excluded. `fallbackEligible` is only a classification property; no caller implementing cross-provider fallback was found in the inspected source paths.
+- `UsageRecorder` records usage under the supplied provider setting and wraps each stream/generate call. Any future router must ensure usage is attributed to the actual selected fallback provider, not the originally selected provider.
+- Model metadata includes model ID/type, input/output modalities, abilities, built-in tools, provider overwrite and context length. These are candidate compatibility inputs, but no verified policy currently maps them into a safe cross-provider equivalence rule.
+- GitHub code-search API returned zero results for `AgentRequest` and `runAgent`; therefore a complete repository-wide symbol-reference count is not claimed. Direct source call paths above are verified, but further reference auditing remains open.
+- No application source code was modified and no workflow was triggered during this continuation. This section records inspection evidence only.
+
+### Provider/router audit decisions
+
+1. Do not add fallback inside `AgentLoop` yet. It would not cover compression/title/suggestion and would require careful handling of partial stream previews, tool execution boundaries, message IDs, and usage attribution.
+2. First design a shared routing contract that explicitly handles selected provider, provider overwrite, candidate enablement/credentials, model identity/capabilities, request mode, and usage attribution. Do not infer equivalent models solely from matching `modelId`.
+3. Audit every direct `generateText`/ `streamText` app call site and the UI/settings persistence surface before adding any opt-in setting or routing policy.
+4. Continue the remaining roadmap tracks before source implementation; no track is complete solely because its foundational component exists.
