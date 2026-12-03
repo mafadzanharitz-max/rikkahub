@@ -59,3 +59,27 @@ Statuses below are provisional until all relevant callers, implementations, test
 ## Recovery rule
 
 If the ChatGPT session hangs or ends, resume from this file and the live GitHub branch. The durable source of truth is the repository state, not uncommitted conversation drafts. GitHub Actions can continue only when a workflow has actually been triggered; this document itself does not start a background agent or guarantee autonomous work after a session ends.
+
+
+## 2026-12-04 source audit checkpoint
+
+Verified against the live branch after the handoff commit:
+
+- Current HEAD before this checkpoint update: `1e611d80f87d41f9ed1560814e909c460f0a2e24`.
+- Recursive Git tree contains 1,668 files and was not truncated.
+- `AgentRequest` carries one `Provider<ProviderSetting>` and one `ProviderSetting`; `AgentLoop` calls that provider for both streaming and non-streaming generation. No cross-provider switch is present in the inspected loop.
+- `ProviderHttpException.fallbackEligible` is true only for transient server/timeout HTTP kinds. This is classification only, not a fallback implementation.
+- `MultiSearchEngine` runs explicitly selected search providers concurrently with a semaphore limit of 3, isolates provider failures, and merges URL-deduplicated results using RRF.
+- `KnowledgeRepository` uses Room transactions for workspace-source publication/revision replacement and workspace deletion, including FTS row and chunk changes. The inspected tests include chunking, index revision, scope key and workspace lifecycle; these do not establish full Android ARMv7 runtime or Room rollback coverage.
+- MCP OAuth code inspected includes HTTPS endpoint checks, PKCE, issuer validation, per-server refresh mutexes, cancellation handling and target revalidation.
+- A filename scan for workflow/orchestration/scheduler/trigger found no dedicated application Workflow Engine source; a scan for A2A/Agent-to-Agent names found no matching source path. This is preliminary evidence only; behavior-level and full symbol-reference audit is still required.
+- No source-code patch, application commit, or CI workflow was created during this source audit. Do not report any of the 11 roadmap tracks as fully complete based on this checkpoint.
+
+### Next source audit targets
+
+- Map every `AgentRequest` construction and all model/provider override paths, including chat, compression, title generation, and background tasks.
+- Trace provider settings and model capability compatibility before designing fallback; prove no fallback after user-visible output and no fallback for cancellation, authentication, invalid request or rate-limit errors.
+- Audit Search result citation/provenance and per-provider failure/health behavior.
+- Inspect Knowledge Room migrations, FTS table creation on actual Android SQLite, transaction rollback tests, reindex failure/deletion races and source controls.
+- Search symbols and runtime entry points for workflow execution and A2A rather than relying on filename matching.
+- Audit permission gates for every tool, MCP trust boundaries, privacy/consent and API 27 guards.
