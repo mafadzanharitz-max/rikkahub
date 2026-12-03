@@ -580,7 +580,7 @@ private fun McpServerConfig.resolvedHeaders(): List<Pair<String, String>> {
     }
 }
 
-private fun mergeTools(storedTools: List<McpTool>, serverTools: List<Tool>): List<McpTool> {
+internal fun mergeTools(storedTools: List<McpTool>, serverTools: List<Tool>): List<McpTool> {
     val toolsByName = storedTools.associateBy { it.name }
     return serverTools.map { serverTool ->
         toolsByName[serverTool.name]?.copy(
@@ -589,8 +589,10 @@ private fun mergeTools(storedTools: List<McpTool>, serverTools: List<Tool>): Lis
         ) ?: McpTool(
             name = serverTool.name,
             description = serverTool.description,
-            enable = true,
+            // Newly discovered remote capabilities must be explicitly enabled and approved.
+            enable = false,
             inputSchema = serverTool.inputSchema.toSchema(),
+            needsApproval = true,
         )
     }
 }

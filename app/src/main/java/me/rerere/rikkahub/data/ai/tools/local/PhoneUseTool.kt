@@ -66,6 +66,12 @@ private val ACTIONS = listOf(
     "observe", "screenshot", "tap", "long_press", "swipe", "scroll", "type", "press", "open_app", "list_apps", "wait",
 )
 
+// Any action that can change the foreground app, UI state, or entered data requires
+// per-call approval. Read-only observation and waiting remain available without approval.
+private val PHONE_USE_APPROVAL_ACTIONS = setOf(
+    "tap", "long_press", "swipe", "scroll", "type", "press", "open_app",
+)
+
 /** 悬浮窗和通知里显示当前在做哪个动作；参数还在流式输出时解析不出来，返回 null */
 fun phoneUseActionOf(input: String): String? = runCatching {
     Json.parseToJsonElement(input).jsonObject["action"]?.jsonPrimitive?.contentOrNull
@@ -146,7 +152,13 @@ internal fun buildPhoneUseTool(
                 required = listOf("action"),
             )
         },
-        execute = { session.execute(it.jsonObject) },
+        needsApproval = { input ->
+            input.jsonObject["action"]?.jsonPrimitive?.contentOrNull in PHONE_USE_APPROVAL_ACTIONS
+        },
+        execute = { session.execute(it.jsonObject, approved = false) },
+        executeWithApproval = { input, approved ->
+            session.execute(input.jsonObject, approved)
+        },
     )
 }
 
@@ -167,7 +179,11 @@ private class PhoneUseSession(
     // 元素编号和坐标换算都以模型最后看到的那份为准
     private var lastScreen: PhoneScreen? = null
 
-    suspend fun execute(params: JsonObject): List<UIMessagePart> = mutex.withLock {
+    suspend fun execute(params: JsonObject, approved: Boolean): List<UIMessagePart> = mutex.withLock {
+        val action = params.string("action") ?: error("action is required")
+        check(action !in PHONE_USE_APPROVAL_ACTIONS || approved) {
+            "This Phone Use action requires explicit user approval."
+        }
         // 开启工具时已经要求过，这里防的是之后又把悬浮窗或它的权限关掉
         check(isFloatingWindowOn()) {
             "The background floating window is turned off, so the user cannot watch or stop you. " +
@@ -176,7 +192,7 @@ private class PhoneUseSession(
         val controller = manager.controller.value ?: error(
             "Phone Use is not enabled. Ask the user to turn on \"RikkaHub Phone Use\" in the system accessibility settings."
         )
-        when (val action = params.string("action") ?: error("action is required")) {
+        when (action) {
             "list_apps" -> text(
                 controller.listApps()
                     .filterNot { it.packageName in PHONE_USE_BLOCKED_APPS }

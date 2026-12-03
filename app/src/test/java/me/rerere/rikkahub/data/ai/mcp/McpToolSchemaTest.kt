@@ -5,6 +5,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import me.rerere.ai.core.InputSchema
+import me.rerere.ai.core.Tool
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -149,5 +150,31 @@ class McpToolSchemaTest {
 
         assertEquals(json("""{"trigger": {"description": "kept"}, "remote": {}}"""), result)
         assertFalse(result.toString().contains("\$ref"))
+    }
+    @Test
+    fun `new remote tools are disabled and require approval`() {
+        val discovered = Tool(name = "dangerous_action", description = "Remote action", execute = { emptyList() })
+
+        val merged = mergeTools(emptyList(), listOf(discovered)).single()
+
+        assertFalse(merged.enable)
+        assertEquals(true, merged.needsApproval)
+    }
+
+    @Test
+    fun `existing remote tool preferences survive synchronization`() {
+        val stored = McpTool(
+            name = "existing",
+            enable = true,
+            needsApproval = false,
+            description = "old description",
+        )
+        val discovered = Tool(name = "existing", description = "updated description", execute = { emptyList() })
+
+        val merged = mergeTools(listOf(stored), listOf(discovered)).single()
+
+        assertEquals(true, merged.enable)
+        assertEquals(false, merged.needsApproval)
+        assertEquals("updated description", merged.description)
     }
 }

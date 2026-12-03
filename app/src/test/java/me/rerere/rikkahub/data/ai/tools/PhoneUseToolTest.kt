@@ -34,7 +34,34 @@ class PhoneUseToolTest {
     )
 
     private suspend fun call(build: JsonObjectBuilder.() -> Unit): String =
-        tool.execute(buildJsonObject(build)).filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
+        tool.executeWithApproval!!.invoke(buildJsonObject(build), true)
+            .filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
+
+    private suspend fun callWithoutApproval(build: JsonObjectBuilder.() -> Unit): String =
+        tool.execute(buildJsonObject(build))
+            .filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
+
+    @Test
+    fun `mutating actions require approval while observation does not`() = runTest {
+        assertTrue(tool.needsApproval(buildJsonObject { put("action", "tap") }))
+        assertTrue(tool.needsApproval(buildJsonObject { put("action", "type") }))
+        assertFalse(tool.needsApproval(buildJsonObject { put("action", "observe") }))
+        assertFalse(tool.needsApproval(buildJsonObject { put("action", "screenshot") }))
+    }
+
+    @Test
+    fun `mutating action is rejected by execution boundary without approval`() = runTest {
+        manager.attach(controller)
+        val error = runCatching {
+            callWithoutApproval {
+                put("action", "tap")
+                put("x", 500)
+                put("y", 500)
+            }
+        }.exceptionOrNull()
+        assertTrue(error!!.message!!.contains("requires explicit user approval"))
+        assertTrue(controller.gestures.isEmpty())
+    }
 
     @Test
     fun `fails with guidance when the accessibility service is off`() = runTest {
