@@ -199,14 +199,29 @@ private const val CJK_NEAR_SLACK = 2
  * 效果接近按词匹配，又不需要 jieba 词典。
  * 没有可搜索的内容时返回 null。
  */
-internal fun buildFtsMatchQuery(keyword: String, asciiQuery: (String) -> String): String? {
-    val terms = QUERY_RUN.findAll(keyword).mapNotNull { match ->
+internal fun buildFtsMatchQuery(keyword: String, asciiQuery: (String) -> String): String? =
+    buildFtsTerms(keyword, asciiQuery)
+        .takeIf { it.isNotEmpty() }
+        ?.joinToString(" AND ")
+
+/**
+ * Broader lexical fallback for natural-language questions.
+ *
+ * Knowledge search tries the strict query first and uses this OR query only
+ * when strict retrieval returns no rows. This prevents unmatched filler words
+ * from hiding chunks that contain useful query terms.
+ */
+internal fun buildFtsFallbackMatchQuery(keyword: String, asciiQuery: (String) -> String): String? =
+    buildFtsTerms(keyword, asciiQuery)
+        .takeIf { it.isNotEmpty() }
+        ?.joinToString(" OR ") { "($it)" }
+
+private fun buildFtsTerms(keyword: String, asciiQuery: (String) -> String): List<String> =
+    QUERY_RUN.findAll(keyword).mapNotNull { match ->
         val text = match.value
         val term = if (text.first().isAsciiLetterOrDigit()) asciiQuery(text) else nearQuery(text)
         term.takeIf { it.isNotBlank() }
     }.toList()
-    return terms.takeIf { it.isNotEmpty() }?.joinToString(" AND ")
-}
 
 private fun nearQuery(text: String): String {
     val chars = text.codePoints().toArray().map { "\"${String(Character.toChars(it)).replace("\"", "\"\"")}\"" }

@@ -9,6 +9,7 @@ import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.entity.KnowledgeChunkEntity
 import me.rerere.rikkahub.data.db.entity.KnowledgeSourceEntity
 import me.rerere.rikkahub.data.db.fts.buildFtsMatchQuery
+import me.rerere.rikkahub.data.db.fts.buildFtsFallbackMatchQuery
 
 internal fun knowledgeScopeKey(workspaceId: String?): String = workspaceId.orEmpty()
 
@@ -197,45 +198,51 @@ class KnowledgeRepository(
         val normalizedQuery = query.trim().take(MAX_QUERY_CHARS)
         if (normalizedQuery.isEmpty()) return@withContext emptyList()
 
-        val matchQuery = buildFtsMatchQuery(normalizedQuery, ::simpleQuery)
-            ?: return@withContext emptyList()
+        val strictQuery = buildFtsMatchQuery(normalizedQuery, ::simpleQuery)
+        val fallbackQuery = buildFtsFallbackMatchQuery(normalizedQuery, ::simpleQuery)
+        val matchQueries = listOfNotNull(strictQuery, fallbackQuery).distinct()
+        if (matchQueries.isEmpty()) return@withContext emptyList()
+
         val safeLimit = limit.coerceIn(1, MAX_SEARCH_LIMIT)
         val scopeKey = knowledgeScopeKey(workspaceId)
 
-        val results = mutableListOf<KnowledgeSearchResult>()
-        db.query(
-            """
-            SELECT c.id, c.source_id, c.ordinal, c.content, c.char_start, c.char_end,
-                   c.page_number, s.display_name, s.source_uri, s.workspace_id,
-                   simple_snippet(knowledge_chunks_fts, 0, '[', ']', '…', 24)
-            FROM knowledge_chunks_fts
-            JOIN knowledge_chunks AS c ON c.id = knowledge_chunks_fts.chunk_id
-            JOIN knowledge_sources AS s ON s.id = c.source_id
-            WHERE knowledge_chunks_fts MATCH ?
-              AND s.status = '$STATUS_INDEXED'
-              AND s.scope_key = ?
-            ORDER BY knowledge_chunks_fts.rank
-            LIMIT ?
-            """.trimIndent(),
-            arrayOf<Any>(matchQuery, scopeKey, safeLimit),
-        ).use { cursor ->
-            while (cursor.moveToNext()) {
-                results += KnowledgeSearchResult(
-                    chunkId = cursor.getString(0),
-                    sourceId = cursor.getString(1),
-                    ordinal = cursor.getInt(2),
-                    content = cursor.getString(3),
-                    charStart = cursor.getInt(4),
-                    charEnd = cursor.getInt(5),
-                    pageNumber = if (cursor.isNull(6)) null else cursor.getInt(6),
-                    displayName = cursor.getString(7),
-                    sourceUri = cursor.getString(8),
-                    workspaceId = if (cursor.isNull(9)) null else cursor.getString(9),
-                    snippet = cursor.getString(10),
-                )
+        for (matchQuery in matchQueries) {
+            val results = mutableListOf<KnowledgeSearchResult>()
+            db.query(
+                """
+                SELECT c.id, c.source_id, c.ordinal, c.content, c.char_start, c.char_end,
+                       c.page_number, s.display_name, s.source_uri, s.workspace_id,
+                       simple_snippet(knowledge_chunks_fts, 0, '[', ']', '…', 24)
+                FROM knowledge_chunks_fts
+                JOIN knowledge_chunks AS c ON c.id = knowledge_chunks_fts.chunk_id
+                JOIN knowledge_sources AS s ON s.id = c.source_id
+                WHERE knowledge_chunks_fts MATCH ?
+                  AND s.status = '$STATUS_INDEXED'
+                  AND s.scope_key = ?
+                ORDER BY knowledge_chunks_fts.rank
+                LIMIT ?
+                """.trimIndent(),
+                arrayOf<Any>(matchQuery, scopeKey, safeLimit),
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    results += KnowledgeSearchResult(
+                        chunkId = cursor.getString(0),
+                        sourceId = cursor.getString(1),
+                        ordinal = cursor.getInt(2),
+                        content = cursor.getString(3),
+                        charStart = cursor.getInt(4),
+                        charEnd = cursor.getInt(5),
+                        pageNumber = if (cursor.isNull(6)) null else cursor.getInt(6),
+                        displayName = cursor.getString(7),
+                        sourceUri = cursor.getString(8),
+                        workspaceId = if (cursor.isNull(9)) null else cursor.getString(9),
+                        snippet = cursor.getString(10),
+                    )
+                }
             }
+            if (results.isNotEmpty()) return@withContext results
         }
-        results
+        emptyList()
     }
 
     private fun simpleQuery(text: String): String =
