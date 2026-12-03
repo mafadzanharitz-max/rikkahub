@@ -226,16 +226,18 @@ private fun KnowledgeSourceItem(
                     )
                 }
             }
-            TextButton(
-                onClick = onReindex,
-                enabled = !isReindexing,
-            ) {
-                Text(
-                    stringResource(
-                        if (isReindexing) R.string.knowledge_page_reindexing
-                        else R.string.knowledge_page_reindex_action
+            if (source.workspaceId != null) {
+                TextButton(
+                    onClick = onReindex,
+                    enabled = !isReindexing,
+                ) {
+                    Text(
+                        stringResource(
+                            if (isReindexing) R.string.knowledge_page_reindexing
+                            else R.string.knowledge_page_reindex_action
+                        )
                     )
-                )
+                }
             }
             IconButton(onClick = onDelete) {
                 Icon(
