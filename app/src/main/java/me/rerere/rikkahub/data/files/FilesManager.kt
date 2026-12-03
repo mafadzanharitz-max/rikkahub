@@ -271,9 +271,11 @@ class FilesManager(
         val relativePaths = mutableSetOf<String>()
         uris.filter { it.toString().startsWith("file:") }.forEach { uri ->
             val file = uri.toFile()
-            getRelativePathInFilesDir(file)?.let { relativePaths.add(it) }
-            if (file.exists()) {
-                file.delete()
+            val relativePath = getRelativePathInFilesDir(file) ?: return@forEach
+            val existed = file.exists()
+            val deleted = !existed || runCatching { file.delete() }.getOrDefault(false)
+            if (shouldRemoveManagedFileRecord(existed, deleted)) {
+                relativePaths.add(relativePath)
             }
         }
         if (relativePaths.isNotEmpty()) {
@@ -503,7 +505,10 @@ class FilesManager(
     suspend fun delete(id: Long, deleteFromDisk: Boolean = true): Boolean = withContext(Dispatchers.IO) {
         val entity = repository.getById(id) ?: return@withContext false
         if (deleteFromDisk) {
-            runCatching { getFile(entity).delete() }
+            val file = getFile(entity)
+            val existed = file.exists()
+            val deleted = !existed || runCatching { file.delete() }.getOrDefault(false)
+            if (!shouldRemoveManagedFileRecord(existed, deleted)) return@withContext false
         }
         deleteKnowledgeForManagedFile(entity)
         repository.deleteById(id) > 0
