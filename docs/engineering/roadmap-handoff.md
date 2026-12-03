@@ -199,3 +199,17 @@ The checked-in `app/build.gradle.kts` ABI filters are inconsistent with the ARMv
 5. Only then decide whether the Gradle configuration is an intentional CI overlay or a repository configuration defect.
 
 No application source code was modified and no workflow was triggered during this continuation.
+
+
+## Correction — checked-in Gradle ABI vs CI overlay (2026-12-04)
+
+The earlier ABI discrepancy is resolved by tracing the full workflow and the exact pinned overlay source; it is **not currently classified as a build-configuration defect**.
+
+- The checked-in `app/build.gradle.kts` is upstream configuration and declares `arm64-v8a` / `x86_64`. The workflow intentionally fetches overlay repository commit `70b7cae6f8c5200bc6af7337a9c83b991bdc1f14`, then runs its pinned `apply-overlay.py`.
+- That script appends `apply(from = rootProject.file("fork/armv7.gradle"))` to app Gradle configuration and `apply(from = rootProject.file("fork/armv7-libraries.gradle"))` to root Gradle configuration.
+- The exact pinned `fork/armv7.gradle` clears app ABI filters, sets only `armeabi-v7a`, and disables ABI splits. `fork/armv7-libraries.gradle` applies the same ABI to Android library subprojects.
+- The workflow then builds the ARMv7 native components into `app/src/main/jniLibs/armeabi-v7a` and `workspace/src/main/jniLibs/armeabi-v7a`.
+- The Release APK validation rejects every native library path outside `lib/armeabi-v7a/`, requires the expected native library set, and runs `verify-armv7-elf.py` to check ELF32 little-endian, ARM machine, ARMv7 CPU architecture and required exported symbols.
+- The CI mutates a runner-local copy of `fork/config.json` to NDK `28.2.13676358` before applying/building the overlay, aligning with the pinned sqlite-android toolchain. The external overlay's committed default config alone is not the effective workflow value.
+- Therefore the prior note that the checked-in Gradle ABI mismatch was a high-priority unresolved gate is superseded: the workflow has a deterministic, pinned ARMv7 overlay and strict final APK ABI validation. Actual validation still depends on a successful workflow for the exact source commit under review; source inspection alone does not certify a new artifact.
+- The CI's current release signing check also verifies APK v2 and the permanent certificate SHA-256. No signing configuration or secret was modified during this audit.
