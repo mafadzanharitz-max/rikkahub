@@ -142,6 +142,7 @@ class KnowledgeIngestionService(
                 } catch (error: Exception) {
                     knowledgeRepository.recordWorkspaceIndexFailure(
                         source,
+                        existing,
                         error.message ?: "Document extraction failed",
                     )
                     throw error

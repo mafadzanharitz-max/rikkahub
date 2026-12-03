@@ -172,14 +172,26 @@ class KnowledgeRepository(
      * Records an initial indexing failure, or annotates an existing revision
      * without changing its status or deleting its searchable chunks.
      */
-    suspend fun recordWorkspaceIndexFailure(source: KnowledgeSourceEntity, message: String): Boolean {
+    suspend fun recordWorkspaceIndexFailure(
+        source: KnowledgeSourceEntity,
+        expectedPreviousSource: KnowledgeSourceEntity?,
+        message: String,
+    ): Boolean {
         val expected = source.withNormalizedScope()
         val workspaceId = expected.workspaceId ?: return false
         return database.withTransaction {
             if (workspaceDao.getById(workspaceId) == null) return@withTransaction false
             val current = sourceDao.getById(expected.id)
+            if (!canReplaceKnowledgeIndexRevision(current, expectedPreviousSource?.withNormalizedScope())) {
+                return@withTransaction false
+            }
             val now = System.currentTimeMillis()
             if (current == null) {
+                // A concurrent index operation may have created the same URI under
+                // another ID; do not violate the unique (scope_key, source_uri) index.
+                if (sourceDao.getByUri(expected.sourceUri, expected.scopeKey) != null) {
+                    return@withTransaction false
+                }
                 sourceDao.upsert(
                     expected.copy(
                         status = STATUS_FAILED,
@@ -188,18 +200,15 @@ class KnowledgeRepository(
                         updatedAt = now,
                     )
                 )
-                true
-            } else if (current.sourceUri == expected.sourceUri && current.scopeKey == expected.scopeKey) {
+            } else {
                 sourceDao.upsert(
                     current.copy(
                         errorMessage = message.take(MAX_ERROR_MESSAGE_CHARS),
                         updatedAt = now,
                     )
                 )
-                true
-            } else {
-                false
             }
+            true
         }
     }
 
