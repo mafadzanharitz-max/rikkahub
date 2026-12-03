@@ -221,3 +221,38 @@ Jangan mengubah rencana menjadi laporan pekerjaan selesai. Jangan menyembunyikan
 **Investigasi sebelum patch. Tes sebelum implementasi. Diff sebelum commit. Bukti sebelum klaim. Stabilitas perangkat sebelum kecepatan.**
 
 Playbook ini adalah pedoman operasional proyek RikkaHub. Jika bertentangan dengan instruksi repository yang lebih spesifik atau keputusan terbaru pemilik proyek, hentikan tindakan yang berisiko, jelaskan konflik, dan minta keputusan hanya bila memang diperlukan.
+
+
+---
+
+## 14. Klasifikasi instalasi APK dan beban pengujian perangkat
+
+Setiap laporan build/milestone yang menghasilkan APK WAJIB memberi satu klasifikasi instalasi yang eksplisit. Tujuannya agar pengguna hanya memasang APK yang benar-benar memerlukan validasi perangkat dan tidak dibebani build internal.
+
+Gunakan tepat satu label utama berikut:
+
+- **WAJIB DIPASANG** — perubahan menyentuh perilaku penting yang tidak dapat dibuktikan memadai melalui CI saja, atau membutuhkan konfirmasi runtime/install-over pada perangkat target.
+- **OPSIONAL** — pengujian perangkat dapat memberi nilai tambah, tetapi bukan prasyarat untuk melanjutkan.
+- **TIDAK PERLU DIPASANG** — build antara, dokumentasi, audit, refactor internal, atau perubahan yang verifikasinya cukup dilakukan melalui pemeriksaan kode/CI.
+- **JANGAN DIPASANG** — build gagal, artifact tidak tervalidasi, provenance/signing/ABI bermasalah, atau ada risiko yang membuat APK tidak layak diuji/dipasang.
+
+Ketentuan pelaporan:
+
+1. Cantumkan nomor build, commit SHA, workflow run, status CI, dan artifact/checksum jika tersedia.
+2. Tampilkan label klasifikasi secara jelas; jangan menyamakan CI SUCCESS dengan kewajiban memasang APK.
+3. Jelaskan alasan klasifikasi dan perubahan/perilaku spesifik yang perlu diuji pada perangkat.
+4. Nyatakan apakah pengujian memerlukan **install-over** atau instalasi bersih. Jangan meminta clear data/uninstall kecuali ada alasan teknis yang terbukti dan risiko data telah dijelaskan.
+5. Nyatakan apakah build aman dilewati untuk langsung ke build berikutnya. Jika tidak aman, jelaskan dependensi validasi yang belum terpenuhi.
+6. Hanya minta pengguna memasang APK yang berlabel **WAJIB DIPASANG**. APK OPSIONAL hanya ditawarkan bila ada manfaat pengujian yang jelas; APK TIDAK PERLU DIPASANG tidak boleh membebani perangkat pengguna.
+7. Untuk **JANGAN DIPASANG**, jangan arahkan pengguna menginstal artifact tersebut; lanjutkan investigasi dan perbaikan melalui lingkungan remote.
+8. Jika belum ada APK/artifact atau bukti belum cukup untuk klasifikasi, nyatakan keterbatasannya secara eksplisit dan pilih keputusan konservatif. Jangan mengarang nomor build, SHA, artifact, atau hasil verifikasi.
+
+Format ringkas yang wajib ada pada setiap laporan build:
+
+- **Klasifikasi:** salah satu dari empat label di atas.
+- **Alasan:** mengapa klasifikasi itu dipilih.
+- **Uji perangkat:** apa yang perlu diuji, atau "tidak diperlukan".
+- **Metode instalasi:** install-over / instalasi bersih / tidak perlu instalasi.
+- **Boleh dilewati?:** ya/tidak, beserta alasan.
+
+Perlindungan perangkat tetap mengikat: jangan meminta pengguna melakukan build, compile, instalasi dependensi, pengujian berat, atau perintah berat melalui HP/Termux. Semua pemeriksaan berat harus menggunakan CI atau lingkungan remote yang tersedia.
