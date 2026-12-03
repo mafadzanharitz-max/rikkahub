@@ -57,6 +57,9 @@ fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
     val coroutineScope = rememberCoroutineScope()
     val deleteSuccessMessage = stringResource(R.string.knowledge_page_delete_success)
     val deleteFailureMessage = stringResource(R.string.knowledge_page_delete_failed)
+    val reindexSuccessMessage = stringResource(R.string.knowledge_page_reindex_success)
+    val reindexFailureMessage = stringResource(R.string.knowledge_page_reindex_failed)
+    var reindexingSourceId by remember { mutableStateOf<String?>(null) }
     var deleteTarget by remember { mutableStateOf<KnowledgeSourceEntity?>(null) }
     var isDeleting by remember { mutableStateOf(false) }
 
@@ -97,6 +100,20 @@ fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
                 items(sources, key = { it.id }) { source ->
                     KnowledgeSourceItem(
                         source = source,
+                        isReindexing = reindexingSourceId == source.id,
+                        onReindex = {
+                            if (reindexingSourceId == null) {
+                                reindexingSourceId = source.id
+                                vm.reindexSource(source) { indexed ->
+                                    reindexingSourceId = null
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            if (indexed) reindexSuccessMessage else reindexFailureMessage
+                                        )
+                                    }
+                                }
+                            }
+                        },
                         onDelete = { deleteTarget = source },
                     )
                 }
@@ -147,6 +164,8 @@ fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
 @Composable
 private fun KnowledgeSourceItem(
     source: KnowledgeSourceEntity,
+    isReindexing: Boolean,
+    onReindex: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -206,6 +225,17 @@ private fun KnowledgeSourceItem(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
+            }
+            TextButton(
+                onClick = onReindex,
+                enabled = !isReindexing,
+            ) {
+                Text(
+                    stringResource(
+                        if (isReindexing) R.string.knowledge_page_reindexing
+                        else R.string.knowledge_page_reindex_action
+                    )
+                )
             }
             IconButton(onClick = onDelete) {
                 Icon(

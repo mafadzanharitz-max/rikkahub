@@ -6,13 +6,30 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import me.rerere.rikkahub.data.db.entity.KnowledgeSourceEntity
+import me.rerere.rikkahub.data.repository.KnowledgeIngestionService
 import me.rerere.rikkahub.data.repository.KnowledgeRepository
 
 class KnowledgeVM(
     private val repository: KnowledgeRepository,
+    private val ingestionService: KnowledgeIngestionService,
 ) : ViewModel() {
     val sources = repository.observeSources()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun reindexSource(source: KnowledgeSourceEntity, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val indexed = try {
+                ingestionService.reindexWorkspaceSource(source)
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            onResult(indexed)
+        }
+    }
 
     fun deleteSource(sourceId: String, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {

@@ -1909,5 +1909,12 @@
   <string name="knowledge_page_delete_action">Delete knowledge source</string>
   <string name="knowledge_page_delete_success">Knowledge source deleted</string>
   <string name="knowledge_page_delete_failed">Could not delete knowledge source. Please try again.</string>
+  <string name="knowledge_page_reindex_action">Re-index</string>
+  <string name="knowledge_page_reindexing">Indexing…</string>
+  <string name="knowledge_page_reindex_success">Knowledge source re-indexed</string>
+  <string name="knowledge_page_reindex_failed">Could not re-index source. Check that the original Workspace file still exists.</string>
+  <string name="workspace_editor_saved">File saved</string>
+  <string name="workspace_editor_saved_indexed">File saved and AI index updated</string>
+  <string name="workspace_editor_saved_index_failed">File saved, but AI indexing failed. Re-index the file from Workspace.</string>
 
 </resources>

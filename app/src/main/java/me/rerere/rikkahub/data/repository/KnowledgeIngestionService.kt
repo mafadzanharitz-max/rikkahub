@@ -50,6 +50,27 @@ internal fun chunkKnowledgeText(sourceId: String, text: String): List<KnowledgeC
     return chunks
 }
 
+internal data class WorkspaceKnowledgeFileLocation(
+    val workspaceId: String,
+    val area: WorkspaceStorageArea,
+    val path: String,
+)
+
+internal fun parseWorkspaceKnowledgeFileLocation(
+    workspaceId: String?,
+    sourceUri: String,
+): WorkspaceKnowledgeFileLocation? {
+    val id = workspaceId?.takeIf { it.isNotBlank() } ?: return null
+    val prefix = "workspace://$id/"
+    if (!sourceUri.startsWith(prefix)) return null
+    val relativePath = sourceUri.removePrefix(prefix)
+    val areaName = relativePath.substringBefore('/')
+    val path = relativePath.substringAfter('/', missingDelimiterValue = "")
+    val area = runCatching { WorkspaceStorageArea.valueOf(areaName) }.getOrNull() ?: return null
+    if (path.isBlank()) return null
+    return WorkspaceKnowledgeFileLocation(id, area, path)
+}
+
 private const val KNOWLEDGE_CHUNK_CHARS = 1_200
 private const val KNOWLEDGE_CHUNK_OVERLAP_CHARS = 160
 private const val MAX_KNOWLEDGE_CHUNKS_PER_SOURCE = 2_000
@@ -129,6 +150,17 @@ class KnowledgeIngestionService(
                 temporaryFile.delete()
             }
         }
+
+    suspend fun reindexWorkspaceSource(source: KnowledgeSourceEntity): KnowledgeSourceEntity {
+        val location = parseWorkspaceKnowledgeFileLocation(source.workspaceId, source.sourceUri)
+            ?: error("Knowledge source is not a valid Workspace file")
+        val parentPath = location.path.substringBeforeLast('/', missingDelimiterValue = "")
+        val entry = workspaceRepository.listFiles(location.workspaceId, location.area, parentPath)
+            .firstOrNull { it.path.trim('/') == location.path.trim('/') }
+            ?: error("Workspace file no longer exists: ${source.displayName}")
+        require(!entry.isDirectory) { "Workspace source points to a directory" }
+        return indexWorkspaceFile(location.workspaceId, location.area, entry)
+    }
 
     suspend fun deleteWorkspacePath(workspaceId: String, area: WorkspaceStorageArea, path: String, recursive: Boolean) {
         knowledgeRepository.deleteWorkspacePath(

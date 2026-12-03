@@ -1,6 +1,9 @@
 package me.rerere.rikkahub.data.repository
 
+import me.rerere.workspace.WorkspaceStorageArea
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -47,6 +50,34 @@ class KnowledgeWorkspaceLifecycleTest {
                 workspaceId = "workspace-a",
             )
         )
+    }
+
+    @Test
+    fun `workspace source URI resolves its storage area and nested path`() {
+        val location = parseWorkspaceKnowledgeFileLocation(
+            workspaceId = "workspace-a",
+            sourceUri = "workspace://workspace-a/FILES/docs/guide.md",
+        )
+
+        assertEquals("workspace-a", location?.workspaceId)
+        assertEquals(WorkspaceStorageArea.FILES, location?.area)
+        assertEquals("docs/guide.md", location?.path)
+    }
+
+    @Test
+    fun `workspace source URI rejects another workspace scope`() {
+        assertNull(
+            parseWorkspaceKnowledgeFileLocation(
+                workspaceId = "workspace-a",
+                sourceUri = "workspace://workspace-b/FILES/docs/guide.md",
+            )
+        )
+    }
+
+    @Test
+    fun `workspace source URI rejects unknown areas and empty paths`() {
+        assertNull(parseWorkspaceKnowledgeFileLocation("workspace-a", "workspace://workspace-a/UNKNOWN/a.txt"))
+        assertNull(parseWorkspaceKnowledgeFileLocation("workspace-a", "workspace://workspace-a/FILES/"))
     }
 
     @Test

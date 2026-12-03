@@ -29,8 +29,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.rerere.ui.toast.ToastType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import me.rerere.rikkahub.data.repository.KnowledgeIngestionService
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
+import me.rerere.rikkahub.data.repository.isSupportedKnowledgeFileName
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.theme.CustomColors
@@ -52,10 +55,14 @@ fun WorkspaceFileEditorPage(
     path: String,
 ) {
     val repository = koinInject<WorkspaceRepository>()
+    val knowledgeIngestionService = koinInject<KnowledgeIngestionService>()
     val toaster = LocalToaster.current
     val scope = rememberCoroutineScope()
     val editable = area == WorkspaceStorageArea.FILES
     val fileName = path.substringAfterLast('/').ifBlank { path }
+    val savedMessage = androidx.compose.ui.res.stringResource(R.string.workspace_editor_saved)
+    val savedIndexedMessage = androidx.compose.ui.res.stringResource(R.string.workspace_editor_saved_indexed)
+    val savedIndexFailedMessage = androidx.compose.ui.res.stringResource(R.string.workspace_editor_saved_index_failed)
     val extension = fileName.substringAfterLast('.', "").lowercase()
     val supportsPreview = extension in setOf("html", "htm", "svg")
     var showPreview by rememberSaveable(id, area, path) { mutableStateOf(supportsPreview) }
@@ -111,8 +118,19 @@ fun WorkspaceFileEditorPage(
                                             text = textState.text.toString(),
                                             overwrite = true,
                                         )
-                                    }.onSuccess {
-                                        toaster.show("已保存", type = ToastType.Success)
+                                    }.onSuccess { entry ->
+                                        if (isSupportedKnowledgeFileName(fileName)) {
+                                            try {
+                                                knowledgeIngestionService.indexWorkspaceFile(id, area, entry)
+                                                toaster.show(savedIndexedMessage, type = ToastType.Success)
+                                            } catch (error: CancellationException) {
+                                                throw error
+                                            } catch (_: Exception) {
+                                                toaster.show(savedIndexFailedMessage, type = ToastType.Error)
+                                            }
+                                        } else {
+                                            toaster.show(savedMessage, type = ToastType.Success)
+                                        }
                                     }.onFailure {
                                         toaster.show(it.message ?: "保存失败", type = ToastType.Error)
                                     }
