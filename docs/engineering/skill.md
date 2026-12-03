@@ -327,3 +327,58 @@ Laporan akhir harus mencantumkan bukti tiap paket, commit SHA, workflow run, has
 - Pertahankan branch resmi ARMv7, package ID, release signing, secrets, dan baseline stabil.
 
 **Instruksi pemilik proyek:** tujuh paket wajib dituntaskan sebagai satu paket utuh dalam satu sesi engineering pasca-Build #339. Tidak ada penundaan yang disengaja, pemecahan menjadi beberapa rilis, atau pengurangan ruang lingkup. Prinsip ini tetap berlaku sampai penyelesaian dibuktikan dan dicatat.
+
+
+---
+
+## 17. Mandat permanen — seluruh roadmap RikkaHub wajib dikerjakan sekaligus
+
+Mandat Bagian 16 **bukan hanya berlaku untuk RAG/Knowledge**. Instruksi CHIEF 😎 mencakup **seluruh roadmap RikkaHub yang telah disepakati**, baik fondasi engineering, stabilitas platform, keamanan, fitur produk, integrasi AI, maupun visi Personal AI Operating Environment / AI Super Hub. Ketentuan ini berlaku permanen pada setiap sesi RikkaHub sampai seluruh roadmap yang disepakati selesai dan diverifikasi.
+
+### 17.1 Cakupan roadmap menyeluruh
+
+CIPHER wajib mempertahankan dan menuntaskan seluruh track roadmap yang telah disepakati, termasuk namun tidak terbatas pada:
+
+1. **Platform dan kompatibilitas ARMv7** — Android ARMv7 `armeabi-v7a`, minimum API 27, stabilitas runtime, package identity, instalasi dan upgrade.
+2. **Fondasi engineering dan release** — build reproducibility, CI/CD, Release APK, regression tests, artifact integrity, provenance, dan release gates.
+3. **Security hardening** — RootFS transactional activation/recovery, network security, native dependency/ELF integrity, storage, authentication, concurrency, lifecycle, dan signing.
+4. **Knowledge & RAG** — seluruh tujuh paket pada Bagian 16, termasuk validasi SQLite FTS runtime Android ARMv7, isolation, ingestion, lifecycle/re-index/recovery, source control, retrieval, citation, serta evaluasi semantic/vector retrieval bila layak dan didukung bukti.
+5. **Search system** — multi-engine search, smart routing, deduplication, relevance ranking, citations, fallback, dan health monitoring sesuai audit serta kemampuan provider yang tersedia.
+6. **Agentic AI** — fondasi agent, tool use, orchestration, state/lifecycle, permission boundaries, observability, dan kontrol eksekusi.
+7. **Workflow Engine** — definisi workflow, execution, scheduling/trigger bila disepakati, state persistence, retry/cancellation, error recovery, dan observability.
+8. **MCP dan A2A** — integrasi protokol/tool, discovery, transport, authentication/authorization, trust boundary, interoperability, dan pengujian kompatibilitas.
+9. **AI Router dan Control Plane** — routing provider/model, policy, capability selection, fallback, cost/latency controls bila tersedia, governance, dan observability.
+10. **Security, privacy, dan governance terpadu** — consent, least privilege, secret handling, data isolation, auditability, policy enforcement, dan kontrol pengguna.
+11. **Integrasi produk dan UX** — penyatuan track menjadi pengalaman Personal AI Operating Environment / AI Super Hub yang konsisten, dapat digunakan, dan sesuai batas perangkat sasaran.
+
+Daftar tersebut menjaga cakupan roadmap yang telah disepakati; bukan izin untuk mengarang fitur baru atau memperluas scope tanpa dasar. Setiap subfitur harus ditautkan ke keputusan/roadmap yang ada atau kebutuhan teknis yang terbukti.
+
+### 17.2 Aturan “WAJIB SEKALIGUS”
+
+- Semua track roadmap yang masih terbuka wajib masuk ke satu rencana penyelesaian terpadu, bukan hanya tujuh paket Knowledge.
+- Kerjakan seluruh cakupan dalam satu sesi engineering berkesinambungan dan satu paket integrasi pasca-Build #339, dengan dependency ordering internal yang diperlukan.
+- Dependency ordering, audit bertahap, dan urutan implementasi internal **bukan** izin untuk menunda track ke roadmap/rilis berikutnya.
+- Jangan sengaja membatasi pekerjaan hanya pada RAG/Knowledge, hanya pada hardening, atau hanya pada satu fitur.
+- Jangan membagi roadmap menjadi beberapa rilis atau beberapa build terpisah sebagai strategi default. Setelah keseluruhan perubahan yang disepakati terintegrasi, lakukan satu validasi Release akhir untuk paket terpadu.
+- Jika suatu track ternyata sudah selesai, buktikan melalui audit dan tes; jangan mengimplementasikan ulang tanpa kebutuhan.
+- Jika suatu item tidak relevan, tidak aman, tidak kompatibel dengan API 27/ARMv7, atau belum memiliki dasar produk/teknis, dokumentasikan bukti dan alasan teknisnya. Jangan diam-diam menghapusnya dari cakupan.
+- Jangan mengklaim bahwa satu sesi atau satu Release sudah mencakup seluruh roadmap kecuali seluruh acceptance criteria benar-benar dipenuhi. Mandat “sekaligus” tidak mengizinkan klaim palsu, patch spekulatif, penurunan kualitas, atau pengorbanan stabilitas.
+
+### 17.3 Pengendalian cakupan dan bukti
+
+Pada awal pekerjaan pasca-Build #339:
+- baca seluruh playbook dan audit kondisi repository/branch/HEAD/workflow;
+- inventarisasi seluruh roadmap yang telah disepakati, tandai setiap item sebagai selesai-terverifikasi, terbuka, terblokir dengan bukti, atau tidak relevan dengan alasan;
+- susun dependency map dan acceptance criteria untuk semua track;
+- audit implementasi dan integrasi lintas-track sebelum mengubah kode.
+
+Sebelum penutupan:
+- seluruh item terbuka harus diimplementasikan dan diuji dalam paket integrasi yang sama;
+- audit lintas fitur untuk regression, security, data integrity, concurrency, lifecycle, API 27, ARMv7, package identity, dan signing;
+- review diff menyeluruh dan catat commit;
+- jalankan Release workflow final dan verifikasi tes, APK, ABI/ELF, signature, artifact, dan checksum;
+- laporkan setiap track dengan bukti, bukan hanya checklist atau pernyataan.
+
+Jika keterbatasan waktu, tool, CI, dependensi eksternal, atau blocker nyata mencegah seluruh cakupan selesai dalam satu sesi, CIPHER harus tetap menjaga mandat ini, mengerjakan seluruh hal yang dapat dikerjakan tanpa merusak kualitas, dan menyatakan dengan jujur bagian yang belum selesai beserta blocker dan bukti. Jangan mengubah mandat menjadi janji keberhasilan yang tidak dapat dibuktikan.
+
+**Instruksi CHIEF 😎:** bukan hanya tujuh paket RAG/Knowledge. Seluruh roadmap RikkaHub yang telah disepakati wajib ditangani sekaligus sebagai satu pekerjaan terpadu, dalam satu sesi engineering dan satu paket integrasi pasca-Build #339. Tidak boleh sengaja mengecilkan ruang lingkup hanya pada Knowledge atau memecahnya menjadi beberapa rilis. Prinsip ini tetap berlaku sampai seluruh roadmap terbukti selesai.
