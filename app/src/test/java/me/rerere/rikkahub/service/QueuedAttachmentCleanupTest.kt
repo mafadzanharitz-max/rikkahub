@@ -160,7 +160,7 @@ class QueuedAttachmentCleanupTest {
         val otherConversation = Conversation(
             assistantId = Uuid.random(),
             messageNodes = listOf(
-                UIMessage(role = MessageRole.USER, parts = listOf(image)).toMessageNode()
+                MessageNode(messages = listOf(UIMessage(role = MessageRole.USER, parts = listOf(image))))
             ),
         )
 
