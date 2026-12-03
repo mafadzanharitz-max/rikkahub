@@ -218,9 +218,17 @@ class WorkspaceManager(
         val rootfsPath = if (relativePath.isBlank()) "/" else "/$relativePath"
         val location = resolveRootfsPath(root, rootfsPath, extraMounts)
         val prefix = relativePath
+        val listedRelativePath = location.relativePath.trim('/')
         return fileSystem.list(location.rootDir, location.relativePath).map { entry ->
+            // WorkspaceFileSystem paths are relative to the mounted host directory,
+            // so remove the requested subdirectory before rebuilding the virtual RootFS path.
+            val childPath = if (listedRelativePath.isBlank()) {
+                entry.path
+            } else {
+                entry.path.removePrefix("$listedRelativePath/")
+            }
             entry.copy(
-                path = listOf(prefix, entry.path).filter { it.isNotBlank() }.joinToString("/")
+                path = listOf(prefix, childPath).filter { it.isNotBlank() }.joinToString("/")
             )
         }
     }
