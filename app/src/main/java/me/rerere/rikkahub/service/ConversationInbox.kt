@@ -125,13 +125,15 @@ class ConversationInbox {
     /**
      * 取出下一轮：先发用户输入，只剩通知时单独开一轮。
      * 正在编辑的队首挡住后面的用户输入，但不挡通知。
+     * [onMessageDispatched] 在队列移除消息之前调用，供调用方原子转移附件引用。
      */
     @Synchronized
-    fun takeNext(): InboxTurn? {
+    fun takeNext(onMessageDispatched: (QueuedMessage) -> Unit = {}): InboxTurn? {
         val current = state.value
         if (current.paused) return null
         val head = current.messages.firstOrNull()
         if (head != null && !head.isEditing) {
+            onMessageDispatched(head)
             mutableState.value = current.copy(items = current.items.filterNot { it.id == head.id })
             return InboxTurn.Message(head)
         }

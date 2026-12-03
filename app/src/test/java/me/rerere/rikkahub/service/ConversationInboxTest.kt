@@ -75,6 +75,21 @@ class ConversationInboxTest {
     }
 
     @Test
+    fun `handoff callback runs before queued message is removed`() {
+        val queue = ConversationInbox()
+        queue.enqueue(listOf(UIMessagePart.Image("file:///upload/pending.png")))
+        var handedOff: QueuedMessage? = null
+
+        val next = queue.takeNext { message ->
+            assertEquals(message, queue.state.value.messages.single())
+            handedOff = message
+        }
+
+        assertTrue(queue.state.value.messages.isEmpty())
+        assertEquals((next as InboxTurn.Message).message, handedOff)
+    }
+
+    @Test
     fun `editing the head blocks later messages and keeps its position`() {
         val queue = ConversationInbox()
         queue.enqueue(text("first"))

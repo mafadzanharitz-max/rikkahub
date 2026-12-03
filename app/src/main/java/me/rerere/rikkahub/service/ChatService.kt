@@ -513,12 +513,8 @@ class ChatService(
         val session = sessionManager.get(conversationId) ?: return null
         synchronized(session) {
             if (!session.canStartNextTurn) return null
-            return when (val next = session.inbox.takeNext() ?: return null) {
-                is InboxTurn.Message -> {
-                    session.submittingMessage = next.message
-                    sendQueuedMessage(session, next.message)
-                }
-
+            return when (val next = session.inbox.takeNext { session.submittingMessage = it } ?: return null) {
+                is InboxTurn.Message -> sendQueuedMessage(session, next.message)
                 InboxTurn.Notices -> sendQueuedNotices(session)
             }
         }
