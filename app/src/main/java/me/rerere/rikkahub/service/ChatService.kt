@@ -1526,6 +1526,7 @@ class ChatService(
         memoryConsolidationScheduler.onConversationForked(forkConversation)
         indexNewChatFiles(forkConversation, emptySet())
         return forkConversation
+    }
 
     suspend fun selectMessageNode(
         conversationId: Uuid,
