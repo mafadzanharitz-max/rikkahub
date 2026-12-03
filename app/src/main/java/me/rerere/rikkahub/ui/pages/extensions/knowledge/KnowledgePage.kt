@@ -17,6 +17,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Delete01
@@ -49,9 +53,15 @@ import org.koin.androidx.compose.koinViewModel
 fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
     val sources by vm.sources.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val deleteSuccessMessage = stringResource(R.string.knowledge_page_delete_success)
+    val deleteFailureMessage = stringResource(R.string.knowledge_page_delete_failed)
     var deleteTarget by remember { mutableStateOf<KnowledgeSourceEntity?>(null) }
+    var isDeleting by remember { mutableStateOf(false) }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text(stringResource(R.string.knowledge_page_title)) },
@@ -96,21 +106,37 @@ fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
 
     deleteTarget?.let { source ->
         AlertDialog(
-            onDismissRequest = { deleteTarget = null },
+            onDismissRequest = { if (!isDeleting) deleteTarget = null },
             title = { Text(stringResource(R.string.knowledge_page_delete_title)) },
             text = { Text(stringResource(R.string.knowledge_page_delete_message, source.displayName)) },
             confirmButton = {
                 TextButton(
+                    enabled = !isDeleting,
                     onClick = {
-                        vm.deleteSource(source.id)
-                        deleteTarget = null
+                        isDeleting = true
+                        vm.deleteSource(source.id) { deleted ->
+                            isDeleting = false
+                            if (deleted) {
+                                deleteTarget = null
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(deleteSuccessMessage)
+                                }
+                            } else {
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(deleteFailureMessage)
+                                }
+                            }
+                        }
                     },
                 ) {
                     Text(stringResource(R.string.common_delete))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
+                TextButton(
+                    enabled = !isDeleting,
+                    onClick = { deleteTarget = null },
+                ) {
                     Text(stringResource(R.string.common_cancel))
                 }
             },

@@ -1907,5 +1907,7 @@
   <string name="knowledge_page_delete_title">Delete knowledge source?</string>
   <string name="knowledge_page_delete_message">Delete the indexed content for %1$s? The original Workspace file will not be deleted.</string>
   <string name="knowledge_page_delete_action">Delete knowledge source</string>
+  <string name="knowledge_page_delete_success">Knowledge source deleted</string>
+  <string name="knowledge_page_delete_failed">Could not delete knowledge source. Please try again.</string>
 
 </resources>

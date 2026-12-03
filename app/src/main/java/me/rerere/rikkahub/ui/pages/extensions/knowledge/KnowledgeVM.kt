@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui.pages.extensions.knowledge
 
+import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.SharingStarted
@@ -13,9 +14,16 @@ class KnowledgeVM(
     val sources = repository.observeSources()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun deleteSource(sourceId: String) {
+    fun deleteSource(sourceId: String, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
-            repository.deleteSource(sourceId)
+            val deleted = try {
+                repository.deleteSource(sourceId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            onResult(deleted)
         }
     }
 }
