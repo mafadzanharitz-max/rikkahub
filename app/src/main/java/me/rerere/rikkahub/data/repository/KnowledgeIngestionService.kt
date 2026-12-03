@@ -76,6 +76,24 @@ internal fun parseWorkspaceKnowledgeFileLocation(
     return WorkspaceKnowledgeFileLocation(id, area, path)
 }
 
+internal data class ChatKnowledgeFileLocation(
+    val conversationId: String,
+    val fileId: Long,
+)
+
+internal fun parseChatKnowledgeFileLocation(
+    scopeKey: String,
+    sourceUri: String,
+): ChatKnowledgeFileLocation? {
+    val conversationId = scopeKey.removePrefix("conversation:")
+        .takeIf { scopeKey.startsWith("conversation:") && it.isNotBlank() } ?: return null
+    val fileId = sourceUri.removePrefix("chatfile://")
+        .takeIf { sourceUri.startsWith("chatfile://") }
+        ?.toLongOrNull()
+        ?.takeIf { it > 0 } ?: return null
+    return ChatKnowledgeFileLocation(conversationId, fileId)
+}
+
 private const val KNOWLEDGE_CHUNK_CHARS = 1_200
 private const val KNOWLEDGE_CHUNK_OVERLAP_CHARS = 160
 private const val MAX_KNOWLEDGE_CHUNKS_PER_SOURCE = 2_000

@@ -13,6 +13,21 @@ import me.rerere.rikkahub.data.db.fts.buildFtsFallbackMatchQuery
 
 internal fun knowledgeScopeKey(workspaceId: String?): String = workspaceId.orEmpty()
 
+internal fun knowledgeConversationScopeKey(conversationId: String): String =
+    "conversation:$conversationId"
+
+internal fun knowledgeSearchScopeKeys(workspaceId: String?, conversationId: String?): Pair<String, String> {
+    val primary = knowledgeScopeKey(workspaceId)
+    val conversation = conversationId?.takeIf { it.isNotBlank() }?.let(::knowledgeConversationScopeKey) ?: primary
+    return primary to conversation
+}
+
+internal fun canSaveConversationKnowledge(
+    workspaceId: String?,
+    scopeKey: String,
+    conversationId: String,
+): Boolean = workspaceId == null && scopeKey == knowledgeConversationScopeKey(conversationId)
+
 internal fun canSaveWorkspaceKnowledge(
     workspaceExists: Boolean,
     sourceWorkspaceId: String?,
@@ -67,6 +82,9 @@ class KnowledgeRepository(
         sourceUri: String,
         workspaceId: String? = null,
     ): KnowledgeSourceEntity? = sourceDao.getByUri(sourceUri, knowledgeScopeKey(workspaceId))
+
+    suspend fun getSourceByUriInScope(sourceUri: String, scopeKey: String): KnowledgeSourceEntity? =
+        sourceDao.getByUri(sourceUri, scopeKey)
 
     suspend fun saveSource(source: KnowledgeSourceEntity) = database.withTransaction {
         saveSourceInTransaction(source)
