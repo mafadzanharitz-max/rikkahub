@@ -17,6 +17,9 @@ interface KnowledgeSourceDAO {
     @Query("SELECT * FROM knowledge_sources WHERE source_uri = :sourceUri AND scope_key = :scopeKey")
     suspend fun getByUri(sourceUri: String, scopeKey: String): KnowledgeSourceEntity?
 
+    @Query("SELECT * FROM knowledge_sources WHERE source_uri = :sourceUri")
+    suspend fun getBySourceUri(sourceUri: String): List<KnowledgeSourceEntity>
+
     @Query("SELECT * FROM knowledge_sources ORDER BY updated_at DESC")
     fun observeAll(): Flow<List<KnowledgeSourceEntity>>
 

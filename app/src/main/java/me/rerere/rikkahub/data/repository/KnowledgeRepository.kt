@@ -212,6 +212,138 @@ class KnowledgeRepository(
         }
     }
 
+    suspend fun replaceConversationIndexedContent(
+        source: KnowledgeSourceEntity,
+        chunks: List<KnowledgeChunkEntity>,
+        expectedPreviousSource: KnowledgeSourceEntity?,
+        conversationId: String,
+    ): Boolean {
+        val scopedSource = source.withNormalizedScope()
+        if (
+            !canSaveConversationKnowledge(scopedSource.workspaceId, scopedSource.scopeKey, conversationId)
+        ) {
+            return false
+        }
+        require(chunks.isNotEmpty() && chunks.all { it.sourceId == scopedSource.id }) {
+            "Every knowledge chunk must belong to the supplied source"
+        }
+        require(chunks.map { it.ordinal }.distinct().size == chunks.size) {
+            "Knowledge chunk ordinals must be unique within a source"
+        }
+        require(chunks.all { it.content.isNotBlank() && it.charStart >= 0 && it.charEnd >= it.charStart }) {
+            "Knowledge chunks must contain valid text ranges"
+        }
+        return database.withTransaction {
+            val current = sourceDao.getById(scopedSource.id)
+            if (!canReplaceKnowledgeIndexRevision(current, expectedPreviousSource?.withNormalizedScope())) {
+                return@withTransaction false
+            }
+            if (current == null && sourceDao.getByUri(scopedSource.sourceUri, scopedSource.scopeKey) != null) {
+                return@withTransaction false
+            }
+            val now = System.currentTimeMillis()
+            sourceDao.upsert(
+                scopedSource.copy(
+                    status = STATUS_INDEXED,
+                    indexedAt = now,
+                    errorMessage = null,
+                    updatedAt = now,
+                )
+            )
+            deleteFtsRowsForSource(scopedSource.id)
+            chunkDao.deleteBySource(scopedSource.id)
+            chunkDao.insertAll(chunks)
+            chunks.forEach { chunk ->
+                db.execSQL(
+                    "INSERT INTO knowledge_chunks_fts(content, chunk_id, source_id) VALUES (?, ?, ?)",
+                    arrayOf(chunk.content, chunk.id, chunk.sourceId),
+                )
+            }
+            true
+        }
+    }
+
+    suspend fun recordConversationIndexFailure(
+        source: KnowledgeSourceEntity,
+        expectedPreviousSource: KnowledgeSourceEntity?,
+        message: String,
+        conversationId: String,
+    ): Boolean {
+        val expected = source.withNormalizedScope()
+        if (!canSaveConversationKnowledge(expected.workspaceId, expected.scopeKey, conversationId)) {
+            return false
+        }
+        return database.withTransaction {
+            val current = sourceDao.getById(expected.id)
+            if (!canReplaceKnowledgeIndexRevision(current, expectedPreviousSource?.withNormalizedScope())) {
+                return@withTransaction false
+            }
+            val now = System.currentTimeMillis()
+            if (current == null) {
+                if (sourceDao.getByUri(expected.sourceUri, expected.scopeKey) != null) return@withTransaction false
+                sourceDao.upsert(
+                    expected.copy(
+                        status = STATUS_FAILED,
+                        indexedAt = null,
+                        errorMessage = message.take(MAX_ERROR_MESSAGE_CHARS),
+                        updatedAt = now,
+                    )
+                )
+            } else {
+                sourceDao.upsert(
+                    current.copy(
+                        errorMessage = message.take(MAX_ERROR_MESSAGE_CHARS),
+                        updatedAt = now,
+                    )
+                )
+            }
+            true
+        }
+    }
+
+    suspend fun markConversationSourceUnsupported(
+        source: KnowledgeSourceEntity,
+        expectedPreviousSource: KnowledgeSourceEntity?,
+        message: String,
+        conversationId: String,
+    ): Boolean {
+        val expected = source.withNormalizedScope()
+        if (!canSaveConversationKnowledge(expected.workspaceId, expected.scopeKey, conversationId)) {
+            return false
+        }
+        return database.withTransaction {
+            val current = sourceDao.getById(expected.id)
+            if (!canReplaceKnowledgeIndexRevision(current, expectedPreviousSource?.withNormalizedScope())) {
+                return@withTransaction false
+            }
+            if (current == null && sourceDao.getByUri(expected.sourceUri, expected.scopeKey) != null) {
+                return@withTransaction false
+            }
+            val now = System.currentTimeMillis()
+            sourceDao.upsert(
+                expected.copy(
+                    status = STATUS_UNSUPPORTED,
+                    indexedAt = null,
+                    errorMessage = message.take(MAX_ERROR_MESSAGE_CHARS),
+                    updatedAt = now,
+                )
+            )
+            deleteFtsRowsForSource(expected.id)
+            chunkDao.deleteBySource(expected.id)
+            true
+        }
+    }
+
+    suspend fun deleteChatFileSource(fileId: Long): Int = database.withTransaction {
+        val sources = sourceDao.getBySourceUri("chatfile://$fileId")
+        sources.forEach { source ->
+            deleteFtsRowsForSource(source.id)
+            chunkDao.deleteBySource(source.id)
+            sourceDao.deleteById(source.id)
+        }
+        sources.size
+    }
+
     suspend fun replaceIndexedContent(
         source: KnowledgeSourceEntity,
         chunks: List<KnowledgeChunkEntity>,
@@ -297,6 +429,7 @@ class KnowledgeRepository(
         query: String,
         workspaceId: String? = null,
         limit: Int = DEFAULT_SEARCH_LIMIT,
+        conversationId: String? = null,
     ): List<KnowledgeSearchResult> = withContext(Dispatchers.IO) {
         val normalizedQuery = query.trim().take(MAX_QUERY_CHARS)
         if (normalizedQuery.isEmpty()) return@withContext emptyList()
@@ -307,7 +440,7 @@ class KnowledgeRepository(
         if (matchQueries.isEmpty()) return@withContext emptyList()
 
         val safeLimit = limit.coerceIn(1, MAX_SEARCH_LIMIT)
-        val scopeKey = knowledgeScopeKey(workspaceId)
+        val scopeKeys = knowledgeSearchScopeKeys(workspaceId, conversationId)
 
         for (matchQuery in matchQueries) {
             val results = mutableListOf<KnowledgeSearchResult>()
@@ -321,11 +454,11 @@ class KnowledgeRepository(
                 JOIN knowledge_sources AS s ON s.id = c.source_id
                 WHERE knowledge_chunks_fts MATCH ?
                   AND s.status = '$STATUS_INDEXED'
-                  AND s.scope_key = ?
+                  AND s.scope_key IN (?, ?)
                 ORDER BY knowledge_chunks_fts.rank
                 LIMIT ?
                 """.trimIndent(),
-                arrayOf<Any>(matchQuery, scopeKey, safeLimit),
+                arrayOf<Any>(matchQuery, scopeKeys.first, scopeKeys.second, safeLimit),
             ).use { cursor ->
                 while (cursor.moveToNext()) {
                     results += KnowledgeSearchResult(
@@ -354,7 +487,7 @@ class KnowledgeRepository(
         }
 
     private fun KnowledgeSourceEntity.withNormalizedScope(): KnowledgeSourceEntity =
-        copy(scopeKey = knowledgeScopeKey(workspaceId))
+        copy(scopeKey = workspaceId?.let(::knowledgeScopeKey) ?: scopeKey)
 
     private fun deleteFtsRowsForSource(sourceId: String) {
         db.execSQL(
@@ -367,6 +500,7 @@ class KnowledgeRepository(
         const val STATUS_PENDING = "PENDING"
         const val STATUS_INDEXED = "INDEXED"
         const val STATUS_FAILED = "FAILED"
+        const val STATUS_UNSUPPORTED = "UNSUPPORTED"
 
         private const val DEFAULT_SEARCH_LIMIT = 8
         private const val MAX_SEARCH_LIMIT = 20

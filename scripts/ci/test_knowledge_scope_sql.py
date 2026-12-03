@@ -2,8 +2,9 @@
 """Exercise the repository's actual Knowledge FTS SQL against host SQLite FTS5.
 
 The host tokenizer is SQLite's built-in tokenizer, not Android's libsimple tokenizer.
-This test specifically verifies the SQL join, INDEXED-state filter, and exact scope_key
-predicate without requiring an Android emulator or changing the ARMv7 release ABI.
+This test specifically verifies the SQL join, INDEXED-state filter, and the two authorized
+scope keys (Workspace + current conversation) without requiring an Android emulator or
+changing the ARMv7 release ABI.
 """
 from __future__ import annotations
 
@@ -64,6 +65,8 @@ class KnowledgeScopeSqlTest(unittest.TestCase):
         self._add_source("source-global", None, "", "INDEXED", "galaxy archive")
         self._add_source("source-pending", "workspace-a", "workspace-a", "PENDING", "pendingtoken archive")
         self._add_source("source-failed", "workspace-a", "workspace-a", "FAILED", "failedtoken archive")
+        self._add_source("source-chat-a", None, "conversation:chat-a", "INDEXED", "chatonlytoken archive")
+        self._add_source("source-chat-b", None, "conversation:chat-b", "INDEXED", "otherchatoken archive")
 
     def tearDown(self) -> None:
         self.connection.close()
@@ -93,10 +96,13 @@ class KnowledgeScopeSqlTest(unittest.TestCase):
         )
         self.connection.commit()
 
-    def _search_source_ids(self, term: str, workspace_id: str | None) -> list[str]:
+    def _search_source_ids(
+        self, term: str, workspace_id: str | None, conversation_id: str | None = None
+    ) -> list[str]:
+        conversation_scope = f"conversation:{conversation_id}" if conversation_id else (workspace_id or "")
         cursor = self.connection.execute(
             self.search_sql,
-            (term, workspace_id or "", 20),
+            (term, workspace_id or "", conversation_scope, 20),
         )
         return [row[1] for row in cursor.fetchall()]
 
@@ -118,6 +124,17 @@ class KnowledgeScopeSqlTest(unittest.TestCase):
     def test_pending_and_failed_sources_are_never_retrieved(self) -> None:
         self.assertEqual([], self._search_source_ids("pendingtoken", "workspace-a"))
         self.assertEqual([], self._search_source_ids("failedtoken", "workspace-a"))
+
+    def test_chat_attachments_are_visible_only_in_their_own_conversation(self) -> None:
+        self.assertEqual(
+            ["source-chat-a"],
+            self._search_source_ids("chatonlytoken", "workspace-a", "chat-a"),
+        )
+        self.assertEqual(
+            [],
+            self._search_source_ids("chatonlytoken", "workspace-a", "chat-b"),
+        )
+        self.assertEqual([], self._search_source_ids("otherchatoken", None, "chat-a"))
 
 
 if __name__ == "__main__":

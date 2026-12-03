@@ -20,7 +20,11 @@ class KnowledgeVM(
     fun reindexSource(source: KnowledgeSourceEntity, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             val indexed = try {
-                ingestionService.reindexWorkspaceSource(source)
+                when {
+                    source.workspaceId != null -> ingestionService.reindexWorkspaceSource(source)
+                    source.scopeKey.startsWith("conversation:") -> ingestionService.reindexChatSource(source)
+                    else -> error("This Knowledge source cannot be re-indexed from a local file")
+                }
                 true
             } catch (e: CancellationException) {
                 throw e

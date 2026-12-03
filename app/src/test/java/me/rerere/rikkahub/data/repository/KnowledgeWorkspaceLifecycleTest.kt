@@ -81,6 +81,17 @@ class KnowledgeWorkspaceLifecycleTest {
     }
 
     @Test
+    fun `chat source URI requires a valid conversation scope and managed file id`() {
+        val location = parseChatKnowledgeFileLocation("conversation:chat-a", "chatfile://42")
+        assertEquals("chat-a", location?.conversationId)
+        assertEquals(42L, location?.fileId)
+        assertNull(
+            parseChatKnowledgeFileLocation("conversation:chat-b", "chatfile://0")
+        )
+        assertNull(parseChatKnowledgeFileLocation("workspace-a", "chatfile://42"))
+    }
+
+    @Test
     fun `supported document types can be indexed automatically after import`() {
         listOf("guide.pdf", "notes.docx", "slides.pptx", "book.epub", "readme.md", "data.json").forEach {
             assertTrue(isSupportedKnowledgeFileName(it))

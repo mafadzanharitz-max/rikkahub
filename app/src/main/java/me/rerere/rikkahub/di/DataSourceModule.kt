@@ -143,7 +143,12 @@ val dataSourceModule = module {
     }
 
     single {
-        KnowledgeIngestionService(context = get(), workspaceRepository = get(), knowledgeRepository = get())
+        KnowledgeIngestionService(
+            context = get(),
+            workspaceRepository = get(),
+            knowledgeRepository = get(),
+            filesManager = get(),
+        )
     }
 
     single { McpManager(settingsStore = get(), appScope = get(), filesManager = get()) }

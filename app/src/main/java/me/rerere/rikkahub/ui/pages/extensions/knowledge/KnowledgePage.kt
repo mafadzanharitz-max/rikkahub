@@ -173,6 +173,7 @@ private fun KnowledgeSourceItem(
         KnowledgeRepositoryStatus.INDEXED -> stringResource(R.string.knowledge_page_status_indexed)
         KnowledgeRepositoryStatus.PENDING -> stringResource(R.string.knowledge_page_status_pending)
         KnowledgeRepositoryStatus.FAILED -> stringResource(R.string.knowledge_page_status_failed)
+        KnowledgeRepositoryStatus.UNSUPPORTED -> stringResource(R.string.knowledge_page_status_unsupported)
         else -> source.status
     }
     Surface(
@@ -207,8 +208,11 @@ private fun KnowledgeSourceItem(
                 )
                 Text(
                     text = stringResource(
-                        if (source.workspaceId == null) R.string.knowledge_page_global_source
-                        else R.string.knowledge_page_workspace_source,
+                        when {
+                            source.workspaceId != null -> R.string.knowledge_page_workspace_source
+                            source.scopeKey.startsWith("conversation:") -> R.string.knowledge_page_chat_source
+                            else -> R.string.knowledge_page_global_source
+                        },
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -218,7 +222,7 @@ private fun KnowledgeSourceItem(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                source.errorMessage?.takeIf { source.status == KnowledgeRepositoryStatus.FAILED }?.let { error ->
+                source.errorMessage?.let { error ->
                     Text(
                         text = error,
                         style = MaterialTheme.typography.bodySmall,
@@ -226,7 +230,10 @@ private fun KnowledgeSourceItem(
                     )
                 }
             }
-            if (source.workspaceId != null) {
+            if (
+                (source.workspaceId != null || source.scopeKey.startsWith("conversation:")) &&
+                source.status != KnowledgeRepositoryStatus.UNSUPPORTED
+            ) {
                 TextButton(
                     onClick = onReindex,
                     enabled = !isReindexing,
@@ -254,4 +261,5 @@ private object KnowledgeRepositoryStatus {
     const val INDEXED = "INDEXED"
     const val PENDING = "PENDING"
     const val FAILED = "FAILED"
+    const val UNSUPPORTED = "UNSUPPORTED"
 }

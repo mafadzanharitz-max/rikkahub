@@ -26,6 +26,7 @@ import me.rerere.common.android.Logging
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.db.entity.ManagedFileEntity
 import me.rerere.rikkahub.data.repository.FilesRepository
+import me.rerere.rikkahub.data.repository.KnowledgeRepository
 import me.rerere.rikkahub.utils.exportImage
 import me.rerere.rikkahub.utils.exportImageFile
 import me.rerere.rikkahub.utils.getActivity
@@ -36,6 +37,7 @@ class FilesManager(
     private val context: Context,
     private val repository: FilesRepository,
     private val appScope: AppScope,
+    private val knowledgeRepository: KnowledgeRepository,
 ) {
     companion object {
         private const val TAG = "FilesManager"
@@ -125,6 +127,33 @@ class FilesManager(
     suspend fun get(id: Long): ManagedFileEntity? = repository.getById(id)
 
     suspend fun getByRelativePath(relativePath: String): ManagedFileEntity? = repository.getByPath(relativePath)
+
+    /** Resolve only managed files inside the app's Chat upload directory. */
+    suspend fun getManagedChatFile(uri: Uri): ManagedFileEntity? = withContext(Dispatchers.IO) {
+        if (uri.scheme != "file") return@withContext null
+        val file = runCatching { uri.toFile().canonicalFile }.getOrNull() ?: return@withContext null
+        val uploadDirectory = File(context.filesDir, FileFolders.UPLOAD).canonicalFile
+        if (!file.isFile || file.parentFile != uploadDirectory) return@withContext null
+        val relativePath = getRelativePathInFilesDir(file) ?: return@withContext null
+        var entity = repository.getByPath(relativePath)
+        if (entity == null) {
+            // trackManagedFile() may insert the same row while this folder scan runs.
+            try {
+                syncFolder(FileFolders.UPLOAD)
+            } catch (_: android.database.sqlite.SQLiteConstraintException) {
+                // The concurrent tracker won the unique-path insert.
+            }
+            entity = repository.getByPath(relativePath)
+        }
+        entity?.takeIf {
+            it.folder == FileFolders.UPLOAD &&
+                runCatching { getFile(it).canonicalFile == file }.getOrDefault(false)
+        }
+    }
+
+    private suspend fun deleteKnowledgeForManagedFile(entity: ManagedFileEntity) {
+        if (entity.folder == FileFolders.UPLOAD) knowledgeRepository.deleteChatFileSource(entity.id)
+    }
 
     fun getFile(entity: ManagedFileEntity): File =
         File(context.filesDir, entity.relativePath)
@@ -250,6 +279,7 @@ class FilesManager(
         if (relativePaths.isNotEmpty()) {
             appScope.launch(Dispatchers.IO) {
                 relativePaths.forEach { path ->
+                    repository.getByPath(path)?.let { deleteKnowledgeForManagedFile(it) }
                     repository.deleteByPath(path)
                 }
             }
@@ -462,6 +492,7 @@ class FilesManager(
         var removed = 0
         repository.listByFolder(folder).first().forEach { entity ->
             if (entity.relativePath !in diskRelativePaths && !getFile(entity).isFile) {
+                deleteKnowledgeForManagedFile(entity)
                 removed += repository.deleteByPath(entity.relativePath)
             }
         }
@@ -474,6 +505,7 @@ class FilesManager(
         if (deleteFromDisk) {
             runCatching { getFile(entity).delete() }
         }
+        deleteKnowledgeForManagedFile(entity)
         repository.deleteById(id) > 0
     }
 
@@ -492,12 +524,14 @@ class FilesManager(
         }
 
         if (allDeletedFromDisk) {
+            repository.listByFolder(folder).first().forEach { deleteKnowledgeForManagedFile(it) }
             repository.deleteByFolder(folder)
             return@withContext true
         }
 
         repository.listByFolder(folder).first().forEach { entity ->
             if (!getFile(entity).exists()) {
+                deleteKnowledgeForManagedFile(entity)
                 repository.deleteById(entity.id)
             }
         }
@@ -518,6 +552,7 @@ class FilesManager(
                 }.getOrDefault(false)
 
                 if (deletedFromDisk) {
+                    deleteKnowledgeForManagedFile(entity)
                     if (repository.deleteById(entity.id) == 0) {
                         allDeleted = false
                     }

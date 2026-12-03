@@ -1,6 +1,8 @@
 package me.rerere.rikkahub.data.repository
 
 import android.content.Context
+import android.net.Uri
+import android.util.Log
 import android.webkit.MimeTypeMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +15,9 @@ import me.rerere.document.PdfParser
 import me.rerere.document.PptxParser
 import me.rerere.rikkahub.data.db.entity.KnowledgeChunkEntity
 import me.rerere.rikkahub.data.db.entity.KnowledgeSourceEntity
+import me.rerere.rikkahub.data.db.entity.ManagedFileEntity
+import me.rerere.rikkahub.data.files.FileFolders
+import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.workspace.WorkspaceFileEntry
 import me.rerere.workspace.WorkspaceStorageArea
 import java.io.File
@@ -86,9 +91,10 @@ private val KNOWLEDGE_SUPPORTED_EXTENSIONS = setOf(
 )
 
 class KnowledgeIngestionService(
-    context: Context,
+    private val context: Context,
     private val workspaceRepository: WorkspaceRepository,
     private val knowledgeRepository: KnowledgeRepository,
+    private val filesManager: FilesManager,
 ) {
     private val cacheDir = File(context.cacheDir, "knowledge_ingestion")
 
@@ -151,6 +157,128 @@ class KnowledgeIngestionService(
                 temporaryFile.delete()
             }
         }
+
+    /**
+     * Index local files attached to a Chat conversation. Each source is scoped to
+     * its originating conversation, never to the global Knowledge scope.
+     */
+    suspend fun indexChatAttachments(conversationId: String, attachmentUris: Collection<String>) {
+        if (conversationId.isBlank() || attachmentUris.isEmpty()) return
+        for (uri in attachmentUris.distinct()) {
+            try {
+                val managedFile = filesManager.getManagedChatFile(Uri.parse(uri)) ?: continue
+                indexChatFile(conversationId, managedFile)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "Chat attachment indexing failed (${error.javaClass.simpleName})")
+            }
+        }
+    }
+
+    suspend fun reindexChatSource(source: KnowledgeSourceEntity): KnowledgeSourceEntity {
+        require(source.workspaceId == null) { "Chat source must not have a Workspace owner" }
+        val location = parseChatKnowledgeFileLocation(source.scopeKey, source.sourceUri)
+            ?: error("Knowledge source is not a valid Chat attachment")
+        val managedFile = filesManager.get(location.fileId)
+            ?: error("Original Chat attachment no longer exists")
+        require(managedFile.folder == FileFolders.UPLOAD) { "Chat source is outside the upload store" }
+        return indexChatFile(location.conversationId, managedFile)
+    }
+
+    private suspend fun indexChatFile(
+        conversationId: String,
+        managedFile: ManagedFileEntity,
+    ): KnowledgeSourceEntity = withContext(Dispatchers.IO) {
+        require(managedFile.folder == FileFolders.UPLOAD) { "Only managed Chat uploads can be indexed" }
+        val file = filesManager.getFile(managedFile).canonicalFile
+        val uploadDirectory = File(context.filesDir, FileFolders.UPLOAD).canonicalFile
+        require(file.isFile && file.parentFile == uploadDirectory) {
+            "Chat attachment is missing or outside the managed upload directory"
+        }
+        require(file.length() in 1..MAX_INDEX_FILE_BYTES) {
+            "Chat attachment is empty or exceeds the 64 MiB indexing limit"
+        }
+        val sourceUri = "chatfile://${managedFile.id}"
+        val scopeKey = knowledgeConversationScopeKey(conversationId)
+        val existing = knowledgeRepository.getSourceByUriInScope(sourceUri, scopeKey)
+        val extension = managedFile.displayName.substringAfterLast('.', "").lowercase()
+        val temporaryFile = File.createTempFile("chat-source-", ".tmp", cacheDir.apply { mkdirs() })
+        try {
+            file.inputStream().buffered().use { input ->
+                temporaryFile.outputStream().buffered().use { output -> input.copyTo(output) }
+            }
+            currentCoroutineContext().ensureActive()
+            val actualSize = temporaryFile.length()
+            require(actualSize in 1..MAX_INDEX_FILE_BYTES) {
+                "Chat attachment is empty or exceeds the 64 MiB indexing limit"
+            }
+            val sha256 = temporaryFile.sha256()
+            if (
+                existing?.contentSha256 == sha256 &&
+                existing.status in setOf(KnowledgeRepository.STATUS_INDEXED, KnowledgeRepository.STATUS_UNSUPPORTED)
+            ) {
+                return@withContext existing
+            }
+
+            val source = KnowledgeSourceEntity(
+                id = existing?.id ?: UUID.randomUUID().toString(),
+                sourceUri = sourceUri,
+                workspaceId = null,
+                scopeKey = scopeKey,
+                displayName = managedFile.displayName,
+                mimeType = managedFile.mimeType,
+                sizeBytes = actualSize,
+                contentSha256 = sha256,
+                status = KnowledgeRepository.STATUS_PENDING,
+                indexedAt = null,
+                errorMessage = null,
+                createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+                updatedAt = System.currentTimeMillis(),
+            )
+            if (!isSupportedKnowledgeFileName(managedFile.displayName)) {
+                check(
+                    knowledgeRepository.markConversationSourceUnsupported(
+                        source = source,
+                        expectedPreviousSource = existing,
+                        message = "Unsupported Knowledge format: .${extension.ifBlank { "unknown" }}",
+                        conversationId = conversationId,
+                    )
+                ) { "The Chat source changed while its format was being checked" }
+                return@withContext knowledgeRepository.getSource(source.id)
+                    ?: error("Unsupported Chat source disappeared before it could be verified")
+            }
+            try {
+                val text = extractText(temporaryFile, extension)
+                val chunks = chunkKnowledgeText(source.id, text)
+                currentCoroutineContext().ensureActive()
+                check(
+                    knowledgeRepository.replaceConversationIndexedContent(
+                        source,
+                        chunks,
+                        existing,
+                        conversationId,
+                    )
+                ) {
+                    "The Chat source changed while it was being indexed; retry indexing"
+                }
+                knowledgeRepository.getSource(source.id)
+                    ?: error("Indexed Chat source disappeared before it could be verified")
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                knowledgeRepository.recordConversationIndexFailure(
+                    source = source,
+                    expectedPreviousSource = existing,
+                    message = error.message ?: "Chat document extraction failed",
+                    conversationId = conversationId,
+                )
+                throw error
+            }
+        } finally {
+            temporaryFile.delete()
+        }
+    }
 
     suspend fun reindexWorkspaceSource(source: KnowledgeSourceEntity): KnowledgeSourceEntity {
         val location = parseWorkspaceKnowledgeFileLocation(source.workspaceId, source.sourceUri)
@@ -215,6 +343,7 @@ class KnowledgeIngestionService(
     }
 
     companion object {
+        private const val TAG = "KnowledgeIngestionService"
         private const val MAX_INDEX_FILE_BYTES = 64L * 1024 * 1024
         private const val MAX_TEXT_FILE_BYTES = 2L * 1024 * 1024
         private val TEXT_EXTENSIONS = KNOWLEDGE_SUPPORTED_EXTENSIONS - setOf("pdf", "docx", "pptx", "epub")

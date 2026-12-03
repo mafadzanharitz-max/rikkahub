@@ -80,6 +80,7 @@ import me.rerere.rikkahub.data.model.withoutConversationFields
 import me.rerere.rikkahub.data.model.withoutUnresumableToolCalls
 import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.data.repository.FolderRepository
+import me.rerere.rikkahub.data.repository.KnowledgeIngestionService
 import me.rerere.rikkahub.web.BadRequestException
 import me.rerere.rikkahub.web.NotFoundException
 import java.net.ConnectException
@@ -117,6 +118,7 @@ class ChatService(
     private val metaGenerator: ConversationMetaGenerator,
     val mcpManager: McpManager,
     private val filesManager: FilesManager,
+    private val knowledgeIngestionService: KnowledgeIngestionService,
     private val folderRepository: FolderRepository,
     private val backgroundShellManager: BackgroundShellManager,
 ) {
@@ -124,6 +126,21 @@ class ChatService(
     private class ReplyTarget(val history: List<UIMessage>, val nodeId: Uuid) {
         /** 接着已有的助手消息写时是它的 id，新开回复时为空 */
         val continuedMessageId: Uuid? get() = history.lastOrNull()?.takeIf { it.role == MessageRole.ASSISTANT }?.id
+    }
+
+    private suspend fun indexNewChatFiles(conversation: Conversation, previousFileUris: Set<String>) {
+        val addedFiles = conversation.files
+            .map { it.toString() }
+            .filterNot { it in previousFileUris }
+            .distinct()
+        if (addedFiles.isEmpty()) return
+        try {
+            knowledgeIngestionService.indexChatAttachments(conversation.id.toString(), addedFiles)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Log.w(TAG, "Automatic Chat attachment indexing failed (${error.javaClass.simpleName})")
+        }
     }
 
     private fun replyTargetOf(conversation: Conversation, regenerateNodeId: Uuid?): ReplyTarget {
@@ -497,6 +514,7 @@ class ChatService(
             try {
                 ensureInitialized(session)
                 finishInterruptedPendingTools(session)
+                val previousFileUris = session.state.value.files.map { it.toString() }.toSet()
 
                 val assistant = settingsStore.awaitLoaded().getStoredAssistantOf(session.state.value)
                 val processedContent = queued.parts.replaceUserRegexes(assistant)
@@ -518,6 +536,9 @@ class ChatService(
                 }
                 session.flush()
                 session.submittingMessage = null
+                // Index only newly attached files; deleting a Knowledge source will not cause
+                // every later turn to silently recreate it.
+                indexNewChatFiles(session.state.value, previousFileUris)
 
                 // 开始补全
                 val result = if (queued.answer) runTurn(session) else null
@@ -691,6 +712,7 @@ class ChatService(
      */
     private suspend fun runTurn(session: ConversationSession, regenerateNodeId: Uuid? = null): TurnResult {
         val conversationId = session.id
+        val previousFileUris = session.state.value.files.map { it.toString() }.toSet()
         // 先清理上一轮状态；确定历史后，仅为真正的续写恢复消息 ID。
         session.replyMessageId.value = null
         // 生成开始前失败时通知只用来取消 Live Update，用不到发送者名称
@@ -796,6 +818,9 @@ class ChatService(
                     )
                 }
             }
+
+            // Assistant/tool outputs can create local attachments during this turn.
+            indexNewChatFiles(session.state.value, previousFileUris)
 
             val reason = checkNotNull(finishReason)
             // 等待审批时这一轮还没结束，标题、建议和记忆整理等审批之后再做
@@ -1435,11 +1460,13 @@ class ChatService(
         parts: List<UIMessagePart>
     ) {
         if (parts.isEmptyInputMessage()) return
+        val previousFileUris = getConversation(conversationId)?.files?.map { it.toString() }?.toSet().orEmpty()
         val settings = settingsStore.awaitLoaded()
 
-        mutate(conversationId) { conversation ->
+        val updated = mutate(conversationId) { conversation ->
             conversation.editMessage(messageId, parts.replaceUserRegexes(settings.getStoredAssistantOf(conversation)))
         }
+        indexNewChatFiles(updated, previousFileUris)
     }
 
     suspend fun forkConversationAtMessage(
@@ -1454,6 +1481,7 @@ class ChatService(
         val forkConversation = conversationStore.prepareWrite()(fork)
         conversationRepo.insertConversation(forkConversation)
         memoryConsolidationScheduler.onConversationForked(forkConversation)
+        indexNewChatFiles(forkConversation, emptySet())
         return forkConversation
     }
 
