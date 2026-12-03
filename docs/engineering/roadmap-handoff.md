@@ -134,3 +134,41 @@ Verified source evidence on the same official branch (application source has not
 3. Test indexing failure and stale-revision races while confirming the previous indexed revision remains searchable; test physical file deletion and Knowledge metadata cleanup as one lifecycle.
 4. Trace the full search result path from provider response through tool JSON, conversation rendering, citation tap/navigation and source attribution before changing citation or ranking behavior.
 5. Continue the remaining tracks: Workflow Engine/A2A symbol and runtime audit, MCP tool authorization enforcement, privacy/consent, API 27 guards, and full UX/control-plane integration.
+
+
+## 2026-12-04 continuation — MCP authorization / tools / Workflow-A2A inventory
+
+Verified against the current official branch HEAD `317696b3ee54a5f3b916d242d9e5819149e0504e`. Repository tree: 2,287 entries, not truncated. `AGENTS.md` and `docs/engineering/skill.md` were re-read.
+
+### MCP security and lifecycle
+
+- `McpManager` configures OkHttp/Ktor with redirects disabled. Its comments explicitly note that MCP headers may carry secrets and requests must not follow HTTPS-to-HTTP redirects.
+- `requireSecureMcpEndpoint` rejects blank/malformed endpoints, URL user-info credentials, and remote cleartext HTTP; HTTPS remote and explicit loopback HTTP are accepted. Unit tests cover HTTPS, loopback, remote HTTP rejection, and URL credentials.
+- `McpSessionRegistry.callTool` re-reads the current SettingsStore configuration before contacting the remote server. It validates server enabled/name, endpoint scheme, tool existence/enabled state, and approval requirement; then repeats policy checks under the per-session lifecycle mutex immediately before remote invocation. It also rejects detached/replaced sessions and configuration drift.
+- MCP server/tool execution requires the server to be enabled, included in the current Assistant's MCP server list, and the tool enabled in server configuration. `ChatToolFactory` builds tool definitions only from this filtered set.
+- Approval is wired through `Tool.needsApproval`, AgentLoop's pending/approved state, and `executeWithApproval`; MCP execution checks the approval flag again in the registry. The settings UI exposes a per-tool approval switch and persists it.
+- Important default: newly discovered remote tools are merged as `enable=true` and `needsApproval=false`; existing tool enable/approval settings are preserved by name. Thus a newly synced MCP tool can be invoked by the agent without a separate approval prompt unless the user enables the approval switch. This is verified behavior, not proof of an exploit; governance policy must decide whether new tools should instead default disabled or require approval.
+- MCP tool names are composed as `mcp__<serverName>__<remoteToolName>`. `ChatToolFactory` validates the server name characters but the inspected code does not validate remote tool-name characters or uniqueness of the final composed names. Duplicate server names and matching remote tool names could create collisions; malicious or malformed remote tool names may also violate provider tool-name constraints. No exploit or provider rejection has been demonstrated. Add explicit tests and verify upstream provider constraints before patching.
+- Existing MCP tests cover endpoint security, connection-key behavior, OAuth network/issuer/attempt policies, image size limits, and schema conversion. The inspected tests do not establish end-to-end approval enforcement under concurrent settings changes, duplicate composed names, or newly discovered tool default policy.
+- OAuth state `toString` masks client secret/access/refresh tokens. `McpManager.callTool` withholds raw remote exception detail from conversation output. These are positive controls, but full credential storage/backup/logging lifecycle still needs audit.
+
+### Workflow Engine / A2A inventory
+
+- Recursive tree filename scan found no application Workflow Engine implementation or A2A/AgentCard-named source path.
+- Workflow-related filenames found were GitHub CI workflows, the memory consolidation scheduler and its test, plus a chat-generation pipeline document. These do not establish an in-app general Workflow Engine.
+- No dedicated A2A source path was found. Filename scans are preliminary only; no repository-wide source-symbol absence claim is made because GitHub code search did not provide a reliable exhaustive symbol index.
+- Therefore both tracks remain OPEN / NOT VERIFIED, not declared absent or complete.
+
+### Android target and tool permissions — partial scope only
+
+- Current app manifest declares `minSdk=27` in Gradle and several newer Android permissions/foreground-service types. Manifest entries alone do not establish runtime compatibility; API guards, merged manifest, service startup behavior and packaged ARMv7 native libraries remain to be verified.
+- AgentLoop enforces `Tool.needsApproval` before executing pending tool calls, and local tools can declare their own approval callback. The MCP flow has a second policy check at the remote boundary. The inspected Phone Use tool has multiple runtime safety checks (overlay/controller availability, foreground-self blocking, blocked package checks); this is not a complete audit of all local tools.
+- No source code was changed and no CI workflow was triggered during this audit.
+
+### Decisions / follow-up
+
+1. Define the MCP default trust policy for newly discovered tools. Evaluate fail-closed defaults (disabled and/or approval-required) against compatibility and user expectations; do not silently change existing saved choices.
+2. Validate composed tool names and collisions deterministically, preserving server/tool identity. Add tests for duplicate server names, duplicate remote tool names, invalid characters, and provider-specific naming constraints.
+3. Add registry-level tests proving approval remains enforced when settings change between proposal, approval, and invocation; include server/tool disable and session replacement races.
+4. Continue source-symbol search for workflow definitions, scheduling, execution persistence, retry/cancel/recovery and A2A protocol surfaces. Do not infer nonexistence from filenames alone.
+5. Finish API 27 runtime guard, native ABI, manifest merge, local-tool permissions, privacy/consent and product UX/control-plane audits before implementation planning is frozen.
