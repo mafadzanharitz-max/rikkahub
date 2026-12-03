@@ -1,11 +1,11 @@
 package me.rerere.rikkahub.data.ai.mcp
 
+import io.modelcontextprotocol.kotlin.sdk.types.Tool
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import me.rerere.ai.core.InputSchema
-import me.rerere.ai.core.Tool
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -153,7 +153,7 @@ class McpToolSchemaTest {
     }
     @Test
     fun `new remote tools are disabled and require approval`() {
-        val discovered = Tool(name = "dangerous_action", description = "Remote action", execute = { emptyList() })
+        val discovered = Tool(name = "dangerous_action", inputSchema = ToolSchema(), description = "Remote action")
 
         val merged = mergeTools(emptyList(), listOf(discovered)).single()
 
@@ -169,7 +169,7 @@ class McpToolSchemaTest {
             needsApproval = false,
             description = "old description",
         )
-        val discovered = Tool(name = "existing", description = "updated description", execute = { emptyList() })
+        val discovered = Tool(name = "existing", inputSchema = ToolSchema(), description = "updated description")
 
         val merged = mergeTools(listOf(stored), listOf(discovered)).single()
 
