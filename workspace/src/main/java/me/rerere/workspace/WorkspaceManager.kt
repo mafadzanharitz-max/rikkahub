@@ -193,8 +193,37 @@ class WorkspaceManager(
         root: String,
         path: String = "",
         area: WorkspaceStorageArea = WorkspaceStorageArea.FILES,
-    ): List<WorkspaceFileEntry> =
-        fileSystem.list(areaDir(root, area), path)
+        extraMounts: List<WorkspaceBindMount> = emptyList(),
+    ): List<WorkspaceFileEntry> {
+        if (area == WorkspaceStorageArea.FILES) {
+            return fileSystem.list(filesDir(root), path)
+        }
+
+        // The LINUX browser must follow the same virtual bind mounts as PRoot.
+        // The physical RootFS contains empty mount-point directories for /workspace
+        // and app-provided mounts; listing those directly hides the real files.
+        requireMountsAvailable(extraMounts)
+        val segments = ArrayDeque<String>()
+        path.replace('\\', '/').split('/').forEach { segment ->
+            when (segment) {
+                "", "." -> Unit
+                ".." -> {
+                    require(segments.isNotEmpty()) { "Path escapes RootFS root: $path" }
+                    segments.removeLast()
+                }
+                else -> segments.addLast(segment)
+            }
+        }
+        val relativePath = segments.joinToString("/")
+        val rootfsPath = if (relativePath.isBlank()) "/" else "/$relativePath"
+        val location = resolveRootfsPath(root, rootfsPath, extraMounts)
+        val prefix = relativePath
+        return fileSystem.list(location.rootDir, location.relativePath).map { entry ->
+            entry.copy(
+                path = listOf(prefix, entry.path).filter { it.isNotBlank() }.joinToString("/")
+            )
+        }
+    }
 
     fun readText(
         root: String,

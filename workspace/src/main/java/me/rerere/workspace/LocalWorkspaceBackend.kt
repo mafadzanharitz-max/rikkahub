@@ -17,7 +17,10 @@ class LocalWorkspaceBackend(
     override fun shell(): String = manager.rootfsShell(root)
 
     override fun listFiles(area: WorkspaceStorageArea, path: String): List<WorkspaceFileEntry> =
-        manager.withRootfsLease(root) { manager.ensureWorkspace(root); manager.listFiles(root, path, area) }
+        manager.withRootfsLease(root) {
+            manager.ensureWorkspace(root)
+            manager.listFiles(root, path, area, extraMounts)
+        }
 
     override fun readText(path: String): String =
         manager.withRootfsLease(root) { manager.ensureWorkspace(root); manager.readText(root, path) }
