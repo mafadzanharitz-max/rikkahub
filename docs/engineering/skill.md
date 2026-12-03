@@ -274,3 +274,56 @@ Aturan komunikasi ini WAJIB dan berlaku pada seluruh percakapan, checkpoint, lap
 **Contoh benar:** "CIPHER 🔐 akan memeriksa hasil workflow untuk CHIEF 😎."
 
 **Contoh salah:** penggunaan "aku", "saya", "kamu", atau "anda" untuk merujuk CHIEF 😎 maupun CIPHER 🔐.
+
+
+---
+
+## 16. Mandat permanen — penyelesaian roadmap Knowledge 7 paket dalam satu integrasi
+
+Instruksi pemilik proyek ini bersifat **tetap dan wajib diingat pada setiap sesi RikkaHub berikutnya sampai seluruh cakupan dinyatakan selesai berdasarkan bukti**. Jangan menganggapnya sebagai preferensi sementara atau menghilangkannya ketika percakapan berganti.
+
+### 16.1 Sasaran wajib
+
+Setelah Build #339 selesai diperiksa, CIPHER wajib menuntaskan seluruh tujuh paket roadmap berikut sebagai satu rangkaian engineering yang terintegrasi:
+
+1. **Room Rollback Testing** — transaksi, rollback, recovery, dan konsistensi data.
+2. **Conversation Isolation** — isolasi data, scope, dan retrieval antar-conversation.
+3. **Universal File Ingestion** — ingestion file, parsing, validasi, dan penanganan kegagalan.
+4. **Lifecycle Cleanup** — konsistensi referensi, file fisik, metadata, antrean, process death, dan penghapusan.
+5. **Knowledge Inbox & Source Control** — pengelolaan antrean, sumber, status, dan kontrol pengguna.
+6. **Adaptive Retrieval & Citation** — retrieval yang relevan dengan citation/sumber yang dapat dilacak.
+7. **Retrieval Intelligence** — integrasi strategi retrieval dan konteks dengan pengujian regresi.
+
+Daftar ini adalah cakupan minimum yang wajib ditutup. Temuan dependency atau risiko yang terbukti diperlukan untuk memenuhi acceptance criteria harus ditangani sebagai bagian dari integrasi yang sama, bukan dijadikan alasan menghilangkan paket.
+
+### 16.2 Satu sesi, satu paket integrasi, satu Release akhir
+
+- Kerjakan seluruh tujuh paket dalam **satu sesi engineering yang berkesinambungan**, setelah status dan hasil Build #339 diperiksa.
+- Lakukan audit, desain, implementasi, integrasi, regression testing, review diff, dan verifikasi seluruh cakupan sebagai satu pekerjaan terpadu.
+- Jangan sengaja memecah tujuh paket menjadi beberapa milestone/rilis atau meninggalkan paket untuk build berikutnya.
+- Jangan membuat tujuh build terpisah. Setelah seluruh perubahan terintegrasi dan siap, jalankan satu workflow Release akhir untuk memvalidasi paket gabungan.
+- Jangan menjalankan CI berulang tanpa alasan; bila workflow akhir gagal, investigasi log dan akar masalah sebelum tindakan berikutnya.
+- Perubahan dokumentasi atau checkpoint tidak boleh disalahartikan sebagai implementasi fitur.
+
+### 16.3 Kriteria selesai
+
+Roadmap hanya boleh dinyatakan selesai jika setiap paket memiliki:
+- acceptance criteria yang eksplisit dan dipenuhi;
+- audit pemanggil, dependency, aliran data, efek samping, lifecycle, concurrency, serta kompatibilitas yang relevan;
+- tes perilaku dan regression tests yang bermakna, termasuk skenario batas dan kegagalan;
+- implementasi terintegrasi tanpa TODO/blocker kritis yang disembunyikan;
+- diff final yang ditinjau dan commit yang dapat ditelusuri;
+- hasil Release workflow pada commit final, termasuk tes, validasi ABI/ELF ARMv7, packaging, dan signing sesuai baseline proyek.
+
+Laporan akhir harus mencantumkan bukti tiap paket, commit SHA, workflow run, hasil tes, artifact, checksum, serta klasifikasi instalasi APK sesuai Bagian 14. Keberhasilan CI tidak boleh disamakan dengan validasi perangkat fisik.
+
+### 16.4 Larangan dan pengelolaan blocker
+
+- Tidak boleh mengorbankan keamanan, integritas data, kompatibilitas API 27/ARMv7, identitas paket, atau signing demi mengejar target satu sesi.
+- Tidak boleh menurunkan atau menghapus tes untuk membuat workflow hijau.
+- Tidak boleh membuat patch spekulatif, mengklaim paket selesai dari inspeksi parsial, atau menyamakan rencana dengan hasil.
+- Jika blocker teknis/infrastruktur nyata mencegah penyelesaian, CIPHER wajib menginvestigasi dan menangani blocker dalam ruang lingkup kewenangan, lalu melaporkan bukti serta bagian yang benar-benar terhalang. Jangan mengarang keberhasilan atau menyatakan roadmap tuntas sebelum seluruh kriteria dipenuhi.
+- Perlindungan HP CHIEF tetap mutlak: seluruh build, compile, dan pengujian berat dilakukan di CI/lingkungan remote; jangan membebani Samsung Android 8.1/Termux.
+- Pertahankan branch resmi ARMv7, package ID, release signing, secrets, dan baseline stabil.
+
+**Instruksi pemilik proyek:** tujuh paket wajib dituntaskan sebagai satu paket utuh dalam satu sesi engineering pasca-Build #339. Tidak ada penundaan yang disengaja, pemecahan menjadi beberapa rilis, atau pengurangan ruang lingkup. Prinsip ini tetap berlaku sampai penyelesaian dibuktikan dan dicatat.
