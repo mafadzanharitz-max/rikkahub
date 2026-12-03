@@ -109,3 +109,28 @@ Verified against live HEAD `dac1b8358c28362dd6aaa8c09ec18d26f6bf6796` (branch re
 2. First design a shared routing contract that explicitly handles selected provider, provider overwrite, candidate enablement/credentials, model identity/capabilities, request mode, and usage attribution. Do not infer equivalent models solely from matching `modelId`.
 3. Audit every direct `generateText`/ `streamText` app call site and the UI/settings persistence surface before adding any opt-in setting or routing policy.
 4. Continue the remaining roadmap tracks before source implementation; no track is complete solely because its foundational component exists.
+
+
+## 2026-12-04 continuation — Knowledge / Search / database runtime audit
+
+Verified source evidence on the same official branch (application source has not changed since the preceding audit):
+
+- `AppDatabase` is schema version 37 and declares Knowledge source/chunk entities. `AppDatabaseFactory` manually registers `Migration_34_35`, `Migration_35_36`, and `Migration_36_37`; these are not omitted from the live factory despite not being declared as Room auto-migrations.
+- `Migration_35_36` creates `knowledge_sources` and `knowledge_chunks` with indexes and a source foreign key. `Migration_36_37` adds `scope_key`, backfills it from nullable `workspace_id`, and replaces the global source-URI unique index with a unique `(scope_key, source_uri)` index.
+- On database open, `AppDatabaseFactory` creates the message and Knowledge FTS tables. `KnowledgeFtsManager` creates `knowledge_chunks_fts` with FTS5 and tokenizer `simple`.
+- The database uses `RequerySQLiteOpenHelperFactory` and loads a native extension named `libsimple` from the app native-library directory. The app Gradle file declares the Requery SQLite Android dependency. This makes the actual packaged ARMv7 SQLite/FTS extension a runtime-critical dependency.
+- `KnowledgeIngestionService` supports PDF, DOCX, PPTX, EPUB and a defined set of text/code formats; enforces a 64 MiB source limit, caps at 2,000 chunks per source, chunks around 1,200 characters with 160-character overlap, and validates managed Chat attachment paths under the upload directory. Chat attachment sources are scoped to their originating conversation.
+- `KnowledgeRepository` uses Room transactions for workspace and conversation index publication, source revision replacement, FTS/chunk updates, workspace deletion, and chat-file source deletion. It uses expected previous revision checks to reject stale concurrent publication.
+- Existing Knowledge tests include chunking, revision, scope-key and workspace-lifecycle tests. `scripts/ci/test_knowledge_scope_sql.py` extracts the search SQL and runs it against host Python SQLite/FTS5 fixtures for workspace, global and conversation isolation plus pending/failed exclusion.
+- The Android instrumentation migration tests found in the source tree cover migrations 11→12, 30→31 and 32→33. No dedicated instrumentation test for Knowledge migrations 35→36 / 36→37 or actual ARMv7 Requery FTS5 runtime was found in the inspected tree. This is an evidence gap, not proof the migration/runtime is broken.
+- `SearchTools.kt` exposes `search_web` and `scrape_web`. Multi-search is used only when enabled and at least two explicitly selected providers exist. The tool description prescribes citation markers and instructs the model to inspect title, URL, publication date and content; `MultiSearchEngine` aggregates provider names in result sources and combines highlights. End-to-end citation rendering, provenance integrity and UI navigation still require audit.
+- `SearchVM` is the local conversation-message search screen (scope by current/all assistants, relevance/date sort, debounced query, index rebuild); this is distinct from external web-search routing.
+- No app source code was modified and no CI workflow was triggered during this audit. No Android runtime, rollback, or device test is claimed.
+
+### Knowledge / Search audit decisions
+
+1. Treat FTS5 + `libsimple` packaging and runtime on ARMv7/API 27 as an explicit acceptance gate; host Python SQLite tests alone are insufficient.
+2. Add migration/instrumentation coverage for 35→36→37 and transactional rollback/recovery only after constructing a faithful Requery SQLite test fixture and verifying the CI emulator/device ABI can execute it.
+3. Test indexing failure and stale-revision races while confirming the previous indexed revision remains searchable; test physical file deletion and Knowledge metadata cleanup as one lifecycle.
+4. Trace the full search result path from provider response through tool JSON, conversation rendering, citation tap/navigation and source attribution before changing citation or ranking behavior.
+5. Continue the remaining tracks: Workflow Engine/A2A symbol and runtime audit, MCP tool authorization enforcement, privacy/consent, API 27 guards, and full UX/control-plane integration.
