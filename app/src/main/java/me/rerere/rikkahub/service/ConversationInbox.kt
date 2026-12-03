@@ -56,8 +56,10 @@ internal fun unreferencedAttachmentUrls(
     conversations: List<Conversation>,
     pendingMessages: List<QueuedMessage>,
 ): Set<String> {
-    val retainedUrls = conversations.flatMap { it.files }.mapTo(HashSet()) { it.toString() } +
-        pendingMessages.flatMap { it.parts }.localFileUrls()
+    val retainedUrls = conversations
+        .flatMap { conversation -> conversation.messageNodes.flatMap { node -> node.messages } }
+        .flatMap { message -> message.parts }
+        .localFileUrls() + pendingMessages.flatMap { it.parts }.localFileUrls()
     return candidates - retainedUrls
 }
 
