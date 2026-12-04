@@ -247,3 +247,11 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 2. Check the SQLite amalgamation download's integrity controls. The vendored Gradle task still downloads the official 3.50.4 archive over HTTPS; verify whether a pinned SHA-256 can be added without changing the upstream SQLite version.
 3. Review JNI edge cases and test failure paths, including extension load failure and whether extension loading is disabled after every attempt.
 4. Recheck the latest branch HEAD before further edits; at this checkpoint it is `781f2b933131a2a8f1a101e6cfe43c10b4b221be`.
+
+### Follow-up verification — latest Release run
+
+- Run #343 also completed the full Release pipeline after the workflow-only change, not merely the instrumentation source compilation.
+- Release APK: 15.40 MiB; 13 ARMv7 ELF native libraries validated; APK v2 signature and permanent certificate fingerprint passed.
+- Release artifact: `RikkaHub-3.3.0-ARMv7a-release`, artifact ID `15801933813`, size 15,248,987 bytes. Uploaded archive SHA-256: `96d492e2575d229131d3407b5af8941e925562179a54029ba7f8bcf077a4a586`.
+- Run #343 still did not execute `SQLiteExtensionSecurityTest`; only `:sqlite-android:compileDebugAndroidTestJavaWithJavac` compiled it. Runtime behavior remains unverified.
+- The handoff update itself is recorded in commit `a35e6db02459c6d4607a091ebba1e20a3026880e`. Recheck the live branch HEAD before any subsequent action.
