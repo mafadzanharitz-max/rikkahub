@@ -222,6 +222,7 @@ jobs:
             :search:testDebugUnitTest :speech:testDebugUnitTest \
             :ui:testDebugUnitTest :web:testDebugUnitTest \
             :workspace:testDebugUnitTest :terminal:testDebugUnitTest \
+            :sqlite-android:compileDebugAndroidTestJavaWithJavac \
             --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
       - name: Upload unit test diagnostics
         if: always()
