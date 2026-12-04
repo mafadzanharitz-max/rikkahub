@@ -93,6 +93,12 @@ jobs:
         run: python3 scripts/ci/patch-armv7-updater.py
       - name: Install pinned Android SDK, NDK and CMake
         run: python3 scripts/ci/setup-android.py
+      - name: Export ANDROID_HOME for subsequent steps
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME:-/usr/lib/android-sdk}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-/usr/lib/android-sdk}" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" || echo "WARNING: sdkmanager not found at expected path"
       - name: Install Android emulator and system image
         run: |
           "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "system-images;android-27;default;armeabi-v7a"
