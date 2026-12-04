@@ -1,0 +1,68 @@
+plugins {
+    id "com.android.library"
+    id "de.undercouch.download" version "5.6.0"
+}
+
+android {
+    namespace "io.requery.android.sqlite"
+    compileSdk {
+        version = release(36)
+    }
+    ndkVersion "28.2.13676358"
+
+    defaultConfig {
+        minSdk 21
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        consumerProguardFiles "proguard-rules.pro"
+        ndk {
+            abiFilters "armeabi-v7a"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    externalNativeBuild {
+        ndkBuild {
+            path "src/main/jni/Android.mk"
+        }
+    }
+
+    // Keep libsimple out of the AAR; include it only in the instrumentation APK.
+    sourceSets {
+        androidTest {
+            jniLibs.srcDir "$rootDir/app/src/main/jniLibs"
+        }
+    }
+}
+
+dependencies {
+    api "androidx.core:core:1.17.0"
+    api "androidx.sqlite:sqlite:2.4.0"
+    androidTestImplementation "androidx.test:core:1.7.0"
+    androidTestImplementation "androidx.test:runner:1.7.0"
+    androidTestImplementation "androidx.test:rules:1.7.0"
+    androidTestImplementation "androidx.test.ext:junit:1.3.0"
+}
+
+ext {
+    sqliteDistributionUrl = "https://www.sqlite.org/2025/sqlite-amalgamation-3500400.zip"
+}
+
+tasks.register("downloadSqlite", Download) {
+    src project.sqliteDistributionUrl
+    dest "src/main/jni/sqlite.zip"
+}
+
+tasks.register("installSqlite", Copy) {
+    dependsOn downloadSqlite
+    from zipTree(downloadSqlite.dest).matching {
+        include "*/sqlite3.*"
+        eachFile { it.setPath(it.getName()) }
+    }
+    into "src/main/jni/sqlite"
+}
+
+preBuild.dependsOn installSqlite

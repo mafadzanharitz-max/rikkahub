@@ -331,7 +331,7 @@ dependencies {
     implementation(libs.slf4j.android)
 
     // sqlite-android (requery SQLite for Android)
-    implementation(libs.sqlite.android)
+    implementation(project(":sqlite-android"))
 
     // modules
     implementation(project(":ai"))

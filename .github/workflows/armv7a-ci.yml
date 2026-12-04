@@ -26,6 +26,8 @@ jobs:
         run: python3 -m unittest discover -s scripts/ci -p 'test_verify_armv7_elf.py' -v
       - name: Test Knowledge FTS workspace scope SQL
         run: python3 -m unittest discover -s scripts/ci -p 'test_knowledge_scope_sql.py' -v
+      - name: Test SQLite extension-loading guard
+        run: python3 -m unittest discover -s scripts/ci -p 'test_sqlite_extension_security.py' -v
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
