@@ -213,3 +213,37 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - The CI mutates a runner-local copy of `fork/config.json` to NDK `28.2.13676358` before applying/building the overlay, aligning with the pinned sqlite-android toolchain. The external overlay's committed default config alone is not the effective workflow value.
 - Therefore the prior note that the checked-in Gradle ABI mismatch was a high-priority unresolved gate is superseded: the workflow has a deterministic, pinned ARMv7 overlay and strict final APK ABI validation. Actual validation still depends on a successful workflow for the exact source commit under review; source inspection alone does not certify a new artifact.
 - The CI's current release signing check also verifies APK v2 and the permanent certificate SHA-256. No signing configuration or secret was modified during this audit.
+
+## 2026-12-04 continuation — SQLite extension-loading hardening (implemented; runtime test pending)
+
+### Verified source finding
+
+- The pinned dependency `requery/sqlite-android` at upstream commit `80cedc8888df2fe1d22d7f9bf8d9287f621624be` used `sqlite3_enable_load_extension(db, 1)` inside JNI `nativeLoadExtension()`. That API enables both the C extension loader and SQL `load_extension()` function.
+- The same JNI function declared `char* errorMessage` without initialization, then used it on a failure path even if SQLite had not allocated an error string.
+- SQLite documents `sqlite3_db_config(db, SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION, ...)` as the safer control when only the C API should be enabled and SQL `load_extension()` should remain unavailable.
+
+### Changes committed
+
+- Commit `1fecc10dce83e5fbedbe8bd54a5d9b2d0534120d` on `hardening/rootfs-transactional-install` vendors the pinned Requery Android library source under `third_party/sqlite-android`, preserves its Apache-2.0 license and records upstream provenance.
+- The vendored Gradle module is scoped to `armeabi-v7a`; the app now depends on the local module instead of the JitPack artifact. The SQLite amalgamation remains version 3.50.4, matching the pinned upstream build.
+- JNI extension loading now uses `sqlite3_db_config(SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION, 1)`, invokes `sqlite3_load_extension()`, then disables the C API loading option. SQL `load_extension()` is not intentionally exposed.
+- The native error pointer is initialized and error formatting falls back to `sqlite3_errmsg()` when no allocated extension error string exists.
+- Added `SQLiteExtensionSecurityTest` to exercise loading the configured `libsimple.so`, FTS5 tokenizer `simple`, and rejection of SQL `load_extension(?)`.
+- Added a Python source guard `scripts/ci/test_sqlite_extension_security.py`.
+- Follow-up workflow-only commit `781f2b933131a2a8f1a101e6cfe43c10b4b221be` adds compilation of the Android instrumentation test source to the existing CI Gradle test command. No app Debug APK packaging task was added.
+
+### CI evidence
+
+- Run #342: [GitHub Actions](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/47252003469), run ID `47252003469`, source commit `1fecc10dce83e5fbedbe8bd54a5d9b2d0534120d`, conclusion `success`.
+- Run #342 passed the new Python source guard, existing JVM tests, Release APK build, ARMv7 ELF validation and permanent signing-certificate check. The vendored SQLite native module task `:sqlite-android:buildNdkBuildRelease[armeabi-v7a]` completed.
+- Release APK audit: 15.40 MiB; 13 native libraries validated as ELF32 little-endian ARMv7. APK Signature Scheme v2 passed; certificate SHA-256 remained `e03d78eb2eaffe01a278f6d755698065bea6030d7f7ca937ec556345de1b3987`.
+- Artifact: `RikkaHub-3.3.0-ARMv7a-release`, artifact ID `15801669071`, uploaded 2026-12-04T02:40:51Z. Archive SHA-256: `fd60564c44ea38396769e2770f943b6b6f99c15b2608f3814c92c8533ad06453`.
+- Run #343: [GitHub Actions](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/47252062918), run ID `47252062918`, workflow-only commit `781f2b933131a2a8f1a101e6cfe43c10b4b221be`, conclusion `success`. It passed the new Python source guard and compiled `:sqlite-android:compileDebugAndroidTestJavaWithJavac`.
+- These runs establish native compilation, Release packaging/signing, source-guard execution and instrumentation-test Java compilation. They do **not** establish execution of the Android instrumentation test on a device/emulator, nor prove runtime SQL extension rejection on ARMv7 API 27.
+
+### Remaining risks / next verification
+
+1. Run a supported runtime test for `SQLiteExtensionSecurityTest`. Current CI has not executed it. Do not describe runtime behavior as verified until an emulator/device test actually runs.
+2. Check the SQLite amalgamation download's integrity controls. The vendored Gradle task still downloads the official 3.50.4 archive over HTTPS; verify whether a pinned SHA-256 can be added without changing the upstream SQLite version.
+3. Review JNI edge cases and test failure paths, including extension load failure and whether extension loading is disabled after every attempt.
+4. Recheck the latest branch HEAD before further edits; at this checkpoint it is `781f2b933131a2a8f1a101e6cfe43c10b4b221be`.
