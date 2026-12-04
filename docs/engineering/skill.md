@@ -291,4 +291,4 @@ Aturan komunikasi ini WAJIB dan berlaku pada seluruh percakapan, checkpoint, lap
 - Setiap checkpoint menyebutkan kondisi terverifikasi, masalah/risiko, perubahan yang benar-benar dilakukan, bukti commit/tes/workflow bila ada, dan satu langkah berikutnya yang paling relevan.
 - Perlindungan perangkat CHIEF 😎 tetap mutlak: seluruh build, compile, instalasi dependensi, dan pengujian berat dilakukan di lingkungan remote; jangan membebani Samsung Android 8.1/Termux.
 
-**Keputusan CHIEF 😎:** instruksi lama yang mewajibkan pengerjaan "sekaligus", "WAJIB SEKALIGUS", satu sesi, atau satu paket/rilis untuk seluruh roadmap dicabut. Pedoman kerja yang berlaku adalah pengerjaan bertahap, satu unit tugas per giliran, dengan checkpoint sebelum melanjutkan.
+**Keputusan CHIEF 😎:** instruksi lama yang mewajibkan seluruh roadmap diselesaikan dalam satu sesi atau satu paket/rilis dicabut. Pedoman kerja yang berlaku adalah pengerjaan bertahap, satu unit tugas per giliran, dengan checkpoint sebelum melanjutkan.
