@@ -65,6 +65,7 @@ fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
     val deleteFailureMessage = stringResource(R.string.knowledge_page_delete_failed)
     val reindexSuccessMessage = stringResource(R.string.knowledge_page_reindex_success)
     val reindexFailureMessage = stringResource(R.string.knowledge_page_reindex_failed)
+    var isReconciling by remember { mutableStateOf(false) }
     var reindexingSourceId by remember { mutableStateOf<String?>(null) }
     var deleteTarget by remember { mutableStateOf<KnowledgeSourceEntity?>(null) }
     var isDeleting by remember { mutableStateOf(false) }
@@ -94,6 +95,13 @@ fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
                 actions = {
                     Row {
                         TextButton(onClick = { showRemoteImport = true }) { Text("Import URL / GitHub") }
+                        TextButton(enabled = !isReconciling, onClick = {
+                            isReconciling = true
+                            vm.reconcile { ok ->
+                                isReconciling = false
+                                coroutineScope.launch { snackbarHostState.showSnackbar(if (ok) "Knowledge reconciled" else "Knowledge reconciliation failed") }
+                            }
+                        }) { Text(if (isReconciling) "Reconciling…" else "Reconcile") }
                         TextButton(onClick = { documentPicker.launch(arrayOf("*/*")) }) { Text("Import file") }
                         TextButton(onClick = { showManualImport = true }) { Text("Add manually") }
                     }
@@ -321,7 +329,7 @@ private fun KnowledgeSourceItem(
                 }
             }
             if (
-                (source.workspaceId != null || source.scopeKey.startsWith("conversation:") || source.sourceUri.startsWith("content://") || source.sourceUri.startsWith("https://") || source.sourceUri.startsWith("github://")) &&
+                (source.workspaceId != null || source.scopeKey.startsWith("conversation:") || source.sourceUri.startsWith("manual://") || source.sourceUri.startsWith("content://") || source.sourceUri.startsWith("https://") || source.sourceUri.startsWith("github://")) &&
                 source.status != KnowledgeRepositoryStatus.UNSUPPORTED
             ) {
                 TextButton(

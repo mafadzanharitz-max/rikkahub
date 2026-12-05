@@ -227,6 +227,9 @@ class KnowledgeLifecycleCoordinatorImpl(
                 knowledgeIngestionService.reindexWorkspaceSource(source)
             }
         }
+        if (source.sourceUri.startsWith("manual://")) {
+            return knowledgeIngestionService.reindexManualSource(source)
+        }
         if (source.sourceUri.startsWith("content://")) {
             return knowledgeIngestionService.reindexImportedDocument(source)
         }

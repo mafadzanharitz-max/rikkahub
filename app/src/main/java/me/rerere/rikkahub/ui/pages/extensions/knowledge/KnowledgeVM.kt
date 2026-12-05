@@ -62,6 +62,7 @@ class KnowledgeVM(
 
     fun deleteSource(sourceId: String, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
+            val source = repository.getSource(sourceId)
             val deleted = try {
                 repository.deleteSource(sourceId)
             } catch (e: CancellationException) {
@@ -69,7 +70,15 @@ class KnowledgeVM(
             } catch (_: Exception) {
                 false
             }
+            if (deleted && source != null) ingestionService.deleteManualSourceFile(source)
             onResult(deleted)
+        }
+    }
+
+    fun reconcile(onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching { lifecycleCoordinator.reconcile() }.isSuccess
+            onResult(result)
         }
     }
 }

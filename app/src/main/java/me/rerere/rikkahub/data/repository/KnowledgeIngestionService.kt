@@ -134,39 +134,35 @@ class KnowledgeIngestionService(
         require(cleanContent.isNotBlank()) { "Knowledge text cannot be empty" }
         require(cleanContent.length <= MAX_TEXT_FILE_BYTES) { "Knowledge text exceeds the 2 MiB limit" }
         require('\u0000' !in cleanContent) { "Knowledge text contains invalid null characters" }
-        val bytes = cleanContent.toByteArray(Charsets.UTF_8)
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-            .joinToString("") { "%02x".format(it) }
         val id = UUID.randomUUID().toString()
-        val now = System.currentTimeMillis()
-        val source = KnowledgeSourceEntity(
-            id = id,
-            sourceUri = "manual://$id",
-            workspaceId = null,
-            scopeKey = "",
-            displayName = cleanTitle,
-            mimeType = "text/plain",
-            sizeBytes = bytes.size.toLong(),
-            contentSha256 = digest,
-            status = KnowledgeRepository.STATUS_PENDING,
-            indexedAt = null,
-            errorMessage = null,
-            createdAt = now,
-            updatedAt = now,
-        )
-        knowledgeRepository.saveSource(source)
+        val sourceFile = File(context.filesDir, "knowledge_manual/$id.txt")
+        sourceFile.parentFile?.mkdirs()
+        sourceFile.writeText(cleanContent, Charsets.UTF_8)
         try {
-            val chunks = chunkKnowledgeText(id, cleanContent)
-            check(knowledgeRepository.replaceIndexedContent(source, chunks)) {
-                "Manual Knowledge source changed before indexing completed"
-            }
-            knowledgeRepository.getSource(id) ?: error("Manual Knowledge source disappeared")
-        } catch (error: CancellationException) {
-            throw error
+            indexExternalText("manual://$id", cleanTitle, "text/plain", cleanContent)
         } catch (error: Exception) {
-            knowledgeRepository.markIndexingFailed(source, error.message ?: "Manual Knowledge indexing failed")
+            sourceFile.delete()
             throw error
         }
+    }
+
+    suspend fun reindexManualSource(source: KnowledgeSourceEntity): KnowledgeSourceEntity = withContext(Dispatchers.IO) {
+        require(source.sourceUri.startsWith("manual://")) { "Source is not a manual Knowledge note" }
+        val id = source.sourceUri.removePrefix("manual://")
+        require(id.matches(Regex("[A-Za-z0-9-]{36}"))) { "Invalid manual Knowledge source ID" }
+        val sourceFile = File(context.filesDir, "knowledge_manual/$id.txt").canonicalFile
+        val manualDirectory = File(context.filesDir, "knowledge_manual").canonicalFile
+        require(sourceFile.parentFile == manualDirectory && sourceFile.isFile) { "Manual Knowledge content is missing" }
+        indexExternalText(source.sourceUri, source.displayName, "text/plain", sourceFile.readText(Charsets.UTF_8))
+    }
+
+    fun deleteManualSourceFile(source: KnowledgeSourceEntity) {
+        if (!source.sourceUri.startsWith("manual://")) return
+        val id = source.sourceUri.removePrefix("manual://")
+        if (!id.matches(Regex("[A-Za-z0-9-]{36}"))) return
+        val directory = File(context.filesDir, "knowledge_manual").canonicalFile
+        val file = File(directory, "$id.txt").canonicalFile
+        if (file.parentFile == directory) file.delete()
     }
 
     suspend fun importRemoteSource(rawUrl: String): KnowledgeSourceEntity = withContext(Dispatchers.IO) {
