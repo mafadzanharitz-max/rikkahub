@@ -87,7 +87,7 @@ fun createSearchTools(settings: Settings): Set<Tool> {
                         properties = buildJsonObject {
                             put("query", buildJsonObject {
                                 put("type", "string")
-                                put("description", SEARCH_QUERY_DESCRIPTION)
+                                put("description", "Concise search keywords. Preserve proper nouns and technical terms; prefer the language used by authoritative sources.")
                             })
                         },
                         required = listOf("query"),
