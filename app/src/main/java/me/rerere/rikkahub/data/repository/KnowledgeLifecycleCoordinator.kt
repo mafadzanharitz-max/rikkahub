@@ -232,10 +232,13 @@ class KnowledgeLifecycleCoordinatorImpl(
         return knowledgeRepository.searchGuarded(query, workspaceId, limit, conversationId)
     }
 
-    override suspend fun reconcile(): ReconcileResult {
+    override suspend fun reconcile(): KnowledgeLifecycleCoordinator.ReconcileResult {
         return withContext(Dispatchers.IO) {
             val result = knowledgeRepository.reconcile(context)
-            ReconcileResult(result.cleanedSources, result.orphanedManagedFiles)
+            KnowledgeLifecycleCoordinator.ReconcileResult(
+                result.cleanedSources,
+                result.orphanedManagedFiles
+            )
         }
     }
 }
