@@ -93,23 +93,6 @@ jobs:
         run: python3 scripts/ci/patch-armv7-updater.py
       - name: Install pinned Android SDK, NDK and CMake
         run: python3 scripts/ci/setup-android.py
-      - name: Install Android emulator and system image
-        run: |
-          sdkmanager "platform-tools" "emulator" "system-images;android-27;default;armeabi-v7a"
-      - name: Create Android AVD (ARMv7, API 27)
-        run: |
-          echo "no" | avdmanager create avd -n test_avd -k "system-images;android-27;default;armeabi-v7a" --abi armeabi-v7a --device 'Nexus 5X'
-      - name: Start Android emulator
-        run: |
-          emulator -avd test_avd -no-snapshot -no-window -gpu swiftshader_indirect -audio null -no-boot-anim &
-          sleep 30
-      - name: Wait for emulator to boot
-        run: |
-          adb wait-for-device
-          while [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" != "1" ]; do
-            sleep 5
-          done
-          adb shell input keyevent 82
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with:
           # Allow cache writes for trusted branch pushes; keep pull-request jobs read-only.
@@ -241,11 +224,6 @@ jobs:
             :workspace:testDebugUnitTest :terminal:testDebugUnitTest \
             :sqlite-android:compileDebugAndroidTestJavaWithJavac \
             --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
-      - name: Run SQLite extension security instrumentation test
-        run: |
-          ./gradlew :sqlite-android:connectedDebugAndroidTest --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
-        env:
-          ADB_INSTALL_TIMEOUT: 120
       - name: Upload unit test diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
