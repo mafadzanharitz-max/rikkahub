@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.data.repository
 
+import android.content.Context
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.Dispatchers
@@ -11,6 +12,7 @@ import me.rerere.rikkahub.data.db.entity.KnowledgeSourceEntity
 import me.rerere.rikkahub.data.db.entity.ManagedFileEntity
 import me.rerere.rikkahub.data.db.fts.buildFtsMatchQuery
 import me.rerere.rikkahub.data.db.fts.buildFtsFallbackMatchQuery
+import java.io.File
 
 internal fun knowledgeScopeKey(workspaceId: String?): String = workspaceId.orEmpty()
 
@@ -80,6 +82,7 @@ class KnowledgeRepository(
     private val managedFileDao = database.managedFileDao()
     private val db: SupportSQLiteDatabase
         get() = database.openHelper.writableDatabase
+    private val appContext: Context = database.openHelper.context
 
     fun observeSources(): Flow<List<KnowledgeSourceEntity>> = sourceDao.observeAll()
 
@@ -556,9 +559,9 @@ class KnowledgeRepository(
 
             // 3. Clean up managed_files rows where physical file is gone
             val allManagedFiles = managedFileDao.getAll()
+            val filesDir = appContext.filesDir
             allManagedFiles.forEach { entity ->
-                val file = File(database.openHelper.writableDatabase.path).parentFile?.resolve(entity.relativePath)
-                    ?: File(entity.relativePath) // fallback, will not exist
+                val file = File(filesDir, entity.relativePath)
                 if (!file.exists()) {
                     managedFileDao.deleteById(entity.id)
                     orphanedManagedFiles++
