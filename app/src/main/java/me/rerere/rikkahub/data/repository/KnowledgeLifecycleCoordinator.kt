@@ -230,6 +230,9 @@ class KnowledgeLifecycleCoordinatorImpl(
         if (source.sourceUri.startsWith("content://")) {
             return knowledgeIngestionService.reindexImportedDocument(source)
         }
+        if (source.sourceUri.startsWith("https://") || source.sourceUri.startsWith("github://")) {
+            return knowledgeIngestionService.reindexRemoteSource(source)
+        }
         val conversationId = source.scopeKey
             .takeIf { it.startsWith("conversation:") }
             ?.removePrefix("conversation:")

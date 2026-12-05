@@ -26,6 +26,10 @@ class KnowledgeVM(
         viewModelScope.launch { settingsStore.update { it.copy(knowledgeEnabled = enabled) } }
     }
 
+    fun importRemoteSource(url: String, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch { onResult(runCatching { ingestionService.importRemoteSource(url) }.map { Unit }) }
+    }
+
     fun importDocument(uri: Uri, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
             onResult(runCatching { ingestionService.importDocument(uri) }.map { Unit })

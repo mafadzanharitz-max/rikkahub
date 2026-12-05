@@ -3,6 +3,14 @@ package me.rerere.rikkahub.data.repository
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.text.Html
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import me.rerere.rikkahub.data.ai.mcp.McpOAuthNetworkPolicy
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.TimeUnit
 import android.util.Log
 import android.webkit.MimeTypeMap
 import kotlinx.coroutines.CancellationException
@@ -116,6 +124,9 @@ class KnowledgeIngestionService(
     private val filesManager: FilesManager,
 ) {
     private val cacheDir = File(context.cacheDir, "knowledge_ingestion")
+    private val remoteImportClient = McpOAuthNetworkPolicy.newPublicOnlyClient(
+        OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(60, TimeUnit.SECONDS).build()
+    )
 
     suspend fun importManualText(title: String, content: String): KnowledgeSourceEntity = withContext(Dispatchers.IO) {
         val cleanTitle = title.trim().ifBlank { "Manual note" }.take(180)
@@ -157,6 +168,114 @@ class KnowledgeIngestionService(
             throw error
         }
     }
+
+    suspend fun importRemoteSource(rawUrl: String): KnowledgeSourceEntity = withContext(Dispatchers.IO) {
+        val url = rawUrl.trim().toHttpUrlOrNull() ?: error("Enter a valid HTTPS URL")
+        require(url.isHttps && url.username.isEmpty() && url.password.isEmpty()) { "Only public HTTPS URLs are supported" }
+        if (url.host.equals("github.com", ignoreCase = true) && url.pathSegments.size >= 2) {
+            return@withContext importGitHubRepository(url)
+        }
+        val (body, mimeType) = fetchRemoteText(url, "text/html,text/plain,application/xhtml+xml")
+        val text = if (mimeType.contains("html", ignoreCase = true)) Html.fromHtml(body, Html.FROM_HTML_MODE_COMPACT).toString() else body
+        val pathName = url.encodedPath.substringAfterLast('/').takeIf { it.isNotBlank() } ?: url.host
+        indexExternalText(url.toString(), pathName, mimeType, text)
+    }
+
+    suspend fun reindexRemoteSource(source: KnowledgeSourceEntity): KnowledgeSourceEntity = when {
+        source.sourceUri.startsWith("github://") -> {
+            val parts = source.sourceUri.removePrefix("github://").split('/')
+            require(parts.size == 2) { "Invalid GitHub Knowledge source" }
+            importGitHubRepository(("https://github.com/" + parts[0] + "/" + parts[1]).toHttpUrlOrNull()!!)
+        }
+        source.sourceUri.startsWith("https://") -> importRemoteSource(source.sourceUri)
+        else -> error("Unsupported remote Knowledge source")
+    }
+
+    private suspend fun importGitHubRepository(url: HttpUrl): KnowledgeSourceEntity {
+        val owner = url.pathSegments[0]
+        val repository = url.pathSegments[1].removeSuffix(".git")
+        require(owner.matches(Regex("[A-Za-z0-9_.-]{1,100}")) && repository.matches(Regex("[A-Za-z0-9_.-]{1,100}"))) {
+            "Invalid GitHub repository URL"
+        }
+        val apiUrl = ("https://api.github.com/repos/" + owner + "/" + repository + "/readme").toHttpUrlOrNull()
+            ?: error("Invalid GitHub README endpoint")
+        val (text, mimeType) = fetchRemoteText(apiUrl, "application/vnd.github.raw+json")
+        indexExternalText("github://" + owner + "/" + repository, "$owner/$repository README", mimeType, text)
+    }
+
+    private fun fetchRemoteText(url: HttpUrl, accept: String): Pair<String, String> {
+        var current = url
+        var redirects = 0
+        while (true) {
+            require(current.isHttps && current.username.isEmpty() && current.password.isEmpty()) { "Remote imports must remain on HTTPS" }
+            val request = Request.Builder().url(current).header("Accept", accept)
+                .header("User-Agent", "RikkaHub-Knowledge-Importer").build()
+            val response = remoteImportClient.newCall(request).execute()
+            try {
+                if (response.isRedirect) {
+                    require(redirects < 5) { "Remote import exceeded the redirect limit" }
+                    val location = response.header("Location") ?: error("Redirect has no Location header")
+                    current = current.resolve(location) ?: error("Invalid redirect target")
+                    redirects++
+                    continue
+                }
+                if (!response.isSuccessful) error("Remote import failed with HTTP " + response.code)
+                val body = response.body ?: error("Remote response is empty")
+                val mime = body.contentType()?.toString().orEmpty()
+                require(mime.contains("text/", true) || mime.contains("html", true) ||
+                    mime.contains("json", true) || mime.contains("github.raw", true) || mime.isBlank()) {
+                    "Remote URL did not return a text document"
+                }
+                val output = ByteArrayOutputStream()
+                body.byteStream().use { input ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= MAX_REMOTE_TEXT_BYTES) { "Remote document exceeds the 2 MiB import limit" }
+                        output.write(buffer, 0, count)
+                    }
+                }
+                val charset = body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+                return output.toByteArray().toString(charset) to mime
+            } finally {
+                response.close()
+            }
+        }
+    }
+
+    private suspend fun indexExternalText(sourceUri: String, displayName: String, mimeType: String, rawText: String): KnowledgeSourceEntity =
+        withContext(Dispatchers.IO) {
+            val text = rawText.trim()
+            require(text.isNotBlank()) { "No readable text was found at the source URL" }
+            require(text.length <= MAX_TEXT_FILE_BYTES) { "Imported text exceeds the 2 MiB limit" }
+            require('\u0000' !in text) { "Imported text contains invalid null characters" }
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            val sha256 = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            val existing = knowledgeRepository.getSourceByUri(sourceUri)
+            if (existing?.contentSha256 == sha256 && existing.status == KnowledgeRepository.STATUS_INDEXED) return@withContext existing
+            val now = System.currentTimeMillis()
+            val source = KnowledgeSourceEntity(
+                id = existing?.id ?: UUID.randomUUID().toString(), sourceUri = sourceUri,
+                workspaceId = null, scopeKey = "", displayName = displayName.take(180),
+                mimeType = mimeType.ifBlank { "text/plain" }, sizeBytes = bytes.size.toLong(),
+                contentSha256 = sha256, status = KnowledgeRepository.STATUS_PENDING,
+                indexedAt = null, errorMessage = null, createdAt = existing?.createdAt ?: now, updatedAt = now,
+            )
+            knowledgeRepository.saveSource(source)
+            try {
+                val chunks = chunkKnowledgeText(source.id, text)
+                check(knowledgeRepository.replaceIndexedContent(source, chunks)) { "Remote Knowledge source changed before indexing completed" }
+                knowledgeRepository.getSource(source.id) ?: error("Remote Knowledge source disappeared")
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                knowledgeRepository.markIndexingFailed(source, error.message ?: "Remote Knowledge indexing failed")
+                throw error
+            }
+        }
 
     suspend fun importDocument(uri: Uri): KnowledgeSourceEntity = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
@@ -475,6 +594,7 @@ class KnowledgeIngestionService(
         private const val TAG = "KnowledgeIngestionService"
         private const val MAX_INDEX_FILE_BYTES = 64L * 1024 * 1024
         private const val MAX_TEXT_FILE_BYTES = 2L * 1024 * 1024
+        private const val MAX_REMOTE_TEXT_BYTES = 2 * 1024 * 1024
         private val TEXT_EXTENSIONS = KNOWLEDGE_SUPPORTED_EXTENSIONS - setOf("pdf", "docx", "pptx", "epub")
     }
 }

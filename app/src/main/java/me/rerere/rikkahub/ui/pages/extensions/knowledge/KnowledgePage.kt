@@ -71,6 +71,8 @@ fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
     var showManualImport by remember { mutableStateOf(false) }
     var manualTitle by remember { mutableStateOf("") }
     var manualContent by remember { mutableStateOf("") }
+    var showRemoteImport by remember { mutableStateOf(false) }
+    var remoteUrl by remember { mutableStateOf("") }
     var isImporting by remember { mutableStateOf(false) }
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -91,6 +93,7 @@ fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
                 navigationIcon = { BackButton() },
                 actions = {
                     Row {
+                        TextButton(onClick = { showRemoteImport = true }) { Text("Import URL / GitHub") }
                         TextButton(onClick = { documentPicker.launch(arrayOf("*/*")) }) { Text("Import file") }
                         TextButton(onClick = { showManualImport = true }) { Text("Add manually") }
                     }
@@ -154,6 +157,28 @@ fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
                 }
             }
         }
+    }
+
+    if (showRemoteImport) {
+        AlertDialog(
+            onDismissRequest = { if (!isImporting) showRemoteImport = false },
+            title = { Text("Import from URL or GitHub") },
+            text = {
+                OutlinedTextField(value = remoteUrl, onValueChange = { remoteUrl = it },
+                    label = { Text("HTTPS URL or GitHub repository") }, singleLine = true)
+            },
+            confirmButton = {
+                TextButton(enabled = !isImporting && remoteUrl.isNotBlank(), onClick = {
+                    isImporting = true
+                    vm.importRemoteSource(remoteUrl) { result ->
+                        isImporting = false
+                        if (result.isSuccess) { showRemoteImport = false; remoteUrl = "" }
+                        coroutineScope.launch { snackbarHostState.showSnackbar(result.exceptionOrNull()?.message ?: "Remote source indexed") }
+                    }
+                }) { Text(if (isImporting) "Importing…" else "Import") }
+            },
+            dismissButton = { TextButton(enabled = !isImporting, onClick = { showRemoteImport = false }) { Text(stringResource(R.string.common_cancel)) } },
+        )
     }
 
     if (showManualImport) {
@@ -296,7 +321,7 @@ private fun KnowledgeSourceItem(
                 }
             }
             if (
-                (source.workspaceId != null || source.scopeKey.startsWith("conversation:")) &&
+                (source.workspaceId != null || source.scopeKey.startsWith("conversation:") || source.sourceUri.startsWith("content://") || source.sourceUri.startsWith("https://") || source.sourceUri.startsWith("github://")) &&
                 source.status != KnowledgeRepositoryStatus.UNSUPPORTED
             ) {
                 TextButton(
