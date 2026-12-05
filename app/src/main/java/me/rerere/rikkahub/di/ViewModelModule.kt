@@ -99,7 +99,7 @@ val viewModelModule = module {
             repository = get(),
             terminalSessionManager = get(),
             backgroundShellManager = get(),
-            knowledgeIngestionService = get(),
+            knowledgeLifecycleCoordinator = get(),
         )
     }
     viewModel<WorkspaceSshEditorVM> {
