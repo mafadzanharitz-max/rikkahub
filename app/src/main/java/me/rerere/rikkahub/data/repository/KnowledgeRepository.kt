@@ -572,6 +572,42 @@ class KnowledgeRepository(
         }
     }
 
+    /** Reconcile with explicit context (for coordinator). */
+    internal suspend fun reconcile(context: Context): ReconcileResult = withContext(Dispatchers.IO) {
+        return@withContext database.withTransaction {
+            var cleanedSources = 0
+            var orphanedManagedFiles = 0
+
+            val orphanedChatSources = sourceDao.getOrphanedChatSources()
+            orphanedChatSources.forEach { source ->
+                deleteFtsRowsForSource(source.id)
+                chunkDao.deleteBySource(source.id)
+                sourceDao.deleteById(source.id)
+                cleanedSources++
+            }
+
+            val orphanedWorkspaceSources = sourceDao.getOrphanedWorkspaceSources()
+            orphanedWorkspaceSources.forEach { source ->
+                deleteFtsRowsForSource(source.id)
+                chunkDao.deleteBySource(source.id)
+                sourceDao.deleteById(source.id)
+                cleanedSources++
+            }
+
+            val allManagedFiles = managedFileDao.getAll()
+            val filesDir = context.filesDir
+            allManagedFiles.forEach { entity ->
+                val file = File(filesDir, entity.relativePath)
+                if (!file.exists()) {
+                    managedFileDao.deleteById(entity.id)
+                    orphanedManagedFiles++
+                }
+            }
+
+            ReconcileResult(cleanedSources, orphanedManagedFiles)
+        }
+    }
+
     private fun simpleQuery(text: String): String =
         db.query("SELECT simple_query(?)", arrayOf(text)).use {
             if (it.moveToFirst()) it.getString(0).orEmpty() else ""
@@ -580,12 +616,20 @@ class KnowledgeRepository(
     private fun KnowledgeSourceEntity.withNormalizedScope(): KnowledgeSourceEntity =
         copy(scopeKey = workspaceId?.let(::knowledgeScopeKey) ?: scopeKey)
 
-    private fun deleteFtsRowsForSource(sourceId: String) {
+    /** Deletes FTS rows for a source. Internal for coordinator access. */
+    internal fun deleteFtsRowsForSource(sourceId: String) {
         db.execSQL(
             "DELETE FROM knowledge_chunks_fts WHERE source_id = ?",
             arrayOf(sourceId),
         )
     }
+
+    /** Builds workspace source URI. Internal for coordinator access. */
+    internal fun workspaceSourceUri(
+        workspaceId: String,
+        area: me.rerere.workspace.WorkspaceStorageArea,
+        path: String
+    ): String = "workspace://${workspaceId}/${area.name}/${path.trimStart('/')}"
 
     companion object {
         const val STATUS_PENDING = "PENDING"
