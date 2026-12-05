@@ -20,20 +20,64 @@ MIGRATIONS = ROOT / "app/src/main/java/me/rerere/rikkahub/data/db/migrations"
 
 def migration_statements(filename: str) -> list[str]:
     source = (MIGRATIONS / filename).read_text(encoding="utf-8")
-    calls = re.findall(r"db\\.execSQL\\(\\s*(.*?)\\s*\\)", source, flags=re.DOTALL)
-    if not calls:
+    marker = "db.execSQL("
+    expressions: list[str] = []
+    offset = 0
+
+    # Scan Kotlin call boundaries while respecting normal and triple-quoted strings.
+    while (start := source.find(marker, offset)) >= 0:
+        i = start + len(marker)
+        expression_start = i
+        depth = 1
+        in_string = False
+        in_raw_string = False
+        escaped = False
+        while i < len(source) and depth:
+            if in_raw_string:
+                if source.startswith('"""', i):
+                    in_raw_string = False
+                    i += 3
+                    continue
+                i += 1
+                continue
+            if in_string:
+                char = source[i]
+                if escaped:
+                    escaped = False
+                elif char == "\\\\":
+                    escaped = True
+                elif char == '"':
+                    in_string = False
+                i += 1
+                continue
+            if source.startswith('"""', i):
+                in_raw_string = True
+                i += 3
+                continue
+            char = source[i]
+            if char == '"':
+                in_string = True
+            elif char == '(':
+                depth += 1
+            elif char == ')':
+                depth -= 1
+            i += 1
+        if depth:
+            raise AssertionError(f"Unterminated db.execSQL call in {filename}")
+        expressions.append(source[expression_start:i - 1].strip())
+        offset = i
+
+    if not expressions:
         raise AssertionError(f"No db.execSQL calls found in {filename}")
 
     statements: list[str] = []
-    for expression in calls:
-        expression = expression.strip()
+    for expression in expressions:
         if expression.startswith('"""'):
             end = expression.find('"""', 3)
             if end < 0:
                 raise AssertionError(f"Unterminated Kotlin raw string in {filename}")
             statements.append(expression[3:end].strip())
             continue
-
         literals = re.findall(r'"(?:\\\\.|[^"\\\\])*"', expression)
         if not literals:
             raise AssertionError(f"Unsupported SQL expression in {filename}: {expression}")
@@ -62,15 +106,28 @@ class KnowledgeMigrationSqlTest(unittest.TestCase):
         self.connection.close()
 
     def _insert_source(self, source_id: str, uri: str, workspace_id: str | None) -> None:
-        self.connection.execute(
-            """
-            INSERT INTO knowledge_sources(
-                id, source_uri, workspace_id, display_name, mime_type, size_bytes,
-                content_sha256, status, indexed_at, error_message, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, 'text/plain', 1, 'sha256', 'INDEXED', NULL, NULL, 1, 1)
-            """,
-            (source_id, uri, workspace_id, source_id),
-        )
+        columns = {row[1] for row in self.connection.execute("PRAGMA table_info(knowledge_sources)")}
+        if "scope_key" in columns:
+            self.connection.execute(
+                """
+                INSERT INTO knowledge_sources(
+                    id, source_uri, workspace_id, display_name, mime_type, size_bytes,
+                    content_sha256, status, indexed_at, error_message, created_at, updated_at,
+                    scope_key
+                ) VALUES (?, ?, ?, ?, 'text/plain', 1, 'sha256', 'INDEXED', NULL, NULL, 1, 1, ?)
+                """,
+                (source_id, uri, workspace_id, source_id, workspace_id or ""),
+            )
+        else:
+            self.connection.execute(
+                """
+                INSERT INTO knowledge_sources(
+                    id, source_uri, workspace_id, display_name, mime_type, size_bytes,
+                    content_sha256, status, indexed_at, error_message, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, 'text/plain', 1, 'sha256', 'INDEXED', NULL, NULL, 1, 1)
+                """,
+                (source_id, uri, workspace_id, source_id),
+            )
 
     def test_35_to_36_creates_expected_knowledge_tables_and_indexes(self) -> None:
         tables = {
@@ -105,9 +162,7 @@ class KnowledgeMigrationSqlTest(unittest.TestCase):
 
         apply_migration(self.connection, "Migration_36_37.kt")
 
-        rows = dict(self.connection.execute(
-            "SELECT id, scope_key FROM knowledge_sources"
-        ))
+        rows = dict(self.connection.execute("SELECT id, scope_key FROM knowledge_sources"))
         self.assertEqual("workspace-a", rows["workspace-source"])
         self.assertEqual("", rows["global-source"])
 
