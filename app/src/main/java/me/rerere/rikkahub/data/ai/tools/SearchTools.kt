@@ -72,72 +72,6 @@ fun createSearchTools(settings: Settings): Set<Tool> {
                     SearchService.getService(parameterOptions).parameters(parameterOptions)
                 },
                 execute = {
-            
-        add(
-            Tool(
-                name = "deep_research_web",
-                description = """
-                    Run a focused research pass using the configured search services, merge selected providers
-                    when multi-source search is enabled, then scrape up to five top-ranked public sources when
-                    the provider supports scraping. Returns source URLs and extracted content for evidence comparison.
-                    This is a bounded single-pass research helper, not continuous monitoring or a guarantee of exhaustive coverage.
-                """.trimIndent(),
-                parameters = {
-                    InputSchema.Obj(
-                        properties = buildJsonObject {
-                            put("query", buildJsonObject {
-                                put("type", "string")
-                                put("description", "Concise search keywords. Preserve proper nouns and technical terms; prefer the language used by authoritative sources.")
-                            })
-                        },
-                        required = listOf("query"),
-                    )
-                },
-                execute = {
-                    val query = it.jsonObject["query"]?.jsonPrimitive?.content
-                        ?.trim()?.takeIf { value -> value.isNotBlank() }?.take(512)
-                        ?: error("query is required")
-                    val selected = settings.searchServices.getOrElse(
-                        settings.searchServiceSelected,
-                        defaultValue = { SearchServiceOptions.DEFAULT },
-                    )
-                    val multi = settings.searchServices.filter { it.id in settings.searchMultiServiceIds }
-                    val result = if (settings.searchMultiEnabled && multi.size >= 2) {
-                        MultiSearchEngine.search(
-                            params = JsonObject(mapOf("query" to JsonPrimitive(query))),
-                            commonOptions = settings.searchCommonOptions,
-                            providers = multi,
-                        ).getOrThrow()
-                    } else {
-                        SearchService.getService(selected).search(
-                            params = JsonObject(mapOf("query" to JsonPrimitive(query))),
-                            commonOptions = settings.searchCommonOptions,
-                            serviceOptions = selected,
-                        ).getOrThrow()
-                    }
-                    val scrapeOption = (if (settings.searchMultiEnabled && multi.size >= 2) multi else listOf(selected))
-                        .firstOrNull { option -> SearchService.getService(option).scrapingParameters(option) != null }
-                    val urls = result.items.map { item -> item.url }.distinct().take(5)
-                    val scraped = if (scrapeOption != null && urls.isNotEmpty()) {
-                        val service = SearchService.getService(scrapeOption)
-                        service.scrape(
-                            params = JsonObject(mapOf("urls" to JsonArray(urls.map(::JsonPrimitive)))),
-                            commonOptions = settings.searchCommonOptions,
-                            serviceOptions = scrapeOption,
-                        ).getOrNull()
-                    } else null
-                    val payload = JsonObject(
-                        mapOf(
-                            "query" to JsonPrimitive(query),
-                            "search" to JsonInstantPretty.encodeToJsonElement(result),
-                            "scrapedSources" to (scraped?.let { value -> JsonInstantPretty.encodeToJsonElement(value) } ?: JsonNull),
-                        )
-                    )
-                    listOf(UIMessagePart.Text(payload.toString()))
-                }
-            )
-        )
-
         val options = settings.searchServices.getOrElse(
                         index = settings.searchServiceSelected,
                         defaultValue = { SearchServiceOptions.DEFAULT })
@@ -172,6 +106,71 @@ fun createSearchTools(settings: Settings): Set<Tool> {
                 }
             )
         )
+
+
+        add(
+            Tool(
+                name = "deep_research_web",
+                description = """
+                    Run a bounded research pass using configured search services, merge selected providers
+                    when multi-source search is enabled, then scrape up to five top-ranked sources when supported.
+                    Returns source URLs and extracted content for evidence comparison. This is not continuous monitoring.
+                """.trimIndent(),
+                parameters = {
+                    InputSchema.Obj(
+                        properties = buildJsonObject {
+                            put("query", buildJsonObject {
+                                put("type", "string")
+                                put("description", "Concise search keywords. Preserve proper nouns and technical terms.")
+                            })
+                        },
+                        required = listOf("query"),
+                    )
+                },
+                execute = {
+                    val query = it.jsonObject["query"]?.jsonPrimitive?.content
+                        ?.trim()?.takeIf { value -> value.isNotBlank() }?.take(512)
+                        ?: error("query is required")
+                    val selected = settings.searchServices.getOrElse(
+                        settings.searchServiceSelected,
+                        defaultValue = { SearchServiceOptions.DEFAULT },
+                    )
+                    val multi = settings.searchServices.filter { it.id in settings.searchMultiServiceIds }
+                    val result = if (settings.searchMultiEnabled && multi.size >= 2) {
+                        MultiSearchEngine.search(
+                            params = JsonObject(mapOf("query" to JsonPrimitive(query))),
+                            commonOptions = settings.searchCommonOptions,
+                            providers = multi,
+                        ).getOrThrow()
+                    } else {
+                        SearchService.getService(selected).search(
+                            params = JsonObject(mapOf("query" to JsonPrimitive(query))),
+                            commonOptions = settings.searchCommonOptions,
+                            serviceOptions = selected,
+                        ).getOrThrow()
+                    }
+                    val scrapeOption = (if (settings.searchMultiEnabled && multi.size >= 2) multi else listOf(selected))
+                        .firstOrNull { option -> SearchService.getService(option).scrapingParameters(option) != null }
+                    val urls = result.items.map { item -> item.url }.distinct().take(5)
+                    val scraped = if (scrapeOption != null && urls.isNotEmpty()) {
+                        SearchService.getService(scrapeOption).scrape(
+                            params = JsonObject(mapOf("urls" to JsonArray(urls.map(::JsonPrimitive)))),
+                            commonOptions = settings.searchCommonOptions,
+                            serviceOptions = scrapeOption,
+                        ).getOrNull()
+                    } else null
+                    val payload = JsonObject(
+                        mapOf(
+                            "query" to JsonPrimitive(query),
+                            "search" to JsonInstantPretty.encodeToJsonElement(result),
+                            "scrapedSources" to (scraped?.let { value -> JsonInstantPretty.encodeToJsonElement(value) } ?: JsonNull),
+                        )
+                    )
+                    listOf(UIMessagePart.Text(payload.toString()))
+                }
+            )
+        )
+
 
         val options = settings.searchServices.getOrElse(
             index = settings.searchServiceSelected,
