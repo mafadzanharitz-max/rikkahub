@@ -32,6 +32,8 @@ import me.rerere.rikkahub.data.db.fts.MessageFtsManager
 import me.rerere.rikkahub.data.repository.KnowledgeIngestionService
 import me.rerere.rikkahub.data.repository.KnowledgeLifecycleCoordinator
 import me.rerere.rikkahub.data.repository.KnowledgeLifecycleCoordinatorImpl
+import me.rerere.rikkahub.data.repository.KnowledgeFileLifecycle
+import me.rerere.rikkahub.data.repository.KnowledgeLifecycleLockRegistry
 import me.rerere.rikkahub.data.repository.KnowledgeRepository
 import me.rerere.rikkahub.data.remote.ModelsDevUpdater
 import me.rerere.rikkahub.data.remote.RemoteFileStore
@@ -144,6 +146,12 @@ val dataSourceModule = module {
         KnowledgeRepository(database = get(), appContext = get())
     }
 
+    single { KnowledgeLifecycleLockRegistry() }
+
+    single {
+        KnowledgeFileLifecycle(database = get(), knowledgeRepository = get(), filesDir = get<Context>().filesDir, locks = get())
+    }
+
     single {
         KnowledgeIngestionService(
             context = get(),
@@ -158,6 +166,8 @@ val dataSourceModule = module {
             database = get(),
             knowledgeRepository = get(),
             filesManager = get(),
+            knowledgeFileLifecycle = get(),
+            lifecycleLocks = get(),
             workspaceRepository = get(),
             knowledgeIngestionService = get(),
             appScope = get(),

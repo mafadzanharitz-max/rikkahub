@@ -7,7 +7,6 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.AppScope
@@ -19,7 +18,6 @@ import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.workspace.WorkspaceStorageArea
 import me.rerere.workspace.WorkspaceFileEntry
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Single coordination point for Knowledge lifecycle operations.
@@ -122,24 +120,16 @@ class KnowledgeLifecycleCoordinatorImpl(
     private val database: AppDatabase,
     private val knowledgeRepository: KnowledgeRepository,
     private val filesManager: FilesManager,
+    private val knowledgeFileLifecycle: KnowledgeFileLifecycle,
+    private val lifecycleLocks: KnowledgeLifecycleLockRegistry,
     private val workspaceRepository: WorkspaceRepository,
     private val knowledgeIngestionService: KnowledgeIngestionService,
     private val appScope: AppScope,
     private val context: Context,
 ) : KnowledgeLifecycleCoordinator {
 
-    // Per-scope mutexes for serialized writes
-    private val conversationMutexes = ConcurrentHashMap<String, Mutex>()
-    private val workspaceMutexes = ConcurrentHashMap<String, Mutex>()
-
-    // Startup barrier
+    // Shared lock registry serializes indexing and deletion across entry points.
     private val startupBarrier = CompletableDeferred<Boolean>()
-
-    private fun conversationMutex(conversationId: String): Mutex =
-        conversationMutexes.computeIfAbsent(conversationId) { Mutex() }
-
-    private fun workspaceMutex(workspaceId: String): Mutex =
-        workspaceMutexes.computeIfAbsent(workspaceId) { Mutex() }
 
     override suspend fun awaitStartupReconciliation(timeoutMs: Long): Boolean {
         return withContext(Dispatchers.IO) {
@@ -153,43 +143,8 @@ class KnowledgeLifecycleCoordinatorImpl(
         startupBarrier.complete(success)
     }
 
-    override suspend fun deleteChatAttachment(fileId: Long): Int {
-        // Get conversationId(s) from existing sources first
-        val conversationIds = database.withTransaction {
-            database.knowledgeSourceDao().getBySourceUri("chatfile://$fileId")
-                .mapNotNull { it.scopeKey.removePrefix("conversation:").takeIf { it.isNotBlank() } }
-                .distinct()
-        }
-
-        if (conversationIds.isEmpty()) {
-            // No knowledge sources, but still delete managed_files row if exists
-            return database.withTransaction {
-                database.managedFileDao().deleteById(fileId)
-            }
-        }
-
-        // Lock all involved conversations (deterministic order to avoid deadlock)
-        val sortedIds = conversationIds.sorted()
-        val locks = sortedIds.map { conversationMutex(it) }
-        locks.forEach { it.lock() }
-        try {
-            return database.withTransaction {
-                val sources = database.knowledgeSourceDao().getBySourceUri("chatfile://$fileId")
-                var deleted = 0
-                sources.forEach { source ->
-                    knowledgeRepository.deleteFtsRowsForSource(source.id)
-                    database.knowledgeChunkDao().deleteBySource(source.id)
-                    database.knowledgeSourceDao().deleteById(source.id)
-                    deleted++
-                }
-                // Also delete managed_files row (physical file already deleted by caller)
-                database.managedFileDao().deleteById(fileId)
-                deleted
-            }
-        } finally {
-            locks.forEach { it.unlock() }
-        }
-    }
+    override suspend fun deleteChatAttachment(fileId: Long): Int =
+        knowledgeFileLifecycle.deleteChatAttachment(fileId)
 
     override suspend fun deleteWorkspacePath(
         workspaceId: String,
@@ -197,7 +152,7 @@ class KnowledgeLifecycleCoordinatorImpl(
         path: String,
         recursive: Boolean
     ): Int {
-        val mutex = workspaceMutex(workspaceId)
+        val mutex = lifecycleLocks.workspaceMutex(workspaceId)
         return mutex.withLock {
             deleteWorkspaceKnowledgePathLocked(workspaceId, area, path, recursive)
         }
@@ -257,10 +212,11 @@ class KnowledgeLifecycleCoordinatorImpl(
         conversationId: String,
         managedFile: ManagedFileEntity
     ): String {
-        val mutex = conversationMutex(conversationId)
-        return mutex.withLock {
-            // Delegate to ingestion service which does validation + indexing
-            knowledgeIngestionService.indexChatFile(conversationId, managedFile).id
+        val mutex = lifecycleLocks.conversationMutex(conversationId)
+        return lifecycleLocks.fileMutex(managedFile.id).withLock {
+            mutex.withLock {
+                knowledgeIngestionService.indexChatFile(conversationId, managedFile).id
+            }
         }
     }
 

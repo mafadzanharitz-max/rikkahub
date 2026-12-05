@@ -26,7 +26,7 @@ import me.rerere.common.android.Logging
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.db.entity.ManagedFileEntity
 import me.rerere.rikkahub.data.repository.FilesRepository
-import me.rerere.rikkahub.data.repository.KnowledgeRepository
+import me.rerere.rikkahub.data.repository.KnowledgeFileLifecycle
 import me.rerere.rikkahub.utils.exportImage
 import me.rerere.rikkahub.utils.exportImageFile
 import me.rerere.rikkahub.utils.getActivity
@@ -37,7 +37,7 @@ class FilesManager(
     private val context: Context,
     private val repository: FilesRepository,
     private val appScope: AppScope,
-    private val knowledgeRepository: KnowledgeRepository,
+    private val knowledgeFileLifecycle: KnowledgeFileLifecycle,
 ) {
     companion object {
         private const val TAG = "FilesManager"
@@ -149,10 +149,6 @@ class FilesManager(
             it.folder == FileFolders.UPLOAD &&
                 runCatching { getFile(it).canonicalFile == file }.getOrDefault(false)
         }
-    }
-
-    private suspend fun deleteKnowledgeForManagedFile(entity: ManagedFileEntity) {
-        if (entity.folder == FileFolders.UPLOAD) knowledgeRepository.deleteChatFileSource(entity.id)
     }
 
     fun getFile(entity: ManagedFileEntity): File =
@@ -267,23 +263,16 @@ class FilesManager(
             )
         }
 
-    fun deleteChatFiles(uris: List<Uri>) {
-        val relativePaths = mutableSetOf<String>()
-        uris.filter { it.toString().startsWith("file:") }.forEach { uri ->
-            val file = uri.toFile()
-            val relativePath = getRelativePathInFilesDir(file) ?: return@forEach
-            val existed = file.exists()
-            val deleted = !existed || runCatching { file.delete() }.getOrDefault(false)
-            if (shouldRemoveManagedFileRecord(existed, deleted)) {
-                relativePaths.add(relativePath)
-            }
-        }
-        if (relativePaths.isNotEmpty()) {
-            appScope.launch(Dispatchers.IO) {
-                relativePaths.forEach { path ->
-                    repository.getByPath(path)?.let { deleteKnowledgeForManagedFile(it) }
-                    repository.deleteByPath(path)
-                }
+    suspend fun deleteChatFiles(uris: List<Uri>) = withContext(Dispatchers.IO) {
+        uris.filter { it.scheme == "file" }.forEach { uri ->
+            val file = runCatching { uri.toFile().canonicalFile }.getOrNull() ?: return@forEach
+            val path = getRelativePathInFilesDir(file) ?: return@forEach
+            val entity = repository.getByPath(path)
+            if (entity?.folder == FileFolders.UPLOAD) knowledgeFileLifecycle.deleteChatAttachment(entity.id)
+            else {
+                val existed = file.exists()
+                val deleted = !existed || runCatching { file.delete() }.getOrDefault(false)
+                if (shouldRemoveManagedFileRecord(existed, deleted)) repository.deleteByPath(path)
             }
         }
     }
@@ -494,8 +483,10 @@ class FilesManager(
         var removed = 0
         repository.listByFolder(folder).first().forEach { entity ->
             if (entity.relativePath !in diskRelativePaths && !getFile(entity).isFile) {
-                deleteKnowledgeForManagedFile(entity)
-                removed += repository.deleteByPath(entity.relativePath)
+                if (folder == FileFolders.UPLOAD) {
+                    knowledgeFileLifecycle.removeMissingChatAttachment(entity.id)
+                    removed++
+                } else removed += repository.deleteByPath(entity.relativePath)
             }
         }
 
@@ -510,8 +501,10 @@ class FilesManager(
             val deleted = !existed || runCatching { file.delete() }.getOrDefault(false)
             if (!shouldRemoveManagedFileRecord(existed, deleted)) return@withContext false
         }
-        deleteKnowledgeForManagedFile(entity)
-        repository.deleteById(id) > 0
+        if (entity.folder == FileFolders.UPLOAD) {
+            knowledgeFileLifecycle.deleteChatAttachment(id)
+            true
+        } else repository.deleteById(id) > 0
     }
 
     suspend fun deleteAll(folder: String = FileFolders.UPLOAD): Boolean = withContext(Dispatchers.IO) {
@@ -528,16 +521,16 @@ class FilesManager(
             }
         }
 
+        val entities = repository.listByFolder(folder).first()
         if (allDeletedFromDisk) {
-            repository.listByFolder(folder).first().forEach { deleteKnowledgeForManagedFile(it) }
-            repository.deleteByFolder(folder)
+            if (folder == FileFolders.UPLOAD) entities.forEach { knowledgeFileLifecycle.deleteChatAttachment(it.id) }
+            else repository.deleteByFolder(folder)
             return@withContext true
         }
-
-        repository.listByFolder(folder).first().forEach { entity ->
+        entities.forEach { entity ->
             if (!getFile(entity).exists()) {
-                deleteKnowledgeForManagedFile(entity)
-                repository.deleteById(entity.id)
+                if (folder == FileFolders.UPLOAD) knowledgeFileLifecycle.removeMissingChatAttachment(entity.id)
+                else repository.deleteById(entity.id)
             }
         }
         false
@@ -557,10 +550,8 @@ class FilesManager(
                 }.getOrDefault(false)
 
                 if (deletedFromDisk) {
-                    deleteKnowledgeForManagedFile(entity)
-                    if (repository.deleteById(entity.id) == 0) {
-                        allDeleted = false
-                    }
+                    if (folder == FileFolders.UPLOAD) knowledgeFileLifecycle.deleteChatAttachment(entity.id)
+                    else if (repository.deleteById(entity.id) == 0) allDeleted = false
                 } else {
                     allDeleted = false
                 }
