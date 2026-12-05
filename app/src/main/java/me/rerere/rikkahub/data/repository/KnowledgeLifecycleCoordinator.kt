@@ -32,9 +32,10 @@ interface KnowledgeLifecycleCoordinator {
     suspend fun awaitStartupReconciliation(timeoutMs: Long = 5_000): Boolean
 
     /**
-     * Deletes a chat attachment atomically:
-     * physical file + managed_files row + knowledge_sources + chunks + FTS.
-     * Returns number of knowledge sources actually deleted.
+     * Deletes a Chat attachment through the shared lifecycle lock.
+     * Filesystem deletion and Room cleanup cannot share one transaction; startup reconciliation
+     * repairs interrupted cleanup if the process stops between those operations.
+     * Returns the number of Knowledge sources actually deleted.
      */
     suspend fun deleteChatAttachment(fileId: Long): Int
 

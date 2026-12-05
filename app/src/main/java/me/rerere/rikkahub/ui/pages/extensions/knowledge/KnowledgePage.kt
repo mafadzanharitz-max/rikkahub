@@ -356,10 +356,9 @@ private fun KnowledgeSourceItem(
                     enabled = !isReindexing,
                 ) {
                     Text(
-                        stringResource(
-                            if (isReindexing) R.string.knowledge_page_reindexing
-                            else R.string.knowledge_page_reindex_action
-                        )
+                        if (isReindexing) stringResource(R.string.knowledge_page_reindexing)
+                        else if (source.status == KnowledgeRepositoryStatus.FAILED) "Retry"
+                        else stringResource(R.string.knowledge_page_reindex_action)
                     )
                 }
             }
