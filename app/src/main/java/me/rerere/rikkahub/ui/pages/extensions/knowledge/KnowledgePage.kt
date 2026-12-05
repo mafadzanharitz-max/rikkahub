@@ -1,6 +1,9 @@
 package me.rerere.rikkahub.ui.pages.extensions.knowledge
 
 import android.text.format.Formatter
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -54,6 +57,7 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
     val sources by vm.sources.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -68,6 +72,16 @@ fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
     var manualTitle by remember { mutableStateOf("") }
     var manualContent by remember { mutableStateOf("") }
     var isImporting by remember { mutableStateOf(false) }
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            isImporting = true
+            vm.importDocument(uri) { result ->
+                isImporting = false
+                coroutineScope.launch { snackbarHostState.showSnackbar(result.exceptionOrNull()?.message ?: "Document indexed") }
+            }
+        }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -75,7 +89,12 @@ fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
             LargeFlexibleTopAppBar(
                 title = { Text(stringResource(R.string.knowledge_page_title)) },
                 navigationIcon = { BackButton() },
-                actions = { TextButton(onClick = { showManualImport = true }) { Text("Add manually") } },
+                actions = {
+                    Row {
+                        TextButton(onClick = { documentPicker.launch(arrayOf("*/*")) }) { Text("Import file") }
+                        TextButton(onClick = { showManualImport = true }) { Text("Add manually") }
+                    }
+                },
                 scrollBehavior = scrollBehavior,
                 colors = CustomColors.topBarColors,
             )

@@ -2,6 +2,7 @@ package me.rerere.rikkahub.data.repository
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Log
 import android.webkit.MimeTypeMap
 import kotlinx.coroutines.CancellationException
@@ -155,6 +156,74 @@ class KnowledgeIngestionService(
             knowledgeRepository.markIndexingFailed(source, error.message ?: "Manual Knowledge indexing failed")
             throw error
         }
+    }
+
+    suspend fun importDocument(uri: Uri): KnowledgeSourceEntity = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }?.takeIf { it.isNotBlank() } ?: "Imported document"
+        val mimeType = resolver.getType(uri) ?: "application/octet-stream"
+        val extension = displayName.substringAfterLast('.', "").lowercase()
+        require(isSupportedKnowledgeFileName(displayName)) { "Unsupported Knowledge file type: .$extension" }
+        val temporaryFile = File.createTempFile("import-", ".$extension", cacheDir.apply { mkdirs() })
+        try {
+            val input = resolver.openInputStream(uri) ?: error("Unable to open the selected document")
+            input.use { source ->
+                temporaryFile.outputStream().buffered().use { output ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var total = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= MAX_INDEX_FILE_BYTES) { "Knowledge document exceeds the 64 MiB limit" }
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+            require(temporaryFile.length() > 0L) { "Selected document is empty" }
+            val sha256 = temporaryFile.sha256()
+            val sourceUri = uri.toString()
+            val existing = knowledgeRepository.getSourceByUri(sourceUri)
+            if (existing?.contentSha256 == sha256 && existing.status == KnowledgeRepository.STATUS_INDEXED) return@withContext existing
+            val now = System.currentTimeMillis()
+            val source = KnowledgeSourceEntity(
+                id = existing?.id ?: UUID.randomUUID().toString(),
+                sourceUri = sourceUri,
+                workspaceId = null,
+                scopeKey = "",
+                displayName = displayName,
+                mimeType = mimeType,
+                sizeBytes = temporaryFile.length(),
+                contentSha256 = sha256,
+                status = KnowledgeRepository.STATUS_PENDING,
+                indexedAt = null,
+                errorMessage = null,
+                createdAt = existing?.createdAt ?: now,
+                updatedAt = now,
+            )
+            knowledgeRepository.saveSource(source)
+            try {
+                val text = extractText(temporaryFile, extension)
+                val chunks = chunkKnowledgeText(source.id, text)
+                currentCoroutineContext().ensureActive()
+                check(knowledgeRepository.replaceIndexedContent(source, chunks)) { "The imported document changed before indexing completed" }
+                knowledgeRepository.getSource(source.id) ?: error("Imported Knowledge source disappeared")
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                knowledgeRepository.markIndexingFailed(source, error.message ?: "Document indexing failed")
+                throw error
+            }
+        } finally {
+            temporaryFile.delete()
+        }
+    }
+
+    suspend fun reindexImportedDocument(source: KnowledgeSourceEntity): KnowledgeSourceEntity {
+        require(source.sourceUri.startsWith("content://")) { "Source is not an imported Android document" }
+        return importDocument(Uri.parse(source.sourceUri))
     }
 
     suspend fun indexWorkspaceFile(workspaceId: String, area: WorkspaceStorageArea, entry: WorkspaceFileEntry): KnowledgeSourceEntity =

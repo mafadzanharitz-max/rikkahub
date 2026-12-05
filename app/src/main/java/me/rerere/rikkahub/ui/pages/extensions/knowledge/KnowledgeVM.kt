@@ -11,6 +11,7 @@ import me.rerere.rikkahub.data.repository.KnowledgeLifecycleCoordinator
 import me.rerere.rikkahub.data.repository.KnowledgeRepository
 import me.rerere.rikkahub.data.repository.KnowledgeIngestionService
 import me.rerere.rikkahub.data.datastore.SettingsStore
+import android.net.Uri
 
 class KnowledgeVM(
     private val repository: KnowledgeRepository,
@@ -23,6 +24,12 @@ class KnowledgeVM(
 
     fun setKnowledgeEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsStore.update { it.copy(knowledgeEnabled = enabled) } }
+    }
+
+    fun importDocument(uri: Uri, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            onResult(runCatching { ingestionService.importDocument(uri) }.map { Unit })
+        }
     }
 
     fun importManualText(title: String, content: String, onResult: (Result<Unit>) -> Unit) {
