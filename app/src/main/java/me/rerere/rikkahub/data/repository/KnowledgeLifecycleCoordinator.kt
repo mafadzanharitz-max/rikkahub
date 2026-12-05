@@ -164,7 +164,7 @@ class KnowledgeLifecycleCoordinatorImpl(
         path: String,
         recursive: Boolean
     ): Boolean {
-        val mutex = workspaceMutex(workspaceId)
+        val mutex = lifecycleLocks.workspaceMutex(workspaceId)
         return mutex.withLock {
             if (!workspaceRepository.deleteFile(workspaceId, area, path, recursive)) {
                 return@withLock false
@@ -223,7 +223,7 @@ class KnowledgeLifecycleCoordinatorImpl(
     override suspend fun reindexSource(source: KnowledgeSourceEntity): KnowledgeSourceEntity {
         val workspaceId = source.workspaceId
         if (workspaceId != null) {
-            return workspaceMutex(workspaceId).withLock {
+            return lifecycleLocks.workspaceMutex(workspaceId).withLock {
                 knowledgeIngestionService.reindexWorkspaceSource(source)
             }
         }
@@ -232,7 +232,7 @@ class KnowledgeLifecycleCoordinatorImpl(
             ?.removePrefix("conversation:")
             ?.takeIf { it.isNotBlank() }
             ?: error("This Knowledge source cannot be re-indexed from a local file")
-        return conversationMutex(conversationId).withLock {
+        return lifecycleLocks.conversationMutex(conversationId).withLock {
             knowledgeIngestionService.reindexChatSource(source)
         }
     }
@@ -242,7 +242,7 @@ class KnowledgeLifecycleCoordinatorImpl(
         area: WorkspaceStorageArea,
         entry: WorkspaceFileEntry
     ): String {
-        val mutex = workspaceMutex(workspaceId)
+        val mutex = lifecycleLocks.workspaceMutex(workspaceId)
         return mutex.withLock {
             knowledgeIngestionService.indexWorkspaceFile(workspaceId, area, entry).id
         }
