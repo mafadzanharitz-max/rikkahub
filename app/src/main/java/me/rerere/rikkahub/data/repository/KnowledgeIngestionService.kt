@@ -116,6 +116,47 @@ class KnowledgeIngestionService(
 ) {
     private val cacheDir = File(context.cacheDir, "knowledge_ingestion")
 
+    suspend fun importManualText(title: String, content: String): KnowledgeSourceEntity = withContext(Dispatchers.IO) {
+        val cleanTitle = title.trim().ifBlank { "Manual note" }.take(180)
+        val cleanContent = content.trim()
+        require(cleanContent.isNotBlank()) { "Knowledge text cannot be empty" }
+        require(cleanContent.length <= MAX_TEXT_FILE_BYTES) { "Knowledge text exceeds the 2 MiB limit" }
+        require('\u0000' !in cleanContent) { "Knowledge text contains invalid null characters" }
+        val bytes = cleanContent.toByteArray(Charsets.UTF_8)
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+        val id = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        val source = KnowledgeSourceEntity(
+            id = id,
+            sourceUri = "manual://$id",
+            workspaceId = null,
+            scopeKey = "",
+            displayName = cleanTitle,
+            mimeType = "text/plain",
+            sizeBytes = bytes.size.toLong(),
+            contentSha256 = digest,
+            status = KnowledgeRepository.STATUS_PENDING,
+            indexedAt = null,
+            errorMessage = null,
+            createdAt = now,
+            updatedAt = now,
+        )
+        knowledgeRepository.saveSource(source)
+        try {
+            val chunks = chunkKnowledgeText(id, cleanContent)
+            check(knowledgeRepository.replaceIndexedContent(source, chunks)) {
+                "Manual Knowledge source changed before indexing completed"
+            }
+            knowledgeRepository.getSource(id) ?: error("Manual Knowledge source disappeared")
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            knowledgeRepository.markIndexingFailed(source, error.message ?: "Manual Knowledge indexing failed")
+            throw error
+        }
+    }
+
     suspend fun indexWorkspaceFile(workspaceId: String, area: WorkspaceStorageArea, entry: WorkspaceFileEntry): KnowledgeSourceEntity =
         withContext(Dispatchers.IO) {
             require(!entry.isDirectory) { "Folders cannot be indexed" }

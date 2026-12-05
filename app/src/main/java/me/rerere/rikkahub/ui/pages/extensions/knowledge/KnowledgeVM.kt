@@ -9,11 +9,29 @@ import kotlinx.coroutines.launch
 import me.rerere.rikkahub.data.db.entity.KnowledgeSourceEntity
 import me.rerere.rikkahub.data.repository.KnowledgeLifecycleCoordinator
 import me.rerere.rikkahub.data.repository.KnowledgeRepository
+import me.rerere.rikkahub.data.repository.KnowledgeIngestionService
+import me.rerere.rikkahub.data.datastore.SettingsStore
 
 class KnowledgeVM(
     private val repository: KnowledgeRepository,
     private val lifecycleCoordinator: KnowledgeLifecycleCoordinator,
+    private val ingestionService: KnowledgeIngestionService,
+    private val settingsStore: SettingsStore,
 ) : ViewModel() {
+    val knowledgeEnabled = settingsStore.settingsFlow
+        .let { flow -> flow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), me.rerere.rikkahub.data.datastore.Settings.dummy()).let { state -> state }}
+
+    fun setKnowledgeEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.update { it.copy(knowledgeEnabled = enabled) } }
+    }
+
+    fun importManualText(title: String, content: String, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching { ingestionService.importManualText(title, content) }.map { Unit }
+            onResult(result)
+        }
+    }
+
     val sources = repository.observeSources()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

@@ -211,6 +211,7 @@ internal val SETTINGS_FIELDS: List<SettingsField<*, *>> = with(SettingsStore) {
 
         // MCP
         encryptedJson(MCP_SERVERS, Settings::mcpServers) { copy(mcpServers = it) },
+        plain(KNOWLEDGE_ENABLED, Settings::knowledgeEnabled) { copy(knowledgeEnabled = it) },
 
         // WebDAV
         encryptedJson(WEBDAV_CONFIG, Settings::webDavConfig) { copy(webDavConfig = it) },

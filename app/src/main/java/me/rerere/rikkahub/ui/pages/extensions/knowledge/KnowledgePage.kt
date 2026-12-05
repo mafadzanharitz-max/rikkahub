@@ -20,6 +20,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -62,6 +64,10 @@ fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
     var reindexingSourceId by remember { mutableStateOf<String?>(null) }
     var deleteTarget by remember { mutableStateOf<KnowledgeSourceEntity?>(null) }
     var isDeleting by remember { mutableStateOf(false) }
+    var showManualImport by remember { mutableStateOf(false) }
+    var manualTitle by remember { mutableStateOf("") }
+    var manualContent by remember { mutableStateOf("") }
+    var isImporting by remember { mutableStateOf(false) }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -69,6 +75,7 @@ fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
             LargeFlexibleTopAppBar(
                 title = { Text(stringResource(R.string.knowledge_page_title)) },
                 navigationIcon = { BackButton() },
+                actions = { TextButton(onClick = { showManualImport = true }) { Text("Add manually") } },
                 scrollBehavior = scrollBehavior,
                 colors = CustomColors.topBarColors,
             )
@@ -81,6 +88,15 @@ fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
             contentPadding = innerPadding + PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Knowledge / RAG", style = MaterialTheme.typography.titleMedium)
+                        Text("Disable retrieval without deleting indexed sources", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = vm.knowledgeEnabled.collectAsStateWithLifecycle().value.knowledgeEnabled, onCheckedChange = vm::setKnowledgeEnabled)
+                }
+            }
             if (sources.isEmpty()) {
                 item {
                     ExtensionEmptyState(
@@ -119,6 +135,36 @@ fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
                 }
             }
         }
+    }
+
+    if (showManualImport) {
+        AlertDialog(
+            onDismissRequest = { if (!isImporting) showManualImport = false },
+            title = { Text("Add Knowledge manually") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(value = manualTitle, onValueChange = { manualTitle = it }, label = { Text("Title") }, singleLine = true)
+                    OutlinedTextField(value = manualContent, onValueChange = { manualContent = it }, label = { Text("Text") }, minLines = 5, maxLines = 10)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !isImporting && manualContent.isNotBlank(), onClick = {
+                    isImporting = true
+                    vm.importManualText(manualTitle, manualContent) { result ->
+                        isImporting = false
+                        if (result.isSuccess) {
+                            showManualImport = false
+                            manualTitle = ""
+                            manualContent = ""
+                        }
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar(result.exceptionOrNull()?.message ?: "Knowledge indexed")
+                        }
+                    }
+                }) { Text(if (isImporting) "Indexing…" else "Import") }
+            },
+            dismissButton = { TextButton(enabled = !isImporting, onClick = { showManualImport = false }) { Text(stringResource(R.string.common_cancel)) } },
+        )
     }
 
     deleteTarget?.let { source ->
