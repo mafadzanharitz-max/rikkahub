@@ -1,19 +1,21 @@
 package me.rerere.rikkahub.data.repository
 
+import android.content.Context
+import androidx.room.withTransaction
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Mutex
 import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.entity.KnowledgeSourceEntity
 import me.rerere.rikkahub.data.db.entity.ManagedFileEntity
+import me.rerere.rikkahub.data.files.FileFolders
 import me.rerere.rikkahub.data.files.FilesManager
-import me.rerere.rikkahub.workspace.WorkspaceStorageArea
+import me.rerere.workspace.WorkspaceStorageArea
 import me.rerere.workspace.WorkspaceFileEntry
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
-
-internal fun knowledgeConversationScopeKey(conversationId: String): String =
-    "conversation:$conversationId"
 
 /**
  * Single coordination point for Knowledge lifecycle operations.
@@ -105,6 +107,7 @@ class KnowledgeLifecycleCoordinatorImpl(
     private val filesManager: FilesManager,
     private val knowledgeIngestionService: KnowledgeIngestionService,
     private val appScope: AppScope,
+    private val context: Context,
 ) : KnowledgeLifecycleCoordinator {
 
     // Per-scope mutexes for serialized writes
@@ -123,7 +126,7 @@ class KnowledgeLifecycleCoordinatorImpl(
 
     override suspend fun awaitStartupReconciliation(timeoutMs: Long): Boolean {
         if (startupSignaled) return true
-        return withContext(kotlinx.coroutines.Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
             kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
                 startupBarrier.await()
             } ?: false
@@ -138,25 +141,40 @@ class KnowledgeLifecycleCoordinatorImpl(
     }
 
     override suspend fun deleteChatAttachment(fileId: Long): Int {
-        val mutex = conversationMutex("chatfile://$fileId")
-        return mutex.withLock {
-            database.withTransaction {
-                // Get all sources for this fileId across all conversations
-                val sources = knowledgeRepository.getSourceByUri("chatfile://$fileId")?.let { listOf(it) } ?: emptyList()
+        // Get conversationId(s) from existing sources first
+        val conversationIds = database.withTransaction {
+            database.knowledgeSourceDao().getBySourceUri("chatfile://$fileId")
+                .mapNotNull { it.scopeKey.removePrefix("conversation:").takeIf { it.isNotBlank() } }
+                .distinct()
+        }
+
+        if (conversationIds.isEmpty()) {
+            // No knowledge sources, but still delete managed_files row if exists
+            return database.withTransaction {
+                database.managedFileDao().deleteById(fileId)
+            }
+        }
+
+        // Lock all involved conversations (deterministic order to avoid deadlock)
+        val sortedIds = conversationIds.sorted()
+        val locks = sortedIds.map { conversationMutex(it) }
+        locks.forEach { it.lock() }
+        try {
+            return database.withTransaction {
+                val sources = database.knowledgeSourceDao().getBySourceUri("chatfile://$fileId")
                 var deleted = 0
                 sources.forEach { source ->
-                    // Delete FTS rows
                     knowledgeRepository.deleteFtsRowsForSource(source.id)
-                    // Delete chunks
                     database.knowledgeChunkDao().deleteBySource(source.id)
-                    // Delete source
                     database.knowledgeSourceDao().deleteById(source.id)
                     deleted++
                 }
-                // Also delete managed_files row if it exists
+                // Also delete managed_files row (physical file already deleted by caller)
                 database.managedFileDao().deleteById(fileId)
                 deleted
             }
+        } finally {
+            locks.forEach { it.unlock() }
         }
     }
 
@@ -213,25 +231,13 @@ class KnowledgeLifecycleCoordinatorImpl(
         conversationId: String?,
         limit: Int
     ): List<KnowledgeSearchResult> {
-        // This is a read operation, no mutex needed
+        // Read operation, no mutex needed
         return knowledgeRepository.searchGuarded(query, workspaceId, limit, conversationId)
     }
 
     override suspend fun reconcile(): ReconcileResult {
-        return knowledgeRepository.reconcile()
+        return withContext(Dispatchers.IO) {
+            knowledgeRepository.reconcile(context)
+        }
     }
 }
-
-// Extension functions to access private methods of KnowledgeRepository
-private fun KnowledgeRepository.deleteFtsRowsForSource(sourceId: String) {
-    database.openHelper.writableDatabase.execSQL(
-        "DELETE FROM knowledge_chunks_fts WHERE source_id = ?",
-        arrayOf(sourceId),
-    )
-}
-
-private fun KnowledgeRepository.workspaceSourceUri(
-    workspaceId: String,
-    area: WorkspaceStorageArea,
-    path: String
-): String = "workspace://${workspaceId}/${area.name}/${path.trimStart('/')}"
