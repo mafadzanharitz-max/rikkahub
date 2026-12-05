@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.entity.KnowledgeChunkEntity
 import me.rerere.rikkahub.data.db.entity.KnowledgeSourceEntity
+import me.rerere.rikkahub.data.db.entity.ManagedFileEntity
 import me.rerere.rikkahub.data.db.fts.buildFtsMatchQuery
 import me.rerere.rikkahub.data.db.fts.buildFtsFallbackMatchQuery
 
@@ -65,12 +66,18 @@ data class KnowledgeSearchResult(
     val snippet: String,
 )
 
+data class ReconcileResult(
+    val cleanedSources: Int,
+    val orphanedManagedFiles: Int,
+)
+
 class KnowledgeRepository(
     private val database: AppDatabase,
 ) {
     private val sourceDao = database.knowledgeSourceDao()
     private val chunkDao = database.knowledgeChunkDao()
     private val workspaceDao = database.workspaceDao()
+    private val managedFileDao = database.managedFileDao()
     private val db: SupportSQLiteDatabase
         get() = database.openHelper.writableDatabase
 
@@ -443,7 +450,12 @@ class KnowledgeRepository(
             .forEach { source -> deleteSource(source.id) }
     }
 
-    suspend fun search(
+    /**
+     * Searches knowledge with guarded validation: chat sources (source_uri like 'chatfile://%')
+     * are only returned if a corresponding managed_files row still exists.
+     * Workspace sources are only returned if their workspace still exists.
+     */
+    suspend fun searchGuarded(
         query: String,
         workspaceId: String? = null,
         limit: Int = DEFAULT_SEARCH_LIMIT,
@@ -473,6 +485,19 @@ class KnowledgeRepository(
                 WHERE knowledge_chunks_fts MATCH ?
                   AND s.status = '$STATUS_INDEXED'
                   AND s.scope_key IN (?, ?)
+                  AND (
+                        s.source_uri NOT LIKE 'chatfile://%'
+                        OR EXISTS (
+                            SELECT 1 FROM managed_files mf
+                            WHERE mf.id = CAST(REPLACE(s.source_uri, 'chatfile://', '') AS INTEGER)
+                        )
+                      )
+                  AND (
+                        s.workspace_id IS NULL
+                        OR EXISTS (
+                            SELECT 1 FROM workspaces w WHERE w.id = s.workspace_id
+                        )
+                      )
                 ORDER BY knowledge_chunks_fts.rank
                 LIMIT ?
                 """.trimIndent(),
@@ -497,6 +522,51 @@ class KnowledgeRepository(
             if (results.isNotEmpty()) return@withContext results
         }
         emptyList()
+    }
+
+    /**
+     * Reconciles knowledge sources and managed files:
+     * - Removes INDEXED sources where the underlying file no longer exists
+     *   (chat sources: managed_files row missing; workspace sources: workspace missing)
+     * - Removes managed_files rows where the physical file no longer exists
+     * Returns counts of cleaned sources and orphaned managed files.
+     */
+    suspend fun reconcile(): ReconcileResult = withContext(Dispatchers.IO) {
+        return@withContext database.withTransaction {
+            var cleanedSources = 0
+            var orphanedManagedFiles = 0
+
+            // 1. Clean up INDEXED chat sources where managed_files row is gone
+            val orphanedChatSources = sourceDao.getOrphanedChatSources()
+            orphanedChatSources.forEach { source ->
+                deleteFtsRowsForSource(source.id)
+                chunkDao.deleteBySource(source.id)
+                sourceDao.deleteById(source.id)
+                cleanedSources++
+            }
+
+            // 2. Clean up INDEXED workspace sources where workspace is gone
+            val orphanedWorkspaceSources = sourceDao.getOrphanedWorkspaceSources()
+            orphanedWorkspaceSources.forEach { source ->
+                deleteFtsRowsForSource(source.id)
+                chunkDao.deleteBySource(source.id)
+                sourceDao.deleteById(source.id)
+                cleanedSources++
+            }
+
+            // 3. Clean up managed_files rows where physical file is gone
+            val allManagedFiles = managedFileDao.getAll()
+            allManagedFiles.forEach { entity ->
+                val file = File(database.openHelper.writableDatabase.path).parentFile?.resolve(entity.relativePath)
+                    ?: File(entity.relativePath) // fallback, will not exist
+                if (!file.exists()) {
+                    managedFileDao.deleteById(entity.id)
+                    orphanedManagedFiles++
+                }
+            }
+
+            ReconcileResult(cleanedSources, orphanedManagedFiles)
+        }
     }
 
     private fun simpleQuery(text: String): String =
