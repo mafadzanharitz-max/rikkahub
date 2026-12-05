@@ -50,6 +50,7 @@ import me.rerere.rikkahub.data.model.getAssistantOf
 import me.rerere.rikkahub.data.model.getChatModelOf
 import me.rerere.rikkahub.data.repository.MemoryRepository
 import me.rerere.rikkahub.data.repository.KnowledgeRepository
+import me.rerere.rikkahub.data.repository.KnowledgeSearchResult
 import kotlinx.coroutines.CancellationException
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.data.repository.memoryId
