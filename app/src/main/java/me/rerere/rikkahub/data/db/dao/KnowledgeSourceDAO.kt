@@ -31,4 +31,32 @@ interface KnowledgeSourceDAO {
 
     @Query("DELETE FROM knowledge_sources WHERE id = :id")
     suspend fun deleteById(id: String): Int
+
+    /**
+     * Returns INDEXED chat sources (source_uri like 'chatfile://%') where the
+     * corresponding managed_files row no longer exists.
+     */
+    @Query("""
+        SELECT * FROM knowledge_sources
+        WHERE status = 'INDEXED'
+          AND source_uri LIKE 'chatfile://%'
+          AND NOT EXISTS (
+              SELECT 1 FROM managed_files mf
+              WHERE mf.id = CAST(REPLACE(source_uri, 'chatfile://', '') AS INTEGER)
+          )
+    """)
+    suspend fun getOrphanedChatSources(): List<KnowledgeSourceEntity>
+
+    /**
+     * Returns INDEXED workspace sources where the workspace no longer exists.
+     */
+    @Query("""
+        SELECT * FROM knowledge_sources
+        WHERE status = 'INDEXED'
+          AND workspace_id IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM workspaces w WHERE w.id = workspace_id
+          )
+    """)
+    suspend fun getOrphanedWorkspaceSources(): List<KnowledgeSourceEntity>
 }
