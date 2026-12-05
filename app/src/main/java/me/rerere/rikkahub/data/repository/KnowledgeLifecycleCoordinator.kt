@@ -1,7 +1,10 @@
 package me.rerere.rikkahub.data.repository
 
 import android.content.Context
+import android.net.Uri
+import android.util.Log
 import androidx.room.withTransaction
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -53,6 +56,8 @@ interface KnowledgeLifecycleCoordinator {
      * Re-validates file existence and sha256 before publishing chunks.
      * Returns the sourceId (existing or newly created).
      */
+    suspend fun indexChatAttachments(conversationId: String, attachmentUris: Collection<String>)
+
     suspend fun indexChatAttachment(
         conversationId: String,
         managedFile: ManagedFileEntity
@@ -195,6 +200,20 @@ class KnowledgeLifecycleCoordinatorImpl(
                     deleted++
                 }
                 deleted
+            }
+        }
+    }
+
+    override suspend fun indexChatAttachments(conversationId: String, attachmentUris: Collection<String>) {
+        if (conversationId.isBlank() || attachmentUris.isEmpty()) return
+        for (uri in attachmentUris.distinct()) {
+            try {
+                val managedFile = filesManager.getManagedChatFile(Uri.parse(uri)) ?: continue
+                indexChatAttachment(conversationId, managedFile)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w("KnowledgeLifecycle", "Chat attachment indexing failed (${error.javaClass.simpleName})")
             }
         }
     }

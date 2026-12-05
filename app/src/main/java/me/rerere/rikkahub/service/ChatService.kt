@@ -80,7 +80,7 @@ import me.rerere.rikkahub.data.model.withoutConversationFields
 import me.rerere.rikkahub.data.model.withoutUnresumableToolCalls
 import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.data.repository.FolderRepository
-import me.rerere.rikkahub.data.repository.KnowledgeIngestionService
+import me.rerere.rikkahub.data.repository.KnowledgeLifecycleCoordinator
 import me.rerere.rikkahub.web.BadRequestException
 import me.rerere.rikkahub.web.NotFoundException
 import java.net.ConnectException
@@ -118,7 +118,7 @@ class ChatService(
     private val metaGenerator: ConversationMetaGenerator,
     val mcpManager: McpManager,
     private val filesManager: FilesManager,
-    private val knowledgeIngestionService: KnowledgeIngestionService,
+    private val knowledgeLifecycleCoordinator: KnowledgeLifecycleCoordinator,
     private val folderRepository: FolderRepository,
     private val backgroundShellManager: BackgroundShellManager,
 ) {
@@ -135,7 +135,7 @@ class ChatService(
             .distinct()
         if (addedFiles.isEmpty()) return
         try {
-            knowledgeIngestionService.indexChatAttachments(conversation.id.toString(), addedFiles)
+            knowledgeLifecycleCoordinator.indexChatAttachments(conversation.id.toString(), addedFiles)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
