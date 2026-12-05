@@ -44,7 +44,7 @@ def migration_statements(filename: str) -> list[str]:
                 char = source[i]
                 if escaped:
                     escaped = False
-                elif char == "\\\\":
+                elif char == "\\":
                     escaped = True
                 elif char == '"':
                     in_string = False
@@ -78,7 +78,7 @@ def migration_statements(filename: str) -> list[str]:
                 raise AssertionError(f"Unterminated Kotlin raw string in {filename}")
             statements.append(expression[3:end].strip())
             continue
-        literals = re.findall(r'"(?:\\\\.|[^"\\\\])*"', expression)
+        literals = re.findall(r'"(?:\\.|[^"\\])*"', expression)
         if not literals:
             raise AssertionError(f"Unsupported SQL expression in {filename}: {expression}")
         statements.append("".join(ast.literal_eval(item) for item in literals))
