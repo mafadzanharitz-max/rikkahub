@@ -37,6 +37,12 @@ class KnowledgeScopeSqlTest(unittest.TestCase):
         self.connection.create_function("simple_snippet", -1, lambda *_args: "")
         self.connection.executescript(
             """
+            CREATE TABLE managed_files (
+                id INTEGER PRIMARY KEY
+            );
+            CREATE TABLE workspaces (
+                id TEXT PRIMARY KEY
+            );
             CREATE TABLE knowledge_sources (
                 id TEXT PRIMARY KEY,
                 display_name TEXT NOT NULL,
@@ -58,6 +64,10 @@ class KnowledgeScopeSqlTest(unittest.TestCase):
                 content, chunk_id UNINDEXED, source_id UNINDEXED
             );
             """
+        )
+        self.connection.executemany(
+            "INSERT INTO workspaces(id) VALUES (?)",
+            [("workspace-a",), ("workspace-b",)],
         )
         self.search_sql = load_search_sql()
         self._add_source("source-a", "workspace-a", "workspace-a", "INDEXED", "orbit archive")
@@ -96,6 +106,34 @@ class KnowledgeScopeSqlTest(unittest.TestCase):
         )
         self.connection.commit()
 
+    def _add_chat_source(
+        self, source_id: str, managed_file_id: int, content: str, managed_file_exists: bool
+    ) -> None:
+        self.connection.execute(
+            """
+            INSERT INTO knowledge_sources(id, display_name, source_uri, workspace_id, scope_key, status)
+            VALUES (?, ?, ?, NULL, ?, 'INDEXED')
+            """,
+            (source_id, source_id, f"chatfile://{managed_file_id}", "conversation:chat-a"),
+        )
+        chunk_id = f"chunk-{source_id}"
+        self.connection.execute(
+            """
+            INSERT INTO knowledge_chunks(id, source_id, ordinal, content, char_start, char_end, page_number)
+            VALUES (?, ?, 0, ?, 0, ?, NULL)
+            """,
+            (chunk_id, source_id, content, len(content)),
+        )
+        self.connection.execute(
+            "INSERT INTO knowledge_chunks_fts(content, chunk_id, source_id) VALUES (?, ?, ?)",
+            (content, chunk_id, source_id),
+        )
+        if managed_file_exists:
+            self.connection.execute(
+                "INSERT INTO managed_files(id) VALUES (?)", (managed_file_id,)
+            )
+        self.connection.commit()
+
     def _search_source_ids(
         self, term: str, workspace_id: str | None, conversation_id: str | None = None
     ) -> list[str]:
@@ -124,6 +162,19 @@ class KnowledgeScopeSqlTest(unittest.TestCase):
     def test_pending_and_failed_sources_are_never_retrieved(self) -> None:
         self.assertEqual([], self._search_source_ids("pendingtoken", "workspace-a"))
         self.assertEqual([], self._search_source_ids("failedtoken", "workspace-a"))
+
+    def test_chat_attachment_requires_a_managed_file_record(self) -> None:
+        self._add_chat_source("source-chatfile-present", 101, "validchatfiletoken", True)
+        self._add_chat_source("source-chatfile-missing", 102, "missingchatfiletoken", False)
+
+        self.assertEqual(
+            ["source-chatfile-present"],
+            self._search_source_ids("validchatfiletoken", "workspace-a", "chat-a"),
+        )
+        self.assertEqual(
+            [],
+            self._search_source_ids("missingchatfiletoken", "workspace-a", "chat-a"),
+        )
 
     def test_chat_attachments_are_visible_only_in_their_own_conversation(self) -> None:
         self.assertEqual(
