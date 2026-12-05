@@ -38,6 +38,15 @@ class AssistantVM(
         }
     }
 
+    fun restoreMissingDefaultAssistants() {
+        viewModelScope.launch {
+            settingsStore.update { settings ->
+                val missing = DEFAULT_ASSISTANTS.filterNot { default -> settings.assistants.any { it.id == default.id } }
+                if (missing.isEmpty()) settings else settings.copy(assistants = missing + settings.assistants)
+            }
+        }
+    }
+
     fun resetDefaultAssistant(assistant: Assistant) {
         val defaultAssistant = DEFAULT_ASSISTANTS.firstOrNull { it.id == assistant.id } ?: return
         viewModelScope.launch {

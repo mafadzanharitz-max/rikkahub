@@ -126,11 +126,16 @@ fun AssistantPage(vm: AssistantVM = koinViewModel()) {
                     BackButton()
                 },
                 actions = {
-                    IconButton(
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (DEFAULT_ASSISTANTS_IDS.any { id -> settings.assistants.none { it.id == id } }) {
+                            TextButton(onClick = vm::restoreMissingDefaultAssistants) { Text("Restore default") }
+                        }
+                        IconButton(
                         onClick = {
                             createState.open(Assistant())
                         }) {
                         Icon(HugeIcons.Add01, stringResource(R.string.assistant_page_add))
+                        }
                     }
                 },
                 scrollBehavior = scrollBehavior,

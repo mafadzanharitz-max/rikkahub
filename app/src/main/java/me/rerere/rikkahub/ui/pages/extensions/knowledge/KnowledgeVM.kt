@@ -27,7 +27,12 @@ class KnowledgeVM(
     }
 
     fun importRemoteSource(url: String, onResult: (Result<Unit>) -> Unit) {
-        viewModelScope.launch { onResult(runCatching { ingestionService.importRemoteSource(url) }.map { Unit }) }
+        viewModelScope.launch {
+            val result = try { Result.success(ingestionService.importRemoteSource(url)).map { Unit } }
+            catch (error: CancellationException) { throw error }
+            catch (error: Exception) { Result.failure(error) }
+            onResult(result)
+        }
     }
 
     fun importDocument(uri: Uri, onResult: (Result<Unit>) -> Unit) {
@@ -39,7 +44,9 @@ class KnowledgeVM(
 
     fun importManualText(title: String, content: String, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
-            val result = runCatching { ingestionService.importManualText(title, content) }.map { Unit }
+            val result = try { Result.success(ingestionService.importManualText(title, content)).map { Unit } }
+            catch (error: CancellationException) { throw error }
+            catch (error: Exception) { Result.failure(error) }
             onResult(result)
         }
     }
