@@ -153,7 +153,7 @@ val dataSourceModule = module {
         )
     }
 
-    single {
+    single<KnowledgeLifecycleCoordinator> {
         KnowledgeLifecycleCoordinatorImpl(
             database = get(),
             knowledgeRepository = get(),
