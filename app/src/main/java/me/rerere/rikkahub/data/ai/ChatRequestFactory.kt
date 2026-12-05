@@ -299,6 +299,7 @@ class ChatRequestFactory(
     }
 
     private suspend fun buildKnowledgePrompt(turn: ChatTurnContext, messages: List<UIMessage>): String? {
+        if (!turn.settings.knowledgeEnabled) return null
         val query = messages.lastOrNull { it.role == MessageRole.USER }?.toText()?.trim()?.take(512)
             ?.takeIf { it.isNotBlank() } ?: return null
         val results = try {
