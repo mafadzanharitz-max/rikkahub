@@ -326,7 +326,7 @@ internal fun buildKnowledgeContextPrompt(results: List<KnowledgeSearchResult>): 
         val excerpt = result.content.take(remaining)
         remaining -= excerpt.length
         val page = result.pageNumber?.let { ", page $it" }.orEmpty()
-        "[Source: ${result.displayName}$page | ${result.sourceUri}]\\n$excerpt"
+        "[Source: ${result.displayName}$page | ${result.sourceUri}]\n$excerpt"
     }
     if (references.isEmpty()) return null
     return buildString {
