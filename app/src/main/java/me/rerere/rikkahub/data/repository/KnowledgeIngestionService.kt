@@ -204,7 +204,8 @@ class KnowledgeIngestionService(
         return indexChatFile(location.conversationId, managedFile)
     }
 
-    private suspend fun indexChatFile(
+    /** Index a single chat attachment. Internal for coordinator access. */
+    internal suspend fun indexChatFile(
         conversationId: String,
         managedFile: ManagedFileEntity,
     ): KnowledgeSourceEntity = withContext(Dispatchers.IO) {
