@@ -48,9 +48,9 @@ import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.MemoryFile
 import me.rerere.rikkahub.data.model.getAssistantOf
 import me.rerere.rikkahub.data.model.getChatModelOf
-import me.rerere.rikkahub.data.repository.MemoryRepository
-import me.rerere.rikkahub.data.repository.KnowledgeRepository
+import me.rerere.rikkahub.data.repository.KnowledgeLifecycleCoordinator
 import me.rerere.rikkahub.data.repository.KnowledgeSearchResult
+import me.rerere.rikkahub.data.repository.MemoryRepository
 import kotlinx.coroutines.CancellationException
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.data.repository.memoryId
@@ -87,7 +87,7 @@ class ChatRequestFactory(
     private val memoryRepository: MemoryRepository,
     templateTransformer: TemplateTransformer,
     workspaceRepository: WorkspaceRepository,
-    private val knowledgeRepository: KnowledgeRepository,
+    private val knowledgeLifecycleCoordinator: KnowledgeLifecycleCoordinator,
 ) {
     private val inputTransformers: List<InputMessageTransformer> = listOf(
         TimeReminderTransformer,
@@ -302,8 +302,8 @@ class ChatRequestFactory(
         val query = messages.lastOrNull { it.role == MessageRole.USER }?.toText()?.trim()?.take(512)
             ?.takeIf { it.isNotBlank() } ?: return null
         val results = try {
-            knowledgeRepository.search(
-                query,
+            knowledgeLifecycleCoordinator.searchGuarded(
+                query = query,
                 workspaceId = turn.workspaceId,
                 conversationId = turn.conversationId.toString(),
                 limit = 4,
@@ -317,6 +317,7 @@ class ChatRequestFactory(
         return buildKnowledgeContextPrompt(results)
     }
 }
+
 
 
 internal fun buildKnowledgeContextPrompt(results: List<KnowledgeSearchResult>): String? {
@@ -369,7 +370,7 @@ internal fun List<UIMessage>.withContinuationHint(): List<UIMessage> {
  *
  * 指令要求不调用工具，模型仍可能发起调用。这时附带的文本只是"我先看看文件"之类的说明，
  * 当成摘要保存会让之后的请求丢掉全部历史，所以返回 null 交给调用方报错。
- * 压缩请求不经过输出转换器，正文开头的 <think> 思考内容也要在这里剥掉，否则会存进摘要。
+ * 压缩请求不经过输出转换器，正文开头的 思考内容也要在这里剥掉，否则会存进摘要。
  */
 internal fun UIMessage.compressionSummaryOrNull(): String? {
     if (getTools().isNotEmpty()) return null
@@ -382,7 +383,7 @@ internal fun UIMessage.compressionSummaryOrNull(): String? {
 
 /**
  * 输出转换只处理这一步新生成的 part：之前步骤的内容已经处理过，再处理一遍会让正则这类改写叠加，
- * 也能让每一步开头的 <think> 都被识别出来。
+ * 也能让每一步开头的 都被识别出来。
  */
 internal suspend fun UIMessage.transformNewParts(
     newPartsFrom: Int,
