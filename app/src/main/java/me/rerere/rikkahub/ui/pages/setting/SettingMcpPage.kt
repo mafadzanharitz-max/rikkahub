@@ -207,8 +207,11 @@ fun SettingMcpPage(vm: SettingVM = koinViewModel()) {
             onDismissRequest = { showPresets = false },
             title = { Text("Built-in MCP presets") },
             text = {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(presets) { preset ->
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    presets.forEach { preset ->
                         TextButton(
                             onClick = {
                                 val exists = mcpConfigs.any { it.serverUrl.trimEnd('/') == preset.url.trimEnd('/') }

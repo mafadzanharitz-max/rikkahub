@@ -163,6 +163,11 @@ class KnowledgeIngestionService(
     suspend fun importRemoteSource(rawUrl: String): KnowledgeSourceEntity = withContext(Dispatchers.IO) {
         val url = rawUrl.trim().toHttpUrlOrNull() ?: error("Enter a valid HTTPS URL")
         require(url.isHttps && url.username.isEmpty() && url.password.isEmpty()) { "Only public HTTPS URLs are supported" }
+        val sensitiveQuery = url.queryParameterNames.any { name ->
+            val key = name.lowercase()
+            listOf("token", "api_key", "apikey", "secret", "auth", "password", "signature").any(key::contains)
+        }
+        require(!sensitiveQuery) { "Remove credentials from the URL before importing; use a public link" }
         if (url.host.equals("github.com", ignoreCase = true) && url.pathSegments.size >= 2) {
             return@withContext importGitHubRepository(url)
         }
@@ -172,14 +177,16 @@ class KnowledgeIngestionService(
         indexExternalText(url.toString(), pathName, mimeType, text)
     }
 
-    suspend fun reindexRemoteSource(source: KnowledgeSourceEntity): KnowledgeSourceEntity = when {
-        source.sourceUri.startsWith("github://") -> {
-            val parts = source.sourceUri.removePrefix("github://").split('/')
-            require(parts.size == 2) { "Invalid GitHub Knowledge source" }
-            importGitHubRepository(("https://github.com/" + parts[0] + "/" + parts[1]).toHttpUrlOrNull()!!)
+    suspend fun reindexRemoteSource(source: KnowledgeSourceEntity): KnowledgeSourceEntity = withContext(Dispatchers.IO) {
+        when {
+            source.sourceUri.startsWith("github://") -> {
+                val parts = source.sourceUri.removePrefix("github://").split('/')
+                require(parts.size == 2) { "Invalid GitHub Knowledge source" }
+                importGitHubRepository(("https://github.com/" + parts[0] + "/" + parts[1]).toHttpUrlOrNull()!!)
+            }
+            source.sourceUri.startsWith("https://") -> importRemoteSource(source.sourceUri)
+            else -> error("Unsupported remote Knowledge source")
         }
-        source.sourceUri.startsWith("https://") -> importRemoteSource(source.sourceUri)
-        else -> error("Unsupported remote Knowledge source")
     }
 
     private suspend fun importGitHubRepository(url: HttpUrl): KnowledgeSourceEntity {

@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
@@ -75,6 +78,7 @@ fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
     var showRemoteImport by remember { mutableStateOf(false) }
     var remoteUrl by remember { mutableStateOf("") }
     var isImporting by remember { mutableStateOf(false) }
+    var showActionsMenu by remember { mutableStateOf(false) }
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -93,17 +97,32 @@ fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
                 title = { Text(stringResource(R.string.knowledge_page_title)) },
                 navigationIcon = { BackButton() },
                 actions = {
-                    Row {
-                        TextButton(onClick = { showRemoteImport = true }) { Text("Import URL / GitHub") }
-                        TextButton(enabled = !isReconciling, onClick = {
-                            isReconciling = true
-                            vm.reconcile { ok ->
-                                isReconciling = false
-                                coroutineScope.launch { snackbarHostState.showSnackbar(if (ok) "Knowledge reconciled" else "Knowledge reconciliation failed") }
-                            }
-                        }) { Text(if (isReconciling) "Reconciling…" else "Reconcile") }
-                        TextButton(onClick = { documentPicker.launch(arrayOf("*/*")) }) { Text("Import file") }
-                        TextButton(onClick = { showManualImport = true }) { Text("Add manually") }
+                    Box {
+                        IconButton(onClick = { showActionsMenu = true }) {
+                            Icon(HugeIcons.File02, contentDescription = "Knowledge actions")
+                        }
+                        DropdownMenu(expanded = showActionsMenu, onDismissRequest = { showActionsMenu = false }) {
+                            DropdownMenuItem(text = { Text("Import URL / GitHub") }, onClick = {
+                                showActionsMenu = false
+                                showRemoteImport = true
+                            })
+                            DropdownMenuItem(text = { Text("Import file") }, onClick = {
+                                showActionsMenu = false
+                                documentPicker.launch(arrayOf("*/*"))
+                            })
+                            DropdownMenuItem(text = { Text("Add manually") }, onClick = {
+                                showActionsMenu = false
+                                showManualImport = true
+                            })
+                            DropdownMenuItem(text = { Text("Reconcile") }, enabled = !isReconciling, onClick = {
+                                showActionsMenu = false
+                                isReconciling = true
+                                vm.reconcile { ok ->
+                                    isReconciling = false
+                                    coroutineScope.launch { snackbarHostState.showSnackbar(if (ok) "Knowledge reconciled" else "Knowledge reconciliation failed") }
+                                }
+                            })
+                        }
                     }
                 },
                 scrollBehavior = scrollBehavior,

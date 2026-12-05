@@ -19,8 +19,11 @@ class KnowledgeVM(
     private val ingestionService: KnowledgeIngestionService,
     private val settingsStore: SettingsStore,
 ) : ViewModel() {
-    val knowledgeEnabled = settingsStore.settingsFlow
-        .let { flow -> flow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), me.rerere.rikkahub.data.datastore.Settings.dummy()).let { state -> state }}
+    val knowledgeEnabled = settingsStore.settingsFlow.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        me.rerere.rikkahub.data.datastore.Settings.dummy(),
+    )
 
     fun setKnowledgeEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsStore.update { it.copy(knowledgeEnabled = enabled) } }
