@@ -232,6 +232,7 @@ fun AssistantPage(vm: AssistantVM = koinViewModel()) {
                             onDelete = {
                                 deleteTarget = assistant
                             },
+                            onReset = { vm.resetDefaultAssistant(assistant) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .animateItem()
@@ -421,6 +422,7 @@ private fun AssistantItem(
     onEdit: () -> Unit,
     onCopy: () -> Unit,
     onDelete: () -> Unit,
+    onReset: () -> Unit,
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -494,7 +496,12 @@ private fun AssistantItem(
             }
 
             ItemActionMenu(
-                actions = listOf(
+                actions = listOfNotNull(
+                    if (assistant.id in DEFAULT_ASSISTANTS_IDS) ItemAction(
+                        text = "Reset default",
+                        icon = HugeIcons.RefreshCw01,
+                        onClick = onReset,
+                    ) else null,
                     ItemAction(
                         text = stringResource(R.string.assistant_page_clone),
                         icon = HugeIcons.Copy01,

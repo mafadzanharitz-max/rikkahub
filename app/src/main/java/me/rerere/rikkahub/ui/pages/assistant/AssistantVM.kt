@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.SettingsStore
+import me.rerere.rikkahub.data.datastore.DEFAULT_ASSISTANTS
 import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Avatar
@@ -34,6 +35,21 @@ class AssistantVM(
     fun addAssistant(assistant: Assistant) {
         viewModelScope.launch {
             settingsStore.update { it.copy(assistants = it.assistants.plus(assistant)) }
+        }
+    }
+
+    fun resetDefaultAssistant(assistant: Assistant) {
+        val defaultAssistant = DEFAULT_ASSISTANTS.firstOrNull { it.id == assistant.id } ?: return
+        viewModelScope.launch {
+            settingsStore.update { settings ->
+                settings.copy(
+                    assistants = if (settings.assistants.any { it.id == defaultAssistant.id }) {
+                        settings.assistants.map { if (it.id == defaultAssistant.id) defaultAssistant else it }
+                    } else {
+                        settings.assistants + defaultAssistant
+                    }
+                )
+            }
         }
     }
 
