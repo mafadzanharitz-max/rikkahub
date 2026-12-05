@@ -32,7 +32,8 @@ class KnowledgeVM(
 
     fun importDocument(uri: Uri, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
-            onResult(runCatching { ingestionService.importDocument(uri) }.map { Unit })
+            val result = try { Result.success(ingestionService.importDocument(uri)).map { Unit } } catch (error: CancellationException) { throw error } catch (error: Exception) { Result.failure(error) }
+            onResult(result)
         }
     }
 
@@ -77,7 +78,7 @@ class KnowledgeVM(
 
     fun reconcile(onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val result = runCatching { lifecycleCoordinator.reconcile() }.isSuccess
+            val result = try { lifecycleCoordinator.reconcile(); true } catch (error: CancellationException) { throw error } catch (_: Exception) { false }
             onResult(result)
         }
     }

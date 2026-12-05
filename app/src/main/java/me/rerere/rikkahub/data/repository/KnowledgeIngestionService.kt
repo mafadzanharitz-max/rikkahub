@@ -138,12 +138,7 @@ class KnowledgeIngestionService(
         val sourceFile = File(context.filesDir, "knowledge_manual/$id.txt")
         sourceFile.parentFile?.mkdirs()
         sourceFile.writeText(cleanContent, Charsets.UTF_8)
-        try {
-            indexExternalText("manual://$id", cleanTitle, "text/plain", cleanContent)
-        } catch (error: Exception) {
-            sourceFile.delete()
-            throw error
-        }
+        indexExternalText("manual://$id", cleanTitle, "text/plain", cleanContent)
     }
 
     suspend fun reindexManualSource(source: KnowledgeSourceEntity): KnowledgeSourceEntity = withContext(Dispatchers.IO) {
