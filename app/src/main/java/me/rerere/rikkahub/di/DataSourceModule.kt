@@ -31,6 +31,7 @@ import me.rerere.rikkahub.data.db.AppDatabaseFactory
 import me.rerere.rikkahub.data.db.fts.MessageFtsManager
 import me.rerere.rikkahub.data.repository.KnowledgeIngestionService
 import me.rerere.rikkahub.data.repository.KnowledgeLifecycleCoordinator
+import me.rerere.rikkahub.data.repository.KnowledgeLifecycleCoordinatorImpl
 import me.rerere.rikkahub.data.repository.KnowledgeRepository
 import me.rerere.rikkahub.data.remote.ModelsDevUpdater
 import me.rerere.rikkahub.data.remote.RemoteFileStore
@@ -140,7 +141,7 @@ val dataSourceModule = module {
     }
 
     single {
-        KnowledgeRepository(get())
+        KnowledgeRepository(database = get(), appContext = get())
     }
 
     single {
@@ -159,6 +160,7 @@ val dataSourceModule = module {
             filesManager = get(),
             knowledgeIngestionService = get(),
             appScope = get(),
+            context = get(),
         )
     }
 

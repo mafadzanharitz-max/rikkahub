@@ -4,7 +4,8 @@ import android.content.Context
 import androidx.room.withTransaction
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Mutex
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.db.AppDatabase
@@ -116,7 +117,6 @@ class KnowledgeLifecycleCoordinatorImpl(
 
     // Startup barrier
     private val startupBarrier = CompletableDeferred<Boolean>()
-    private var startupSignaled = false
 
     private fun conversationMutex(conversationId: String): Mutex =
         conversationMutexes.computeIfAbsent(conversationId) { Mutex() }
@@ -125,7 +125,6 @@ class KnowledgeLifecycleCoordinatorImpl(
         workspaceMutexes.computeIfAbsent(workspaceId) { Mutex() }
 
     override suspend fun awaitStartupReconciliation(timeoutMs: Long): Boolean {
-        if (startupSignaled) return true
         return withContext(Dispatchers.IO) {
             kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
                 startupBarrier.await()
@@ -134,10 +133,7 @@ class KnowledgeLifecycleCoordinatorImpl(
     }
 
     override fun signalStartupComplete(success: Boolean) {
-        if (!startupSignaled) {
-            startupSignaled = true
-            startupBarrier.complete(success)
-        }
+        startupBarrier.complete(success)
     }
 
     override suspend fun deleteChatAttachment(fileId: Long): Int {
@@ -231,13 +227,15 @@ class KnowledgeLifecycleCoordinatorImpl(
         conversationId: String?,
         limit: Int
     ): List<KnowledgeSearchResult> {
-        // Read operation, no mutex needed
+        // Do not expose potentially stale indexes before managed-file sync and reconciliation finish.
+        if (!awaitStartupReconciliation()) return emptyList()
         return knowledgeRepository.searchGuarded(query, workspaceId, limit, conversationId)
     }
 
     override suspend fun reconcile(): ReconcileResult {
         return withContext(Dispatchers.IO) {
-            knowledgeRepository.reconcile(context)
+            val result = knowledgeRepository.reconcile(context)
+            ReconcileResult(result.cleanedSources, result.orphanedManagedFiles)
         }
     }
 }

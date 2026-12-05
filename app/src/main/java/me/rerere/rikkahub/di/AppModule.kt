@@ -154,7 +154,7 @@ val appModule = module {
             metaGenerator = get(),
             mcpManager = get(),
             filesManager = get(),
-            knowledgeLifecycleCoordinator = get(),
+            knowledgeIngestionService = get(),
             folderRepository = get(),
             backgroundShellManager = get(),
         )

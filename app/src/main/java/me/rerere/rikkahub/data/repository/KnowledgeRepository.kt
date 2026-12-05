@@ -75,6 +75,7 @@ data class ReconcileResult(
 
 class KnowledgeRepository(
     private val database: AppDatabase,
+    private val appContext: Context,
 ) {
     private val sourceDao = database.knowledgeSourceDao()
     private val chunkDao = database.knowledgeChunkDao()
@@ -82,7 +83,6 @@ class KnowledgeRepository(
     private val managedFileDao = database.managedFileDao()
     private val db: SupportSQLiteDatabase
         get() = database.openHelper.writableDatabase
-    private val appContext: Context = database.openHelper.context
 
     fun observeSources(): Flow<List<KnowledgeSourceEntity>> = sourceDao.observeAll()
 
