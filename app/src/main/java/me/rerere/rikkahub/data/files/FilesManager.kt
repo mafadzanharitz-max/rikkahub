@@ -263,16 +263,19 @@ class FilesManager(
             )
         }
 
-    suspend fun deleteChatFiles(uris: List<Uri>) = withContext(Dispatchers.IO) {
-        uris.filter { it.scheme == "file" }.forEach { uri ->
-            val file = runCatching { uri.toFile().canonicalFile }.getOrNull() ?: return@forEach
-            val path = getRelativePathInFilesDir(file) ?: return@forEach
-            val entity = repository.getByPath(path)
-            if (entity?.folder == FileFolders.UPLOAD) knowledgeFileLifecycle.deleteChatAttachment(entity.id)
-            else {
-                val existed = file.exists()
-                val deleted = !existed || runCatching { file.delete() }.getOrDefault(false)
-                if (shouldRemoveManagedFileRecord(existed, deleted)) repository.deleteByPath(path)
+    fun deleteChatFiles(uris: List<Uri>) {
+        appScope.launch(Dispatchers.IO) {
+            uris.filter { it.scheme == "file" }.forEach { uri ->
+                val file = runCatching { uri.toFile().canonicalFile }.getOrNull() ?: return@forEach
+                val path = getRelativePathInFilesDir(file) ?: return@forEach
+                val entity = repository.getByPath(path)
+                if (entity?.folder == FileFolders.UPLOAD) {
+                    knowledgeFileLifecycle.deleteChatAttachment(entity.id)
+                } else {
+                    val existed = file.exists()
+                    val deleted = !existed || runCatching { file.delete() }.getOrDefault(false)
+                    if (shouldRemoveManagedFileRecord(existed, deleted)) repository.deleteByPath(path)
+                }
             }
         }
     }
