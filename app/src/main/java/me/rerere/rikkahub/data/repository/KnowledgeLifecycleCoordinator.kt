@@ -51,6 +51,17 @@ interface KnowledgeLifecycleCoordinator {
         recursive: Boolean
     ): Int
 
+    /** Deletes a workspace file and its Knowledge index under the same workspace mutex. */
+    suspend fun deleteWorkspaceFile(
+        workspaceId: String,
+        area: WorkspaceStorageArea,
+        path: String,
+        recursive: Boolean
+    ): Boolean
+
+    /** Re-indexes a source while holding its conversation/workspace lifecycle mutex. */
+    suspend fun reindexSource(source: KnowledgeSourceEntity): KnowledgeSourceEntity
+
     /**
      * Indexes a chat attachment with full validation.
      * Re-validates file existence and sha256 before publishing chunks.
@@ -111,6 +122,7 @@ class KnowledgeLifecycleCoordinatorImpl(
     private val database: AppDatabase,
     private val knowledgeRepository: KnowledgeRepository,
     private val filesManager: FilesManager,
+    private val workspaceRepository: WorkspaceRepository,
     private val knowledgeIngestionService: KnowledgeIngestionService,
     private val appScope: AppScope,
     private val context: Context,
@@ -187,21 +199,44 @@ class KnowledgeLifecycleCoordinatorImpl(
     ): Int {
         val mutex = workspaceMutex(workspaceId)
         return mutex.withLock {
-            database.withTransaction {
-                val sourceUri = knowledgeRepository.workspaceSourceUri(workspaceId, area, path)
-                val prefix = if (recursive) sourceUri.trimEnd('/') + "/" else null
-                val sources = database.knowledgeSourceDao().getByWorkspace(workspaceId)
-                    .filter { s -> s.sourceUri == sourceUri || (prefix != null && s.sourceUri.startsWith(prefix)) }
-                var deleted = 0
-                sources.forEach { source ->
-                    knowledgeRepository.deleteFtsRowsForSource(source.id)
-                    database.knowledgeChunkDao().deleteBySource(source.id)
-                    database.knowledgeSourceDao().deleteById(source.id)
-                    deleted++
-                }
-                deleted
-            }
+            deleteWorkspaceKnowledgePathLocked(workspaceId, area, path, recursive)
         }
+    }
+
+    override suspend fun deleteWorkspaceFile(
+        workspaceId: String,
+        area: WorkspaceStorageArea,
+        path: String,
+        recursive: Boolean
+    ): Boolean {
+        val mutex = workspaceMutex(workspaceId)
+        return mutex.withLock {
+            if (!workspaceRepository.deleteFile(workspaceId, area, path, recursive)) {
+                return@withLock false
+            }
+            deleteWorkspaceKnowledgePathLocked(workspaceId, area, path, recursive)
+            true
+        }
+    }
+
+    private suspend fun deleteWorkspaceKnowledgePathLocked(
+        workspaceId: String,
+        area: WorkspaceStorageArea,
+        path: String,
+        recursive: Boolean
+    ): Int = database.withTransaction {
+        val sourceUri = knowledgeRepository.workspaceSourceUri(workspaceId, area, path)
+        val prefix = if (recursive) sourceUri.trimEnd('/') + "/" else null
+        val sources = database.knowledgeSourceDao().getByWorkspace(workspaceId)
+            .filter { s -> s.sourceUri == sourceUri || (prefix != null && s.sourceUri.startsWith(prefix)) }
+        var deleted = 0
+        sources.forEach { source ->
+            knowledgeRepository.deleteFtsRowsForSource(source.id)
+            database.knowledgeChunkDao().deleteBySource(source.id)
+            database.knowledgeSourceDao().deleteById(source.id)
+            deleted++
+        }
+        deleted
     }
 
     override suspend fun indexChatAttachments(conversationId: String, attachmentUris: Collection<String>) {
@@ -226,6 +261,23 @@ class KnowledgeLifecycleCoordinatorImpl(
         return mutex.withLock {
             // Delegate to ingestion service which does validation + indexing
             knowledgeIngestionService.indexChatFile(conversationId, managedFile).id
+        }
+    }
+
+    override suspend fun reindexSource(source: KnowledgeSourceEntity): KnowledgeSourceEntity {
+        val workspaceId = source.workspaceId
+        if (workspaceId != null) {
+            return workspaceMutex(workspaceId).withLock {
+                knowledgeIngestionService.reindexWorkspaceSource(source)
+            }
+        }
+        val conversationId = source.scopeKey
+            .takeIf { it.startsWith("conversation:") }
+            ?.removePrefix("conversation:")
+            ?.takeIf { it.isNotBlank() }
+            ?: error("This Knowledge source cannot be re-indexed from a local file")
+        return conversationMutex(conversationId).withLock {
+            knowledgeIngestionService.reindexChatSource(source)
         }
     }
 

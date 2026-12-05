@@ -7,12 +7,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import me.rerere.rikkahub.data.db.entity.KnowledgeSourceEntity
-import me.rerere.rikkahub.data.repository.KnowledgeIngestionService
+import me.rerere.rikkahub.data.repository.KnowledgeLifecycleCoordinator
 import me.rerere.rikkahub.data.repository.KnowledgeRepository
 
 class KnowledgeVM(
     private val repository: KnowledgeRepository,
-    private val ingestionService: KnowledgeIngestionService,
+    private val lifecycleCoordinator: KnowledgeLifecycleCoordinator,
 ) : ViewModel() {
     val sources = repository.observeSources()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -20,11 +20,7 @@ class KnowledgeVM(
     fun reindexSource(source: KnowledgeSourceEntity, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             val indexed = try {
-                when {
-                    source.workspaceId != null -> ingestionService.reindexWorkspaceSource(source)
-                    source.scopeKey.startsWith("conversation:") -> ingestionService.reindexChatSource(source)
-                    else -> error("This Knowledge source cannot be re-indexed from a local file")
-                }
+                lifecycleCoordinator.reindexSource(source)
                 true
             } catch (e: CancellationException) {
                 throw e

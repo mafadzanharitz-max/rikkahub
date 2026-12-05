@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
 import me.rerere.rikkahub.data.model.WorkspaceStorageMount
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
-import me.rerere.rikkahub.data.repository.KnowledgeIngestionService
+import me.rerere.rikkahub.data.repository.KnowledgeLifecycleCoordinator
 import me.rerere.rikkahub.data.repository.isSupportedKnowledgeFileName
 import me.rerere.rikkahub.service.BackgroundShellManager
 import me.rerere.workspace.RootfsInstallProgress
@@ -37,7 +37,7 @@ class WorkspaceDetailVM(
     private val repository: WorkspaceRepository,
     private val terminalSessionManager: WorkspaceTerminalSessionManager,
     private val backgroundShellManager: BackgroundShellManager,
-    private val knowledgeIngestionService: KnowledgeIngestionService,
+    private val knowledgeLifecycleCoordinator: KnowledgeLifecycleCoordinator,
 ) : ViewModel() {
     private val _state = MutableStateFlow(WorkspaceDetailState())
     val state = _state.asStateFlow()
@@ -51,7 +51,7 @@ class WorkspaceDetailVM(
         _state.update { it.copy(indexingPath = entry.path, knowledgeStatus = null) }
         indexingJob = viewModelScope.launch {
             try {
-                knowledgeIngestionService.indexWorkspaceFile(id, area, entry)
+                knowledgeLifecycleCoordinator.indexWorkspaceFile(id, area, entry)
                 _state.update { it.copy(knowledgeStatus = "Indexed ${entry.name} for AI search") }
             } catch (error: CancellationException) {
                 throw error
@@ -220,10 +220,9 @@ class WorkspaceDetailVM(
         val area = state.value.area
         viewModelScope.launch {
             try {
-                check(repository.deleteFile(id = id, area = area, path = entry.path, recursive = entry.isDirectory)) {
+                check(knowledgeLifecycleCoordinator.deleteWorkspaceFile(id, area, entry.path, entry.isDirectory)) {
                     "File could not be deleted; its knowledge index was preserved"
                 }
-                knowledgeIngestionService.deleteWorkspacePath(id, area, entry.path, entry.isDirectory)
                 refresh()
             } catch (error: CancellationException) {
                 throw error
@@ -247,7 +246,7 @@ class WorkspaceDetailVM(
                 )
                 if (isSupportedKnowledgeFileName(entry.name)) {
                     try {
-                        knowledgeIngestionService.indexWorkspaceFile(id, area, entry)
+                        knowledgeLifecycleCoordinator.indexWorkspaceFile(id, area, entry)
                         _state.update {
                             it.copy(knowledgeStatus = "Imported and indexed ${entry.name} for AI search")
                         }

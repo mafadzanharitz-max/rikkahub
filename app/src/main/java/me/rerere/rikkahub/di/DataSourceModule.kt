@@ -158,6 +158,7 @@ val dataSourceModule = module {
             database = get(),
             knowledgeRepository = get(),
             filesManager = get(),
+            workspaceRepository = get(),
             knowledgeIngestionService = get(),
             appScope = get(),
             context = get(),
