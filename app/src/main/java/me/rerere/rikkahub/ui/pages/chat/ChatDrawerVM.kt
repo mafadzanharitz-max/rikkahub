@@ -172,6 +172,13 @@ class ChatDrawerVM(
         return true
     }
 
+    fun deleteConversations(ids: List<Uuid>, onComplete: () -> Unit) {
+        viewModelScope.launch {
+            ids.distinct().forEach { chatService.deleteConversation(it) }
+            onComplete()
+        }
+    }
+
     fun moveConversationToFolder(conversationId: Uuid, folderId: Uuid?) {
         viewModelScope.launch {
             // 经 ChatService 移动：活跃会话会先同步内存态，避免后续整对象保存覆盖 folder_id

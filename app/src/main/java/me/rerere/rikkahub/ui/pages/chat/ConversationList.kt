@@ -88,7 +88,10 @@ fun ColumnScope.ConversationList(
     onRegenerateTitle: (Conversation) -> Unit = {},
     onPin: (Conversation) -> Unit = {},
     onMoveToAssistant: (Conversation) -> Unit = {},
-    onMoveToFolder: (Conversation) -> Unit = {}
+    onMoveToFolder: (Conversation) -> Unit = {},
+    selectionMode: Boolean = false,
+    selectedIds: Set<Uuid> = emptySet(),
+    onToggleSelection: (Uuid) -> Unit = {},
 ) {
     var hasScrolledToCurrent by remember(current.id) { mutableStateOf(false) }
     // 列表顶部若放了 header，会话项在 LazyColumn 中的位置要往后挪一位
@@ -175,6 +178,9 @@ fun ColumnScope.ConversationList(
                         onPin = onPin,
                         onMoveToAssistant = onMoveToAssistant,
                         onMoveToFolder = onMoveToFolder,
+                        selectionMode = selectionMode,
+                        checked = item.conversation.id in selectedIds,
+                        onToggleSelection = { onToggleSelection(item.conversation.id) },
                         modifier = Modifier.animateItem()
                     )
                 }
@@ -246,6 +252,9 @@ private fun ConversationItem(
     onPin: (Conversation) -> Unit = {},
     onMoveToAssistant: (Conversation) -> Unit = {},
     onMoveToFolder: (Conversation) -> Unit = {},
+    selectionMode: Boolean = false,
+    checked: Boolean = false,
+    onToggleSelection: () -> Unit = {},
     onClick: (Conversation) -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -264,12 +273,12 @@ private fun ConversationItem(
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
-                onClick = { onClick(conversation) },
-                onLongClick = {
+                onClick = { if (selectionMode) onToggleSelection() else onClick(conversation) },
+                onLongClick = { if (selectionMode) onToggleSelection() else {
                     // Also clear chat input focus when the drawer is permanently visible.
                     focusManager.clearFocus(force = true)
                     showDropdownMenu = true
-                }
+                } }
             )
             .background(backgroundColor),
     ) {
@@ -279,6 +288,7 @@ private fun ConversationItem(
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (selectionMode) Checkbox(checked = checked, onCheckedChange = { onToggleSelection() })
             Text(
                 text = conversation.title.ifBlank { stringResource(id = R.string.chat_page_new_message) },
                 maxLines = 1,
@@ -307,7 +317,7 @@ private fun ConversationItem(
                 )
             }
             DropdownMenu(
-                expanded = showDropdownMenu,
+                expanded = showDropdownMenu && !selectionMode,
                 onDismissRequest = { showDropdownMenu = false },
             ) {
                 DropdownMenuItem(
