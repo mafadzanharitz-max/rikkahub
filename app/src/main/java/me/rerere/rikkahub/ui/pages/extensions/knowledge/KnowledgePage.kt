@@ -63,6 +63,8 @@ import org.koin.androidx.compose.koinViewModel
 fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
     val sources by vm.sources.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val reembeddingProgress by vm.reembeddingProgress.collectAsStateWithLifecycle()
+    val isReembedding by vm.isReembedding.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -183,6 +185,34 @@ fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
                     }
                     if (embeddingModels.isEmpty()) {
                         Text("Add an embedding-type model to an OpenAI-compatible provider first.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            enabled = selectedEmbeddingModel != null && !isReembedding,
+                            onClick = {
+                                vm.reembedStoredSources { result ->
+                                    coroutineScope.launch {
+                                        val message = result.fold(
+                                            onSuccess = {
+                                                "Re-embedding finished: ${it.embeddedChunks}/${it.totalChunks} chunks; ${it.failedSources} failed sources; ${it.skippedSources} skipped"
+                                            },
+                                            onFailure = { "Re-embedding failed: ${it.message ?: "unknown error"}" },
+                                        )
+                                        snackbarHostState.showSnackbar(message)
+                                    }
+                                }
+                            },
+                        ) { Text(if (isReembedding) "Re-embedding…" else "Re-embed missing / outdated") }
+                        if (isReembedding) {
+                            TextButton(onClick = vm::cancelReembedding) { Text("Cancel") }
+                        }
+                    }
+                    reembeddingProgress?.let { progress ->
+                        Text(
+                            "Progress: ${progress.completedChunks}/${progress.totalChunks} chunks • ${progress.processedSources}/${progress.totalSources} sources • ${progress.failedSources} failed • ${progress.skippedSources} skipped",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }

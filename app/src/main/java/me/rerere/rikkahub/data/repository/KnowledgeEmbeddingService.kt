@@ -88,6 +88,50 @@ class KnowledgeEmbeddingService(
         return hasCurrentEmbeddings(sourceId, selection.modelKey)
     }
 
+    suspend fun selectedModelKey(): String =
+        resolveSelection()?.modelKey ?: error("Select an embedding model before re-embedding Knowledge")
+
+    suspend fun embedStoredBatch(
+        inputs: List<me.rerere.rikkahub.data.db.dao.KnowledgeEmbeddingInput>,
+        expectedModelKey: String,
+    ): List<me.rerere.rikkahub.data.db.dao.KnowledgeEmbeddingUpdate> {
+        if (inputs.isEmpty()) return emptyList()
+        val selection = resolveSelection()
+            ?: error("Knowledge embedding model was disabled during re-embedding")
+        check(selection.modelKey == expectedModelKey) {
+            "Knowledge embedding model changed during re-embedding; restart the operation"
+        }
+        val provider = providerManager.getProviderByType(selection.provider)
+        val result = provider.generateEmbedding(
+            selection.provider,
+            EmbeddingGenerationParams(
+                model = selection.model,
+                input = inputs.map { it.content },
+                customHeaders = selection.model.customHeaders,
+                customBody = selection.model.customBodies,
+            ),
+        )
+        currentCoroutineContext().ensureActive()
+        require(result.embeddings.size == inputs.size) { "Embedding provider returned an invalid vector count" }
+        val dimensions = result.embeddings.firstOrNull()?.size
+            ?: error("Embedding provider returned no vectors")
+        require(dimensions in 1..MAX_EMBEDDING_DIMENSIONS) {
+            "Embedding dimension exceeds the ARMv7 storage limit"
+        }
+        require(result.embeddings.all { vector -> vector.size == dimensions && vector.all { it.isFinite() } }) {
+            "Embedding provider returned invalid or inconsistent vectors"
+        }
+        return inputs.zip(result.embeddings).map { (input, vector) ->
+            me.rerere.rikkahub.data.db.dao.KnowledgeEmbeddingUpdate(
+                chunkId = input.id,
+                sourceId = input.sourceId,
+                embedding = encodeKnowledgeEmbedding(vector),
+                modelKey = selection.modelKey,
+                dimension = dimensions,
+            )
+        }
+    }
+
     suspend fun embedChunks(chunks: List<KnowledgeChunkEntity>): List<KnowledgeChunkEntity> {
         if (chunks.isEmpty()) return chunks
         val selection = try { resolveSelection() } catch (error: CancellationException) { throw error }

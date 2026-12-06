@@ -3,6 +3,9 @@ package me.rerere.rikkahub.ui.pages.extensions.knowledge
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -19,6 +22,12 @@ class KnowledgeVM(
     private val ingestionService: KnowledgeIngestionService,
     private val settingsStore: SettingsStore,
 ) : ViewModel() {
+    private var reembeddingJob: Job? = null
+    private val _reembeddingProgress = MutableStateFlow<me.rerere.rikkahub.data.repository.KnowledgeReembeddingProgress?>(null)
+    val reembeddingProgress = _reembeddingProgress.asStateFlow()
+    private val _isReembedding = MutableStateFlow(false)
+    val isReembedding = _isReembedding.asStateFlow()
+
     val settings = settingsStore.settingsFlow.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
@@ -73,6 +82,31 @@ class KnowledgeVM(
             }
             onResult(indexed)
         }
+    }
+
+    fun reembedStoredSources(onResult: (Result<me.rerere.rikkahub.data.repository.KnowledgeReembeddingResult>) -> Unit) {
+        if (reembeddingJob?.isActive == true) return
+        _isReembedding.value = true
+        _reembeddingProgress.value = null
+        reembeddingJob = viewModelScope.launch {
+            try {
+                val result = ingestionService.reembedStoredSources { progress ->
+                    _reembeddingProgress.value = progress
+                }
+                onResult(Result.success(result))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                onResult(Result.failure(error))
+            } finally {
+                _isReembedding.value = false
+                reembeddingJob = null
+            }
+        }
+    }
+
+    fun cancelReembedding() {
+        reembeddingJob?.cancel()
     }
 
     fun deleteSource(sourceId: String, onResult: (Boolean) -> Unit) {

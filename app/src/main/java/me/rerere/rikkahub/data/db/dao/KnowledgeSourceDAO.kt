@@ -23,6 +23,9 @@ interface KnowledgeSourceDAO {
     @Query("SELECT * FROM knowledge_sources ORDER BY updated_at DESC")
     fun observeAll(): Flow<List<KnowledgeSourceEntity>>
 
+    @Query("SELECT * FROM knowledge_sources WHERE status = 'INDEXED' ORDER BY updated_at ASC")
+    suspend fun getIndexedSources(): List<KnowledgeSourceEntity>
+
     @Query("SELECT * FROM knowledge_sources WHERE workspace_id = :workspaceId")
     suspend fun getByWorkspace(workspaceId: String): List<KnowledgeSourceEntity>
 

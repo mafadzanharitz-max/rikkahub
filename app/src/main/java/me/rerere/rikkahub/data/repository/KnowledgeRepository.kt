@@ -7,6 +7,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.data.db.AppDatabase
+import me.rerere.rikkahub.data.db.dao.KnowledgeEmbeddingInput
+import me.rerere.rikkahub.data.db.dao.KnowledgeEmbeddingUpdate
 import me.rerere.rikkahub.data.db.entity.KnowledgeChunkEntity
 import me.rerere.rikkahub.data.db.entity.KnowledgeSourceEntity
 import me.rerere.rikkahub.data.db.entity.ManagedFileEntity
@@ -149,6 +151,44 @@ class KnowledgeRepository(
 
     suspend fun hasCurrentEmbeddings(sourceId: String, modelKey: String): Boolean =
         chunkDao.hasCurrentEmbeddings(sourceId, modelKey)
+
+    suspend fun getIndexedSources(): List<KnowledgeSourceEntity> =
+        sourceDao.getIndexedSources()
+
+    suspend fun countStaleEmbeddings(sourceId: String, modelKey: String): Int =
+        chunkDao.countStaleEmbeddings(sourceId, modelKey)
+
+    suspend fun getEmbeddingInputs(sourceId: String, modelKey: String, limit: Int): List<KnowledgeEmbeddingInput> =
+        chunkDao.getEmbeddingInputs(sourceId, modelKey, limit)
+
+    suspend fun updateEmbeddingBatch(
+        expectedSource: KnowledgeSourceEntity,
+        modelKey: String,
+        updates: List<KnowledgeEmbeddingUpdate>,
+    ): Boolean {
+        require(updates.isNotEmpty() && updates.all {
+            it.sourceId == expectedSource.id && it.embedding.isNotEmpty() &&
+                it.modelKey == modelKey && it.dimension in 1..2048 &&
+                it.embedding.size == it.dimension * 4
+        }) { "Embedding batch contains invalid or mismatched vectors" }
+        return database.withTransaction {
+            val current = sourceDao.getById(expectedSource.id) ?: return@withTransaction false
+            if (current.status != STATUS_INDEXED || !isSameKnowledgeIndexRevision(current, expectedSource)) {
+                return@withTransaction false
+            }
+            updates.forEach { chunk ->
+                val changed = chunkDao.updateEmbedding(
+                    chunkId = chunk.chunkId,
+                    sourceId = chunk.sourceId,
+                    embedding = chunk.embedding,
+                    modelKey = modelKey,
+                    dimension = chunk.dimension,
+                )
+                check(changed == 1) { "Knowledge chunk changed during embedding update" }
+            }
+            true
+        }
+    }
 
     /**
      * Atomically publishes a fully extracted Workspace revision. Previous indexed

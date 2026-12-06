@@ -117,6 +117,23 @@ private val KNOWLEDGE_SUPPORTED_EXTENSIONS = setOf(
     "toml", "properties",
 )
 
+data class KnowledgeReembeddingProgress(
+    val totalChunks: Int,
+    val completedChunks: Int,
+    val processedSources: Int,
+    val totalSources: Int,
+    val failedSources: Int,
+    val skippedSources: Int,
+)
+
+data class KnowledgeReembeddingResult(
+    val totalChunks: Int,
+    val embeddedChunks: Int,
+    val processedSources: Int,
+    val failedSources: Int,
+    val skippedSources: Int,
+)
+
 class KnowledgeIngestionService(
     private val context: Context,
     private val workspaceRepository: WorkspaceRepository,
@@ -125,6 +142,61 @@ class KnowledgeIngestionService(
     private val embeddingService: KnowledgeEmbeddingService,
 ) {
     private val cacheDir = File(context.cacheDir, "knowledge_ingestion")
+
+    suspend fun reembedStoredSources(
+        onProgress: suspend (KnowledgeReembeddingProgress) -> Unit,
+    ): KnowledgeReembeddingResult {
+        val modelKey = embeddingService.selectedModelKey()
+        val sources = knowledgeRepository.getIndexedSources()
+        val totalChunks = sources.sumOf { knowledgeRepository.countStaleEmbeddings(it.id, modelKey) }
+        var completedChunks = 0
+        var failedSources = 0
+        var skippedSources = 0
+        var processedSources = 0
+        onProgress(KnowledgeReembeddingProgress(totalChunks, completedChunks, 0, sources.size, failedSources, skippedSources))
+
+        for (source in sources) {
+            currentCoroutineContext().ensureActive()
+            var sourceFailed = false
+            var sourceSkipped = false
+            try {
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val inputs = knowledgeRepository.getEmbeddingInputs(source.id, modelKey, REEMBED_BATCH_SIZE)
+                    if (inputs.isEmpty()) break
+                    val updates = embeddingService.embedStoredBatch(inputs, modelKey)
+                    if (!knowledgeRepository.updateEmbeddingBatch(source, modelKey, updates)) {
+                        sourceSkipped = true
+                        break
+                    }
+                    completedChunks += updates.size
+                    onProgress(KnowledgeReembeddingProgress(
+                        totalChunks, completedChunks, processedSources, sources.size,
+                        failedSources, skippedSources,
+                    ))
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                sourceFailed = true
+                Log.w(TAG, "Knowledge re-embedding failed for source " + source.id + " (" + error.javaClass.simpleName + ")")
+            }
+            if (sourceFailed) failedSources++
+            if (sourceSkipped) skippedSources++
+            processedSources++
+            onProgress(KnowledgeReembeddingProgress(
+                totalChunks, completedChunks, processedSources, sources.size,
+                failedSources, skippedSources,
+            ))
+        }
+        return KnowledgeReembeddingResult(
+            totalChunks = totalChunks,
+            embeddedChunks = completedChunks,
+            processedSources = processedSources,
+            failedSources = failedSources,
+            skippedSources = skippedSources,
+        )
+    }
     private val remoteImportClient = McpOAuthNetworkPolicy.newPublicOnlyClient(
         OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(60, TimeUnit.SECONDS).build()
     )
@@ -598,6 +670,7 @@ class KnowledgeIngestionService(
         private const val MAX_INDEX_FILE_BYTES = 64L * 1024 * 1024
         private const val MAX_TEXT_FILE_BYTES = 2L * 1024 * 1024
         private const val MAX_REMOTE_TEXT_BYTES = 2 * 1024 * 1024
+        private const val REEMBED_BATCH_SIZE = 16
         private val TEXT_EXTENSIONS = KNOWLEDGE_SUPPORTED_EXTENSIONS - setOf("pdf", "docx", "pptx", "epub")
     }
 }
