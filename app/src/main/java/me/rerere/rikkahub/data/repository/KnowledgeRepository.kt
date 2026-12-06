@@ -614,43 +614,7 @@ class KnowledgeRepository(
      * - Removes managed_files rows where the physical file no longer exists
      * Returns counts of cleaned sources and orphaned managed files.
      */
-    suspend fun reconcile(): ReconcileResult = withContext(Dispatchers.IO) {
-        return@withContext database.withTransaction {
-            var cleanedSources = 0
-            var orphanedManagedFiles = 0
-
-            // 1. Clean up INDEXED chat sources where managed_files row is gone
-            val orphanedChatSources = sourceDao.getOrphanedChatSources()
-            orphanedChatSources.forEach { source ->
-                deleteFtsRowsForSource(source.id)
-                chunkDao.deleteBySource(source.id)
-                sourceDao.deleteById(source.id)
-                cleanedSources++
-            }
-
-            // 2. Clean up INDEXED workspace sources where workspace is gone
-            val orphanedWorkspaceSources = sourceDao.getOrphanedWorkspaceSources()
-            orphanedWorkspaceSources.forEach { source ->
-                deleteFtsRowsForSource(source.id)
-                chunkDao.deleteBySource(source.id)
-                sourceDao.deleteById(source.id)
-                cleanedSources++
-            }
-
-            // 3. Clean up managed_files rows where physical file is gone
-            val allManagedFiles = managedFileDao.getAll()
-            val filesDir = appContext.filesDir
-            allManagedFiles.forEach { entity ->
-                val file = File(filesDir, entity.relativePath)
-                if (!file.exists()) {
-                    managedFileDao.deleteById(entity.id)
-                    orphanedManagedFiles++
-                }
-            }
-
-            ReconcileResult(cleanedSources, orphanedManagedFiles)
-        }
-    }
+    suspend fun reconcile(): ReconcileResult = reconcile(appContext)
 
     /** Reconcile with explicit context (for coordinator). */
     internal suspend fun reconcile(context: Context): ReconcileResult = withContext(Dispatchers.IO) {
@@ -658,27 +622,31 @@ class KnowledgeRepository(
             var cleanedSources = 0
             var orphanedManagedFiles = 0
 
-            val orphanedChatSources = sourceDao.getOrphanedChatSources()
-            orphanedChatSources.forEach { source ->
+            fun deleteSourceRows(source: KnowledgeSourceEntity) {
                 deleteFtsRowsForSource(source.id)
-                chunkDao.deleteBySource(source.id)
+                // Chunk rows are removed by the knowledge_chunks foreign-key cascade.
                 sourceDao.deleteById(source.id)
+            }
+
+            // Remove sources whose managed-file row or workspace owner is already missing.
+            sourceDao.getOrphanedChatSources().forEach { source ->
+                deleteSourceRows(source)
+                cleanedSources++
+            }
+            sourceDao.getOrphanedWorkspaceSources().forEach { source ->
+                deleteSourceRows(source)
                 cleanedSources++
             }
 
-            val orphanedWorkspaceSources = sourceDao.getOrphanedWorkspaceSources()
-            orphanedWorkspaceSources.forEach { source ->
-                deleteFtsRowsForSource(source.id)
-                chunkDao.deleteBySource(source.id)
-                sourceDao.deleteById(source.id)
-                cleanedSources++
-            }
-
-            val allManagedFiles = managedFileDao.getAll()
-            val filesDir = context.filesDir
-            allManagedFiles.forEach { entity ->
-                val file = File(filesDir, entity.relativePath)
+            // A physical file can disappear while its managed_files row remains.
+            // Remove every scoped Knowledge source for that file in this same transaction.
+            managedFileDao.getAll().forEach { entity ->
+                val file = File(context.filesDir, entity.relativePath)
                 if (!file.exists()) {
+                    sourceDao.getBySourceUri("chatfile://${entity.id}").forEach { source ->
+                        deleteSourceRows(source)
+                        cleanedSources++
+                    }
                     managedFileDao.deleteById(entity.id)
                     orphanedManagedFiles++
                 }
