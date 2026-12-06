@@ -117,6 +117,7 @@ class KnowledgeEmbeddingService(
             EmbeddingGenerationParams(
                 model = selection.model,
                 input = inputs.map { it.content },
+                inputType = nvidiaNemotronInputType(selection.provider.baseUrl, selection.model.modelId, "passage"),
                 customHeaders = selection.model.customHeaders,
                 customBody = selection.model.customBodies,
             ),
