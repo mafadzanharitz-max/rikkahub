@@ -622,9 +622,9 @@ class KnowledgeRepository(
             var cleanedSources = 0
             var orphanedManagedFiles = 0
 
-            fun deleteSourceRows(source: KnowledgeSourceEntity) {
+            suspend fun deleteSourceRows(source: KnowledgeSourceEntity) {
                 deleteFtsRowsForSource(source.id)
-                // Chunk rows are removed by the knowledge_chunks foreign-key cascade.
+                chunkDao.deleteBySource(source.id)
                 sourceDao.deleteById(source.id)
             }
 
