@@ -7,7 +7,7 @@ import org.junit.Test
 
 class KnowledgeEmbeddingMathTest {
     @Test
-    fun `NVIDIA Nemotron 3.5 embedding uses operation specific input type only on official endpoint`() {
+    fun `NVIDIA Nemotron embedding uses operation specific input type only on official endpoint`() {
         assertEquals("passage", nvidiaNemotronInputType(
             "https://integrate.api.nvidia.com/v1", "nvidia/nemotron-3.5-embed-1b", "passage"
         ))
