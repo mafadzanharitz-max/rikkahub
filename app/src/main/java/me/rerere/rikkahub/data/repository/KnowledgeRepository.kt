@@ -147,6 +147,9 @@ class KnowledgeRepository(
     suspend fun getChunks(sourceId: String): List<KnowledgeChunkEntity> =
         chunkDao.getBySource(sourceId)
 
+    suspend fun hasCurrentEmbeddings(sourceId: String, modelKey: String): Boolean =
+        chunkDao.hasCurrentEmbeddings(sourceId, modelKey)
+
     /**
      * Atomically publishes a fully extracted Workspace revision. Previous indexed
      * content remains searchable until this transaction commits successfully.

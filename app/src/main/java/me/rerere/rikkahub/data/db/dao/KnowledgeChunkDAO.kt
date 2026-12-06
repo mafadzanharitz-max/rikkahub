@@ -19,4 +19,26 @@ interface KnowledgeChunkDAO {
 
     @Query("SELECT COUNT(*) FROM knowledge_chunks WHERE source_id = :sourceId")
     suspend fun countBySource(sourceId: String): Int
+
+    @Query(
+        """
+        SELECT CASE
+            WHEN COUNT(*) > 0 AND SUM(
+                CASE
+                    WHEN embedding_model_key = :modelKey
+                        AND embedding IS NOT NULL
+                        AND embedding_dimension BETWEEN 1 AND 2048
+                        AND length(embedding) = embedding_dimension * 4
+                    THEN 0
+                    ELSE 1
+                END
+            ) = 0
+            THEN 1
+            ELSE 0
+        END
+        FROM knowledge_chunks
+        WHERE source_id = :sourceId
+        """
+    )
+    suspend fun hasCurrentEmbeddings(sourceId: String, modelKey: String): Boolean
 }

@@ -79,16 +79,13 @@ class KnowledgeEmbeddingService(
         return Selection(provider, model, fingerprint)
     }
 
-    suspend fun isCurrent(chunks: List<KnowledgeChunkEntity>): Boolean {
-        if (chunks.isEmpty()) return false
+    suspend fun isCurrent(
+        sourceId: String,
+        hasCurrentEmbeddings: suspend (sourceId: String, modelKey: String) -> Boolean,
+    ): Boolean {
         val selection = try { resolveSelection() } catch (error: CancellationException) { throw error }
         catch (_: Exception) { return false } ?: return true
-        return chunks.all { chunk ->
-            val dimension = chunk.embeddingDimension
-            chunk.embeddingModelKey == selection.modelKey && chunk.embedding != null &&
-                dimension != null && dimension in 1..MAX_EMBEDDING_DIMENSIONS &&
-                chunk.embedding.size == dimension * Float.SIZE_BYTES
-        }
+        return hasCurrentEmbeddings(sourceId, selection.modelKey)
     }
 
     suspend fun embedChunks(chunks: List<KnowledgeChunkEntity>): List<KnowledgeChunkEntity> {

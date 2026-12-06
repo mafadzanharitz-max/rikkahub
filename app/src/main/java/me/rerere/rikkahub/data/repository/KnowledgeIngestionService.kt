@@ -255,7 +255,7 @@ class KnowledgeIngestionService(
             val sha256 = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
             val existing = knowledgeRepository.getSourceByUri(sourceUri)
             if (existing?.contentSha256 == sha256 && existing.status == KnowledgeRepository.STATUS_INDEXED) {
-                if (embeddingService.isCurrent(knowledgeRepository.getChunks(existing.id))) return@withContext existing
+                if (embeddingService.isCurrent(existing.id, knowledgeRepository::hasCurrentEmbeddings)) return@withContext existing
             }
             val now = System.currentTimeMillis()
             val source = KnowledgeSourceEntity(
@@ -307,7 +307,7 @@ class KnowledgeIngestionService(
             val sourceUri = uri.toString()
             val existing = knowledgeRepository.getSourceByUri(sourceUri)
             if (existing?.contentSha256 == sha256 && existing.status == KnowledgeRepository.STATUS_INDEXED) {
-                if (embeddingService.isCurrent(knowledgeRepository.getChunks(existing.id))) return@withContext existing
+                if (embeddingService.isCurrent(existing.id, knowledgeRepository::hasCurrentEmbeddings)) return@withContext existing
             }
             val now = System.currentTimeMillis()
             val source = KnowledgeSourceEntity(
@@ -366,7 +366,7 @@ class KnowledgeIngestionService(
                 require(actualSize in 1..MAX_INDEX_FILE_BYTES) { "Exported file is empty or exceeds the 64 MiB indexing limit" }
                 val sha256 = temporaryFile.sha256()
                 if (existing?.contentSha256 == sha256 && existing.status == KnowledgeRepository.STATUS_INDEXED) {
-                    if (embeddingService.isCurrent(knowledgeRepository.getChunks(existing.id))) return@withContext existing
+                    if (embeddingService.isCurrent(existing.id, knowledgeRepository::hasCurrentEmbeddings)) return@withContext existing
                 }
                 val now = System.currentTimeMillis()
                 val source = KnowledgeSourceEntity(
@@ -469,7 +469,7 @@ class KnowledgeIngestionService(
                 return@withContext existing
             }
             if (existing?.contentSha256 == sha256 && existing.status == KnowledgeRepository.STATUS_INDEXED) {
-                if (embeddingService.isCurrent(knowledgeRepository.getChunks(existing.id))) return@withContext existing
+                if (embeddingService.isCurrent(existing.id, knowledgeRepository::hasCurrentEmbeddings)) return@withContext existing
             }
 
             val source = KnowledgeSourceEntity(
