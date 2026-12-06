@@ -12,6 +12,7 @@ import me.rerere.ai.provider.ProviderSetting
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.data.db.entity.KnowledgeChunkEntity
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
