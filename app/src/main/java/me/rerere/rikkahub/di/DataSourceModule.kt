@@ -30,6 +30,7 @@ import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.AppDatabaseFactory
 import me.rerere.rikkahub.data.db.fts.MessageFtsManager
 import me.rerere.rikkahub.data.repository.KnowledgeIngestionService
+import me.rerere.rikkahub.data.repository.KnowledgeEmbeddingService
 import me.rerere.rikkahub.data.repository.KnowledgeLifecycleCoordinator
 import me.rerere.rikkahub.data.repository.KnowledgeLifecycleCoordinatorImpl
 import me.rerere.rikkahub.data.repository.KnowledgeFileLifecycle
@@ -142,8 +143,10 @@ val dataSourceModule = module {
         MessageFtsManager(get())
     }
 
+    single { KnowledgeEmbeddingService(providerManager = get(), settingsStore = get()) }
+
     single {
-        KnowledgeRepository(database = get(), appContext = get())
+        KnowledgeRepository(database = get(), appContext = get(), embeddingService = get())
     }
 
     single { KnowledgeLifecycleLockRegistry() }
@@ -158,6 +161,7 @@ val dataSourceModule = module {
             workspaceRepository = get(),
             knowledgeRepository = get(),
             filesManager = get(),
+            embeddingService = get(),
         )
     }
 

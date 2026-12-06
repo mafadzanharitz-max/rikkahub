@@ -122,6 +122,7 @@ class KnowledgeIngestionService(
     private val workspaceRepository: WorkspaceRepository,
     private val knowledgeRepository: KnowledgeRepository,
     private val filesManager: FilesManager,
+    private val embeddingService: KnowledgeEmbeddingService,
 ) {
     private val cacheDir = File(context.cacheDir, "knowledge_ingestion")
     private val remoteImportClient = McpOAuthNetworkPolicy.newPublicOnlyClient(
@@ -253,7 +254,9 @@ class KnowledgeIngestionService(
             val bytes = text.toByteArray(Charsets.UTF_8)
             val sha256 = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
             val existing = knowledgeRepository.getSourceByUri(sourceUri)
-            if (existing?.contentSha256 == sha256 && existing.status == KnowledgeRepository.STATUS_INDEXED) return@withContext existing
+            if (existing?.contentSha256 == sha256 && existing.status == KnowledgeRepository.STATUS_INDEXED) {
+                if (embeddingService.isCurrent(knowledgeRepository.getChunks(existing.id))) return@withContext existing
+            }
             val now = System.currentTimeMillis()
             val source = KnowledgeSourceEntity(
                 id = existing?.id ?: UUID.randomUUID().toString(), sourceUri = sourceUri,
@@ -264,7 +267,7 @@ class KnowledgeIngestionService(
             )
             knowledgeRepository.saveSource(source)
             try {
-                val chunks = chunkKnowledgeText(source.id, text)
+                val chunks = embeddingService.embedChunks(chunkKnowledgeText(source.id, text))
                 check(knowledgeRepository.replaceIndexedContent(source, chunks)) { "Remote Knowledge source changed before indexing completed" }
                 knowledgeRepository.getSource(source.id) ?: error("Remote Knowledge source disappeared")
             } catch (error: CancellationException) {
@@ -303,7 +306,9 @@ class KnowledgeIngestionService(
             val sha256 = temporaryFile.sha256()
             val sourceUri = uri.toString()
             val existing = knowledgeRepository.getSourceByUri(sourceUri)
-            if (existing?.contentSha256 == sha256 && existing.status == KnowledgeRepository.STATUS_INDEXED) return@withContext existing
+            if (existing?.contentSha256 == sha256 && existing.status == KnowledgeRepository.STATUS_INDEXED) {
+                if (embeddingService.isCurrent(knowledgeRepository.getChunks(existing.id))) return@withContext existing
+            }
             val now = System.currentTimeMillis()
             val source = KnowledgeSourceEntity(
                 id = existing?.id ?: UUID.randomUUID().toString(),
@@ -323,7 +328,7 @@ class KnowledgeIngestionService(
             knowledgeRepository.saveSource(source)
             try {
                 val text = extractText(temporaryFile, extension)
-                val chunks = chunkKnowledgeText(source.id, text)
+                val chunks = embeddingService.embedChunks(chunkKnowledgeText(source.id, text))
                 currentCoroutineContext().ensureActive()
                 check(knowledgeRepository.replaceIndexedContent(source, chunks)) { "The imported document changed before indexing completed" }
                 knowledgeRepository.getSource(source.id) ?: error("Imported Knowledge source disappeared")
@@ -361,7 +366,7 @@ class KnowledgeIngestionService(
                 require(actualSize in 1..MAX_INDEX_FILE_BYTES) { "Exported file is empty or exceeds the 64 MiB indexing limit" }
                 val sha256 = temporaryFile.sha256()
                 if (existing?.contentSha256 == sha256 && existing.status == KnowledgeRepository.STATUS_INDEXED) {
-                    return@withContext existing
+                    if (embeddingService.isCurrent(knowledgeRepository.getChunks(existing.id))) return@withContext existing
                 }
                 val now = System.currentTimeMillis()
                 val source = KnowledgeSourceEntity(
@@ -381,7 +386,7 @@ class KnowledgeIngestionService(
                 )
                 try {
                     val text = extractText(temporaryFile, extension)
-                    val chunks = chunkKnowledgeText(source.id, text)
+                    val chunks = embeddingService.embedChunks(chunkKnowledgeText(source.id, text))
                     currentCoroutineContext().ensureActive()
                     check(knowledgeRepository.replaceWorkspaceIndexedContent(source, chunks, existing)) {
                         "The Workspace or source changed while it was being indexed; retry indexing"
@@ -460,11 +465,11 @@ class KnowledgeIngestionService(
                 "Chat attachment is empty or exceeds the 64 MiB indexing limit"
             }
             val sha256 = temporaryFile.sha256()
-            if (
-                existing?.contentSha256 == sha256 &&
-                existing.status in setOf(KnowledgeRepository.STATUS_INDEXED, KnowledgeRepository.STATUS_UNSUPPORTED)
-            ) {
+            if (existing?.contentSha256 == sha256 && existing.status == KnowledgeRepository.STATUS_UNSUPPORTED) {
                 return@withContext existing
+            }
+            if (existing?.contentSha256 == sha256 && existing.status == KnowledgeRepository.STATUS_INDEXED) {
+                if (embeddingService.isCurrent(knowledgeRepository.getChunks(existing.id))) return@withContext existing
             }
 
             val source = KnowledgeSourceEntity(
@@ -496,7 +501,7 @@ class KnowledgeIngestionService(
             }
             try {
                 val text = extractText(temporaryFile, extension)
-                val chunks = chunkKnowledgeText(source.id, text)
+                val chunks = embeddingService.embedChunks(chunkKnowledgeText(source.id, text))
                 currentCoroutineContext().ensureActive()
                 check(
                     knowledgeRepository.replaceConversationIndexedContent(

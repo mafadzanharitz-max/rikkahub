@@ -76,6 +76,7 @@ data class ReconcileResult(
 class KnowledgeRepository(
     private val database: AppDatabase,
     private val appContext: Context,
+    private val embeddingService: KnowledgeEmbeddingService,
 ) {
     private val sourceDao = database.knowledgeSourceDao()
     private val chunkDao = database.knowledgeChunkDao()
@@ -466,15 +467,30 @@ class KnowledgeRepository(
     ): List<KnowledgeSearchResult> = withContext(Dispatchers.IO) {
         val normalizedQuery = query.trim().take(MAX_QUERY_CHARS)
         if (normalizedQuery.isEmpty()) return@withContext emptyList()
+        val safeLimit = limit.coerceIn(1, MAX_SEARCH_LIMIT)
+        val scopeKeys = knowledgeSearchScopeKeys(workspaceId, conversationId)
+        val lexical = searchFtsGuarded(normalizedQuery, scopeKeys, safeLimit)
+        val queryVector = embeddingService.embedQuery(normalizedQuery) ?: return@withContext lexical
+        val semantic = searchSemanticGuarded(queryVector, scopeKeys, safeLimit)
+        if (semantic.isEmpty()) return@withContext lexical
+        val fused = LinkedHashMap<String, Pair<Double, KnowledgeSearchResult>>()
+        fun addRanked(results: List<KnowledgeSearchResult>) {
+            results.forEachIndexed { index, result ->
+                val contribution = 1.0 / (60.0 + index + 1)
+                val previous = fused[result.chunkId]
+                fused[result.chunkId] = ((previous?.first ?: 0.0) + contribution) to result
+            }
+        }
+        addRanked(semantic)
+        addRanked(lexical)
+        fused.values.sortedByDescending { it.first }.take(safeLimit).map { it.second }
+    }
 
+    private fun searchFtsGuarded(normalizedQuery: String, scopeKeys: Pair<String, String>, safeLimit: Int): List<KnowledgeSearchResult> {
         val strictQuery = buildFtsMatchQuery(normalizedQuery, ::simpleQuery)
         val fallbackQuery = buildFtsFallbackMatchQuery(normalizedQuery, ::simpleQuery)
         val matchQueries = listOfNotNull(strictQuery, fallbackQuery).distinct()
-        if (matchQueries.isEmpty()) return@withContext emptyList()
-
-        val safeLimit = limit.coerceIn(1, MAX_SEARCH_LIMIT)
-        val scopeKeys = knowledgeSearchScopeKeys(workspaceId, conversationId)
-
+        if (matchQueries.isEmpty()) return emptyList()
         for (matchQuery in matchQueries) {
             val results = mutableListOf<KnowledgeSearchResult>()
             db.query(
@@ -482,49 +498,70 @@ class KnowledgeRepository(
                 SELECT c.id, c.source_id, c.ordinal, c.content, c.char_start, c.char_end,
                        c.page_number, s.display_name, s.source_uri, s.workspace_id,
                        simple_snippet(knowledge_chunks_fts, 0, '[', ']', '…', 24)
-                FROM knowledge_chunks_fts
-                JOIN knowledge_chunks AS c ON c.id = knowledge_chunks_fts.chunk_id
+                FROM knowledge_chunks_fts JOIN knowledge_chunks AS c ON c.id = knowledge_chunks_fts.chunk_id
                 JOIN knowledge_sources AS s ON s.id = c.source_id
-                WHERE knowledge_chunks_fts MATCH ?
-                  AND s.status = '$STATUS_INDEXED'
+                WHERE knowledge_chunks_fts MATCH ? AND s.status = '$STATUS_INDEXED'
                   AND s.scope_key IN (?, ?)
-                  AND (
-                        s.source_uri NOT LIKE 'chatfile://%'
-                        OR EXISTS (
-                            SELECT 1 FROM managed_files mf
-                            WHERE mf.id = CAST(REPLACE(s.source_uri, 'chatfile://', '') AS INTEGER)
-                        )
-                      )
-                  AND (
-                        s.workspace_id IS NULL
-                        OR EXISTS (
-                            SELECT 1 FROM workspaces w WHERE w.id = s.workspace_id
-                        )
-                      )
-                ORDER BY knowledge_chunks_fts.rank
-                LIMIT ?
+                  AND (s.source_uri NOT LIKE 'chatfile://%' OR EXISTS (SELECT 1 FROM managed_files mf WHERE mf.id = CAST(REPLACE(s.source_uri, 'chatfile://', '') AS INTEGER)))
+                  AND (s.workspace_id IS NULL OR EXISTS (SELECT 1 FROM workspaces w WHERE w.id = s.workspace_id))
+                ORDER BY knowledge_chunks_fts.rank LIMIT ?
                 """.trimIndent(),
                 arrayOf<Any>(matchQuery, scopeKeys.first, scopeKeys.second, safeLimit),
             ).use { cursor ->
-                while (cursor.moveToNext()) {
-                    results += KnowledgeSearchResult(
-                        chunkId = cursor.getString(0),
-                        sourceId = cursor.getString(1),
-                        ordinal = cursor.getInt(2),
-                        content = cursor.getString(3),
-                        charStart = cursor.getInt(4),
-                        charEnd = cursor.getInt(5),
-                        pageNumber = if (cursor.isNull(6)) null else cursor.getInt(6),
-                        displayName = cursor.getString(7),
-                        sourceUri = cursor.getString(8),
-                        workspaceId = if (cursor.isNull(9)) null else cursor.getString(9),
-                        snippet = cursor.getString(10),
-                    )
-                }
+                while (cursor.moveToNext()) results += KnowledgeSearchResult(
+                    chunkId = cursor.getString(0), sourceId = cursor.getString(1), ordinal = cursor.getInt(2),
+                    content = cursor.getString(3), charStart = cursor.getInt(4), charEnd = cursor.getInt(5),
+                    pageNumber = if (cursor.isNull(6)) null else cursor.getInt(6), displayName = cursor.getString(7),
+                    sourceUri = cursor.getString(8), workspaceId = if (cursor.isNull(9)) null else cursor.getString(9), snippet = cursor.getString(10),
+                )
             }
-            if (results.isNotEmpty()) return@withContext results
+            if (results.isNotEmpty()) return results
         }
-        emptyList()
+        return emptyList()
+    }
+
+    private fun searchSemanticGuarded(queryVector: KnowledgeQueryVector, scopeKeys: Pair<String, String>, safeLimit: Int): List<KnowledgeSearchResult> {
+        val scored = ArrayList<Pair<String, Float>>()
+        db.query(
+            """
+            SELECT c.id, c.embedding FROM knowledge_chunks AS c JOIN knowledge_sources AS s ON s.id = c.source_id
+            WHERE c.embedding_model_key = ? AND c.embedding_dimension = ? AND c.embedding IS NOT NULL
+              AND s.status = '$STATUS_INDEXED' AND s.scope_key IN (?, ?)
+              AND (s.source_uri NOT LIKE 'chatfile://%' OR EXISTS (SELECT 1 FROM managed_files mf WHERE mf.id = CAST(REPLACE(s.source_uri, 'chatfile://', '') AS INTEGER)))
+              AND (s.workspace_id IS NULL OR EXISTS (SELECT 1 FROM workspaces w WHERE w.id = s.workspace_id))
+            ORDER BY s.updated_at DESC, c.ordinal ASC LIMIT ?
+            """.trimIndent(),
+            arrayOf<Any>(queryVector.modelKey, queryVector.values.size, scopeKeys.first, scopeKeys.second, MAX_SEMANTIC_CANDIDATES),
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val vector = decodeKnowledgeEmbedding(cursor.getBlob(1) ?: continue) ?: continue
+                val score = cosineSimilarity(queryVector.values, vector) ?: continue
+                scored += cursor.getString(0) to score
+            }
+        }
+        val topIds = scored.sortedByDescending { it.second }.take((safeLimit * 4).coerceIn(24, MAX_SEMANTIC_RESULTS)).map { it.first }
+        if (topIds.isEmpty()) return emptyList()
+        val placeholders = topIds.joinToString(",") { "?" }
+        val results = HashMap<String, KnowledgeSearchResult>(topIds.size)
+        db.query(
+            """
+            SELECT c.id, c.source_id, c.ordinal, c.content, c.char_start, c.char_end,
+                   c.page_number, s.display_name, s.source_uri, s.workspace_id, substr(c.content, 1, 240)
+            FROM knowledge_chunks AS c JOIN knowledge_sources AS s ON s.id = c.source_id
+            WHERE c.id IN ($placeholders) AND s.status = '$STATUS_INDEXED' AND s.scope_key IN (?, ?)
+              AND (s.source_uri NOT LIKE 'chatfile://%' OR EXISTS (SELECT 1 FROM managed_files mf WHERE mf.id = CAST(REPLACE(s.source_uri, 'chatfile://', '') AS INTEGER)))
+              AND (s.workspace_id IS NULL OR EXISTS (SELECT 1 FROM workspaces w WHERE w.id = s.workspace_id))
+            """.trimIndent(),
+            (topIds + listOf(scopeKeys.first, scopeKeys.second)).toTypedArray(),
+        ).use { cursor ->
+            while (cursor.moveToNext()) results[cursor.getString(0)] = KnowledgeSearchResult(
+                chunkId = cursor.getString(0), sourceId = cursor.getString(1), ordinal = cursor.getInt(2),
+                content = cursor.getString(3), charStart = cursor.getInt(4), charEnd = cursor.getInt(5),
+                pageNumber = if (cursor.isNull(6)) null else cursor.getInt(6), displayName = cursor.getString(7),
+                sourceUri = cursor.getString(8), workspaceId = if (cursor.isNull(9)) null else cursor.getString(9), snippet = cursor.getString(10),
+            )
+        }
+        return topIds.mapNotNull(results::get).take(safeLimit)
     }
 
     /**
@@ -640,6 +677,8 @@ class KnowledgeRepository(
         private const val DEFAULT_SEARCH_LIMIT = 8
         private const val MAX_SEARCH_LIMIT = 20
         private const val MAX_QUERY_CHARS = 512
+        private const val MAX_SEMANTIC_CANDIDATES = 1_500
+        private const val MAX_SEMANTIC_RESULTS = 80
         private const val MAX_ERROR_MESSAGE_CHARS = 500
     }
 }

@@ -51,6 +51,8 @@ import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.File02
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.db.entity.KnowledgeSourceEntity
+import me.rerere.ai.provider.ModelType
+import me.rerere.ai.provider.ProviderSetting
 import me.rerere.rikkahub.ui.components.ai.ExtensionEmptyState
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.theme.CustomColors
@@ -60,6 +62,7 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
     val sources by vm.sources.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -79,6 +82,13 @@ fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
     var remoteUrl by remember { mutableStateOf("") }
     var isImporting by remember { mutableStateOf(false) }
     var showActionsMenu by remember { mutableStateOf(false) }
+    var showEmbeddingModelsMenu by remember { mutableStateOf(false) }
+    val embeddingModels = remember(settings.providers) {
+        settings.providers.filterIsInstance<ProviderSetting.OpenAI>()
+            .filter { it.enabled }
+            .flatMap { provider -> provider.models.filter { it.type == ModelType.EMBEDDING }.map { provider to it } }
+    }
+    val selectedEmbeddingModel = embeddingModels.firstOrNull { it.second.id == settings.knowledgeEmbeddingModelId }
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -143,7 +153,37 @@ fun KnowledgePage(vm: KnowledgeVM = koinViewModel()) {
                         Text("Knowledge / RAG", style = MaterialTheme.typography.titleMedium)
                         Text("Disable retrieval without deleting indexed sources", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Switch(checked = vm.knowledgeEnabled.collectAsStateWithLifecycle().value.knowledgeEnabled, onCheckedChange = vm::setKnowledgeEnabled)
+                    Switch(checked = settings.knowledgeEnabled, onCheckedChange = vm::setKnowledgeEnabled)
+                }
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Automatic embeddings", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Choose an OpenAI-compatible embedding model to enable semantic retrieval. No remote embedding requests are made until a model is selected; provider usage may be billable.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Box {
+                        TextButton(onClick = { showEmbeddingModelsMenu = true }) {
+                            Text(selectedEmbeddingModel?.let { it.first.name + " • " + it.second.displayName } ?: "Disabled — FTS only")
+                        }
+                        DropdownMenu(expanded = showEmbeddingModelsMenu, onDismissRequest = { showEmbeddingModelsMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Disabled — FTS only") },
+                                onClick = { showEmbeddingModelsMenu = false; vm.setKnowledgeEmbeddingModel(null) },
+                            )
+                            embeddingModels.forEach { (provider, model) ->
+                                DropdownMenuItem(
+                                    text = { Text(provider.name + " • " + model.displayName) },
+                                    onClick = { showEmbeddingModelsMenu = false; vm.setKnowledgeEmbeddingModel(model.id) },
+                                )
+                            }
+                        }
+                    }
+                    if (embeddingModels.isEmpty()) {
+                        Text("Add an embedding-type model to an OpenAI-compatible provider first.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
             if (sources.isEmpty()) {

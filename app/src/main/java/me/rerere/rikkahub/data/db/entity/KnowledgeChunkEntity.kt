@@ -19,6 +19,7 @@ import androidx.room.PrimaryKey
     indices = [
         Index(value = ["source_id"]),
         Index(value = ["source_id", "ordinal"], unique = true),
+        Index(value = ["embedding_model_key"]),
     ],
 )
 data class KnowledgeChunkEntity(
@@ -39,4 +40,10 @@ data class KnowledgeChunkEntity(
     val pageNumber: Int? = null,
     @ColumnInfo(name = "token_estimate")
     val tokenEstimate: Int,
+    @ColumnInfo(name = "embedding")
+    val embedding: ByteArray? = null,
+    @ColumnInfo(name = "embedding_model_key")
+    val embeddingModelKey: String? = null,
+    @ColumnInfo(name = "embedding_dimension")
+    val embeddingDimension: Int? = null,
 )

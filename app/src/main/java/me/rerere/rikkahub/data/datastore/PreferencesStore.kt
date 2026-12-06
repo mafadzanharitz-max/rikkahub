@@ -154,6 +154,7 @@ class SettingsStore internal constructor(
         // MCP
         val MCP_SERVERS = stringPreferencesKey("mcp_servers")
         val KNOWLEDGE_ENABLED = booleanPreferencesKey("knowledge_enabled")
+        val KNOWLEDGE_EMBEDDING_MODEL = stringPreferencesKey("knowledge_embedding_model")
 
         // WebDAV
         val WEBDAV_CONFIG = stringPreferencesKey("webdav_config")

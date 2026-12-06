@@ -19,7 +19,7 @@ class KnowledgeVM(
     private val ingestionService: KnowledgeIngestionService,
     private val settingsStore: SettingsStore,
 ) : ViewModel() {
-    val knowledgeEnabled = settingsStore.settingsFlow.stateIn(
+    val settings = settingsStore.settingsFlow.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
         me.rerere.rikkahub.data.datastore.Settings.dummy(),
@@ -27,6 +27,10 @@ class KnowledgeVM(
 
     fun setKnowledgeEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsStore.update { it.copy(knowledgeEnabled = enabled) } }
+    }
+
+    fun setKnowledgeEmbeddingModel(modelId: kotlin.uuid.Uuid?) {
+        viewModelScope.launch { settingsStore.update { it.copy(knowledgeEmbeddingModelId = modelId) } }
     }
 
     fun importRemoteSource(url: String, onResult: (Result<Unit>) -> Unit) {

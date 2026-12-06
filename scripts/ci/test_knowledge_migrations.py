@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Execute the repository's Knowledge 35->36->37 migration SQL on host SQLite.
+"""Execute the repository's Knowledge 35->36->37->38 migration SQL on host SQLite.
 
-This verifies migration SQL, schema shape, scope-key backfill, uniqueness and FK
-cascade without an Android emulator. It does NOT verify Room/Requery runtime,
-Android SQLite behavior, or the ARMv7 native FTS5 tokenizer.
+This verifies migration SQL, schema shape, scope-key backfill, uniqueness, FK
+cascade and preservation of existing chunks when embedding columns are added.
+It does NOT verify Room/Requery runtime, Android SQLite behavior, or the ARMv7
+native FTS5 tokenizer.
 """
 from __future__ import annotations
 
@@ -217,6 +218,30 @@ class KnowledgeMigrationSqlTest(unittest.TestCase):
             ).fetchone()[0],
         )
 
+
+    def test_37_to_38_adds_optional_embeddings_without_losing_existing_chunks(self) -> None:
+        self._insert_source("source-embedding", "file:///embedding.txt", "workspace-a")
+        self.connection.commit()
+        apply_migration(self.connection, "Migration_36_37.kt")
+        self.connection.execute(
+            """
+            INSERT INTO knowledge_chunks(
+                id, source_id, ordinal, content, char_start, char_end,
+                page_number, token_estimate
+            ) VALUES ('chunk-existing', 'source-embedding', 0, 'preserved text', 0, 14, NULL, 4)
+            """
+        )
+        self.connection.commit()
+        apply_migration(self.connection, "Migration_37_38.kt")
+        columns = {row[1] for row in self.connection.execute("PRAGMA table_info(knowledge_chunks)")}
+        self.assertTrue({"embedding", "embedding_model_key", "embedding_dimension"} <= columns)
+        indexes = {row[1] for row in self.connection.execute("PRAGMA index_list(knowledge_chunks)")}
+        self.assertIn("index_knowledge_chunks_embedding_model_key", indexes)
+        row = self.connection.execute(
+            "SELECT content, embedding, embedding_model_key, embedding_dimension FROM knowledge_chunks WHERE id = 'chunk-existing'"
+        ).fetchone()
+        self.assertEqual("preserved text", row[0])
+        self.assertEqual((None, None, None), row[1:])
 
 if __name__ == "__main__":
     unittest.main()
