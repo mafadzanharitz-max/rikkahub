@@ -7,6 +7,7 @@ import me.rerere.hugeicons.stroke.Search01
 import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.Tick01
+import me.rerere.hugeicons.stroke.RefreshCw
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -504,7 +505,7 @@ private fun AssistantItem(
                 actions = listOfNotNull(
                     if (assistant.id in DEFAULT_ASSISTANTS_IDS) ItemAction(
                         text = "Reset default",
-                        icon = HugeIcons.RefreshCw01,
+                        icon = HugeIcons.RefreshCw,
                         onClick = onReset,
                     ) else null,
                     ItemAction(

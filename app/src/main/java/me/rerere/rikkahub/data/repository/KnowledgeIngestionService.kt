@@ -198,7 +198,7 @@ class KnowledgeIngestionService(
         val apiUrl = ("https://api.github.com/repos/" + owner + "/" + repository + "/readme").toHttpUrlOrNull()
             ?: error("Invalid GitHub README endpoint")
         val (text, mimeType) = fetchRemoteText(apiUrl, "application/vnd.github.raw+json")
-        indexExternalText("github://" + owner + "/" + repository, "$owner/$repository README", mimeType, text)
+        return indexExternalText("github://" + owner + "/" + repository, "$owner/$repository README", mimeType, text)
     }
 
     private fun fetchRemoteText(url: HttpUrl, accept: String): Pair<String, String> {
