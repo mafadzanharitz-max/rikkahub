@@ -126,8 +126,12 @@ fun ChatDrawerContent(
     var conversationSelectionMode by remember { mutableStateOf(false) }
     var selectedConversationIds by remember { mutableStateOf(setOf<Uuid>()) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
-    val visibleConversationIds = conversations.itemSnapshotList.items
-        .filterIsInstance<ConversationListItem.Item>().map { it.conversation.id }
+    var loadingAllConversationIds by remember { mutableStateOf(false) }
+
+    LaunchedEffect(settings.assistantId, selectedFolderId) {
+        selectedConversationIds = emptySet()
+        loadingAllConversationIds = false
+    }
     val conversationListState = rememberLazyListState(
         initialFirstVisibleItemIndex = drawerVm.scrollIndex,
         initialFirstVisibleItemScrollOffset = drawerVm.scrollOffset,
@@ -338,7 +342,28 @@ fun ChatDrawerContent(
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 if (conversationSelectionMode) {
-                    TextButton(onClick = { selectedConversationIds = if (selectedConversationIds.containsAll(visibleConversationIds)) emptySet() else visibleConversationIds.toSet() }) { Text("Select all") }
+                    TextButton(
+                        enabled = !loadingAllConversationIds,
+                        onClick = {
+                            loadingAllConversationIds = true
+                            val scopeAssistantId = settings.assistantId
+                            val scopeFolderId = selectedFolderId
+                            drawerVm.getAllConversationIdsForCurrentScope(
+                                onResult = { allIds ->
+                                    loadingAllConversationIds = false
+                                    if (settings.assistantId == scopeAssistantId && selectedFolderId == scopeFolderId) {
+                                        selectedConversationIds = if (
+                                            allIds.isNotEmpty() && selectedConversationIds.containsAll(allIds)
+                                        ) emptySet() else allIds.toSet()
+                                    }
+                                },
+                                onError = {
+                                    loadingAllConversationIds = false
+                                    toaster.show("Unable to load conversations for selection", type = ToastType.Error)
+                                },
+                            )
+                        }
+                    ) { Text(if (loadingAllConversationIds) "Loading…" else "Select all") }
                     TextButton(enabled = selectedConversationIds.isNotEmpty(), onClick = { confirmBulkDelete = true }) { Text("Delete selected (" + selectedConversationIds.size + ")") }
                     TextButton(onClick = { conversationSelectionMode = false; selectedConversationIds = emptySet() }) { Text("Cancel") }
                 } else TextButton(onClick = { conversationSelectionMode = true }) { Text("Select chats") }

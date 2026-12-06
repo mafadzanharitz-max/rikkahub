@@ -307,6 +307,16 @@ class ConversationRepository(
         return conversationDAO.countAll()
     }
 
+    /** Returns every conversation ID in the drawer's active assistant/unfiled or folder scope. */
+    suspend fun getConversationIdsForSelection(assistantId: Uuid, folderId: Uuid?): List<Uuid> {
+        val ids = if (folderId == null) {
+            conversationDAO.getUnfiledConversationIdsOfAssistant(assistantId.toString())
+        } else {
+            conversationDAO.getConversationIdsOfFolder(folderId.toString())
+        }
+        return ids.mapNotNull { id -> runCatching { Uuid.parse(id) }.getOrNull() }
+    }
+
     suspend fun countConversationsByAssistant(): Map<Uuid, Int> {
         return conversationDAO.countByAssistant().mapNotNull { row ->
             runCatching { Uuid.parse(row.assistantId) }.getOrNull()?.let { it to row.count }

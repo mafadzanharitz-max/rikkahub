@@ -8,6 +8,7 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import androidx.paging.insertSeparators
 import androidx.paging.map
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,7 +42,7 @@ import kotlin.uuid.Uuid
 class ChatDrawerVM(
     private val context: Application,
     private val settingsStore: SettingsStore,
-    conversationRepo: ConversationRepository,
+    private val conversationRepo: ConversationRepository,
     private val folderRepo: FolderRepository,
     private val chatService: ChatService,
     private val memoryConsolidationScheduler: MemoryConsolidationScheduler,
@@ -176,6 +177,24 @@ class ChatDrawerVM(
         viewModelScope.launch {
             ids.distinct().forEach { chatService.deleteConversation(it) }
             onComplete()
+        }
+    }
+
+    fun getAllConversationIdsForCurrentScope(
+        onResult: (List<Uuid>) -> Unit,
+        onError: () -> Unit,
+    ) {
+        viewModelScope.launch {
+            try {
+                val (assistantId, folderId) = combine(assistantIdFlow, _selectedFolderId) { assistant, folder ->
+                    assistant to folder
+                }.first()
+                onResult(conversationRepo.getConversationIdsForSelection(assistantId, folderId))
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                onError()
+            }
         }
     }
 
