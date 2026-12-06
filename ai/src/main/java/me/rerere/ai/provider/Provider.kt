@@ -104,6 +104,7 @@ data class EmbeddingGenerationParams(
     val model: Model,
     val input: List<String>,
     val dimensions: Int? = null,
+    val inputType: String? = null,
     val customHeaders: List<CustomHeader> = emptyList(),
     val customBody: List<CustomBody> = emptyList(),
 )

@@ -21,6 +21,16 @@ private const val TAG = "KnowledgeEmbedding"
 private const val EMBEDDING_BATCH_SIZE = 16
 private const val MAX_EMBEDDING_DIMENSIONS = 2_048
 
+internal fun nvidiaNemotronInputType(baseUrl: String, modelId: String, mode: String): String? {
+    val host = baseUrl.toHttpUrlOrNull()?.host?.lowercase() ?: return null
+    val normalizedModelId = modelId.lowercase()
+    val isNemotronEmbedding = normalizedModelId.startsWith("nvidia/nemotron-3.5-embed-") ||
+        normalizedModelId.startsWith("nvidia/nemotron-3-embed-")
+    if (host != "integrate.api.nvidia.com" || !isNemotronEmbedding) return null
+    require(mode == "passage" || mode == "query") { "Unsupported NVIDIA embedding input type" }
+    return mode
+}
+
 data class KnowledgeQueryVector(val modelKey: String, val values: FloatArray)
 
 internal fun encodeKnowledgeEmbedding(values: List<Float>): ByteArray {
@@ -148,6 +158,7 @@ class KnowledgeEmbeddingService(
                     selection.provider,
                     EmbeddingGenerationParams(
                         model = selection.model, input = batch.map { it.content },
+                        inputType = nvidiaNemotronInputType(selection.provider.baseUrl, selection.model.modelId, "passage"),
                         customHeaders = selection.model.customHeaders, customBody = selection.model.customBodies,
                     ),
                 )
@@ -182,6 +193,7 @@ class KnowledgeEmbeddingService(
                 selection.provider,
                 EmbeddingGenerationParams(
                     model = selection.model, input = listOf(text),
+                    inputType = nvidiaNemotronInputType(selection.provider.baseUrl, selection.model.modelId, "query"),
                     customHeaders = selection.model.customHeaders, customBody = selection.model.customBodies,
                 ),
             )

@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -49,6 +50,20 @@ import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 private const val TAG = "OpenAIProvider"
+
+internal fun buildEmbeddingRequestBody(params: EmbeddingGenerationParams): JsonObject =
+    buildJsonObject {
+        put("model", params.model.modelId)
+        if (params.input.size == 1) {
+            put("input", params.input.first())
+        } else {
+            putJsonArray("input") {
+                params.input.forEach { add(JsonPrimitive(it)) }
+            }
+        }
+        params.dimensions?.let { put("dimensions", it) }
+        params.inputType?.let { put("input_type", it) }
+    }.mergeCustomBody(params.customBody)
 
 class OpenAIProvider(
     private val client: OkHttpClient,
@@ -139,19 +154,7 @@ class OpenAIProvider(
         require(params.input.isNotEmpty()) { "Embedding input cannot be empty" }
 
         val key = keyRoulette.next(providerSetting.apiKey, providerSetting.id.toString())
-        val requestBody = json.encodeToString(
-            buildJsonObject {
-                put("model", params.model.modelId)
-                if (params.input.size == 1) {
-                    put("input", params.input.first())
-                } else {
-                    putJsonArray("input") {
-                        params.input.forEach { add(JsonPrimitive(it)) }
-                    }
-                }
-                params.dimensions?.let { put("dimensions", it) }
-            }.mergeCustomBody(params.customBody)
-        )
+        val requestBody = json.encodeToString(buildEmbeddingRequestBody(params))
 
         val request = Request.Builder()
             .url("${providerSetting.baseUrl}/embeddings")

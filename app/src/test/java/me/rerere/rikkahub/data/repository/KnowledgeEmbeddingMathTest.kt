@@ -7,6 +7,22 @@ import org.junit.Test
 
 class KnowledgeEmbeddingMathTest {
     @Test
+    fun `NVIDIA Nemotron 3.5 embedding uses operation specific input type only on official endpoint`() {
+        assertEquals("passage", nvidiaNemotronInputType(
+            "https://integrate.api.nvidia.com/v1", "nvidia/nemotron-3.5-embed-1b", "passage"
+        ))
+        assertEquals("query", nvidiaNemotronInputType(
+            "https://integrate.api.nvidia.com/v1", "nvidia/nemotron-3.5-embed-1b", "query"
+        ))
+        assertNull(nvidiaNemotronInputType(
+            "https://api.openai.com/v1", "text-embedding-3-small", "passage"
+        ))
+        assertNull(nvidiaNemotronInputType(
+            "https://proxy.example/v1", "nvidia/nemotron-3.5-embed-1b", "passage"
+        ))
+    }
+
+    @Test
     fun `float vectors round trip as little endian bytes`() {
         val values = listOf(0.25f, -1.5f, 3.0f)
         val decoded = decodeKnowledgeEmbedding(encodeKnowledgeEmbedding(values))
