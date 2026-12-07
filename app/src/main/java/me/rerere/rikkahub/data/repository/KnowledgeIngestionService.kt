@@ -396,12 +396,11 @@ class KnowledgeIngestionService(
                 createdAt = existing?.createdAt ?: now,
                 updatedAt = now,
             )
-            knowledgeRepository.saveSource(source)
             try {
                 val text = extractText(temporaryFile, extension)
                 val chunks = embeddingService.embedChunks(chunkKnowledgeText(source.id, text))
                 currentCoroutineContext().ensureActive()
-                check(knowledgeRepository.replaceIndexedContent(source, chunks)) { "The imported document changed before indexing completed" }
+                check(knowledgeRepository.replaceGlobalIndexedContent(source, chunks, existing)) { "The imported document changed before indexing completed" }
                 knowledgeRepository.getSource(source.id) ?: error("Imported Knowledge source disappeared")
             } catch (error: CancellationException) {
                 throw error
