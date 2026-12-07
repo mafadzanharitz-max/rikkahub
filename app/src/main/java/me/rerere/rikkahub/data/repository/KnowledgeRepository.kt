@@ -758,8 +758,9 @@ class KnowledgeRepository(
      * committed the corresponding source row yet.
      */
     private suspend fun cleanupOrphanedManualFiles(context: Context) {
-        val directory = File(context.filesDir, "knowledge_manual").canonicalFile
-        if (!directory.isDirectory) return
+        val filesRoot = context.filesDir.canonicalFile
+        val directory = File(filesRoot, "knowledge_manual").canonicalFile
+        if (directory.parentFile != filesRoot || !directory.isDirectory) return
         val referencedUris = sourceDao.getManualSourceUris().toHashSet()
         val cutoff = System.currentTimeMillis() - MANUAL_ORPHAN_GRACE_PERIOD_MS
         directory.listFiles()?.forEach { file ->
