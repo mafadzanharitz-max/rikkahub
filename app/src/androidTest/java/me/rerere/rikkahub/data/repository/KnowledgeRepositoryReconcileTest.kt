@@ -86,7 +86,7 @@ class KnowledgeRepositoryReconcileTest {
         val relativePath = relativePath("present")
         val managedFileId = insertManagedFile(relativePath)
         val file = File(context.filesDir, relativePath)
-        assertTrue(file.parentFile?.mkdirs() == true)
+        assertTrue(file.parentFile?.isDirectory == true)
         file.writeText("retained managed knowledge attachment")
         val sourceId = seedSource(managedFileId)
 
