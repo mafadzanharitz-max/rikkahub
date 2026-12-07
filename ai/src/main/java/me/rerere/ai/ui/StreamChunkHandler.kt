@@ -84,7 +84,12 @@ class StreamChunkHandler(private val model: Model? = null) {
                 if (chunk.id in textPartIndexes) {
                     this
                 } else {
-                    copy(parts = parts + UIMessagePart.Text("", chunk.metadata)).also {
+                    copy(parts = parts + UIMessagePart.Text(
+                        text = "",
+                        metadata = chunk.metadata,
+                        sourcePartId = chunk.sourcePartId,
+                        sourceTextStartIndex = chunk.sourceTextStartIndex,
+                    )).also {
                         textPartIndexes[chunk.id] = parts.size
                     }
                 }
@@ -93,7 +98,10 @@ class StreamChunkHandler(private val model: Model? = null) {
                 val index = textPartIndexes[chunk.id]
                 // 容忍 Provider 未发送 Start：首次收到 Delta 时直接创建对应 part。
                 if (index == null || parts.getOrNull(index) !is UIMessagePart.Text) {
-                    copy(parts = parts + UIMessagePart.Text(chunk.text, chunk.metadata)).also {
+                    copy(parts = parts + UIMessagePart.Text(
+                        text = chunk.text,
+                        metadata = chunk.metadata,
+                    )).also {
                         textPartIndexes[chunk.id] = parts.size
                     }
                 } else {
