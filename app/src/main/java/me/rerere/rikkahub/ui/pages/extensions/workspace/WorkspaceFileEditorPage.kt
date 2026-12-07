@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import me.rerere.rikkahub.R
-import me.rerere.rikkahub.data.repository.KnowledgeIngestionService
+import me.rerere.rikkahub.data.repository.KnowledgeLifecycleCoordinator
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.data.repository.isSupportedKnowledgeFileName
 import me.rerere.rikkahub.ui.components.nav.BackButton
@@ -56,7 +56,7 @@ fun WorkspaceFileEditorPage(
     path: String,
 ) {
     val repository = koinInject<WorkspaceRepository>()
-    val knowledgeIngestionService = koinInject<KnowledgeIngestionService>()
+    val knowledgeLifecycleCoordinator = koinInject<KnowledgeLifecycleCoordinator>()
     val toaster = LocalToaster.current
     val scope = rememberCoroutineScope()
     val editable = area == WorkspaceStorageArea.FILES
@@ -122,7 +122,7 @@ fun WorkspaceFileEditorPage(
                                     }.onSuccess { entry ->
                                         if (isSupportedKnowledgeFileName(fileName)) {
                                             try {
-                                                knowledgeIngestionService.indexWorkspaceFile(id, area, entry)
+                                                knowledgeLifecycleCoordinator.indexWorkspaceFile(id, area, entry)
                                                 toaster.show(savedIndexedMessage, type = ToastType.Success)
                                             } catch (error: CancellationException) {
                                                 throw error
