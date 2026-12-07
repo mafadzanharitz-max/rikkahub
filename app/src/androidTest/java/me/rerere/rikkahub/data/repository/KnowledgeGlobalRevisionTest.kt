@@ -1,0 +1,187 @@
+package me.rerere.rikkahub.data.repository
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import me.rerere.rikkahub.data.db.AppDatabase
+import me.rerere.rikkahub.data.db.AppDatabaseFactory
+import me.rerere.rikkahub.data.db.entity.KnowledgeChunkEntity
+import me.rerere.rikkahub.data.db.entity.KnowledgeSourceEntity
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.nio.file.Files
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class KnowledgeGlobalRevisionTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private lateinit var databaseDirectory: File
+    private lateinit var database: AppDatabase
+    private lateinit var repository: KnowledgeRepository
+
+    @Before
+    fun setUp() {
+        databaseDirectory = Files.createTempDirectory(context.cacheDir.toPath(), "knowledge-global-revision-").toFile()
+        database = AppDatabaseFactory.create(context, File(databaseDirectory, "database").path)
+        repository = KnowledgeRepository(database, context) { null }
+    }
+
+    @After
+    fun tearDown() {
+        if (::database.isInitialized) database.close()
+        databaseDirectory.deleteRecursively()
+    }
+
+    @Test
+    fun failedRefreshPreservesPreviousIndexedRevisionAndFtsRows() = runBlocking {
+        val previous = source("old-hash")
+        seedIndexed(previous, "old indexed content")
+        val attempted = previous.copy(
+            contentSha256 = "new-hash",
+            sizeBytes = 19,
+            status = KnowledgeRepository.STATUS_PENDING,
+            indexedAt = null,
+            errorMessage = null,
+            updatedAt = previous.updatedAt + 1,
+        )
+
+        assertTrue(repository.recordGlobalIndexFailure(attempted, previous, "extraction failed"))
+
+        val stored = repository.getSource(previous.id)
+        assertNotNull(stored)
+        assertEquals(KnowledgeRepository.STATUS_INDEXED, stored!!.status)
+        assertEquals("old-hash", stored.contentSha256)
+        assertEquals("extraction failed", stored.errorMessage)
+        assertEquals(1, database.knowledgeChunkDao().countBySource(previous.id))
+        assertEquals(1, ftsRowCount(previous.id))
+        assertEquals("old indexed content", database.knowledgeChunkDao().getBySource(previous.id).single().content)
+    }
+
+    @Test
+    fun successfulRefreshPublishesNewRevisionAndReplacesFtsRows() = runBlocking {
+        val previous = source("old-hash")
+        seedIndexed(previous, "old indexed content")
+        val next = previous.copy(
+            contentSha256 = "new-hash",
+            sizeBytes = 18,
+            status = KnowledgeRepository.STATUS_PENDING,
+            indexedAt = null,
+            errorMessage = null,
+            updatedAt = previous.updatedAt + 1,
+        )
+        val nextChunk = chunk("chunk-new", previous.id, "new indexed content")
+
+        assertTrue(repository.replaceGlobalIndexedContent(next, listOf(nextChunk), previous))
+
+        val stored = repository.getSource(previous.id)
+        assertNotNull(stored)
+        assertEquals(KnowledgeRepository.STATUS_INDEXED, stored!!.status)
+        assertEquals("new-hash", stored.contentSha256)
+        assertEquals(1, database.knowledgeChunkDao().countBySource(previous.id))
+        assertEquals("new indexed content", database.knowledgeChunkDao().getBySource(previous.id).single().content)
+        assertEquals(1, ftsRowCount(previous.id))
+        assertEquals(0, ftsRowCountForContent(previous.id, "old indexed content"))
+    }
+
+    @Test
+    fun staleRefreshCannotReplaceConcurrentNewerRevision() = runBlocking {
+        val previous = source("old-hash")
+        seedIndexed(previous, "old indexed content")
+        database.knowledgeSourceDao().upsert(previous.copy(contentSha256 = "concurrent-hash"))
+        val attempted = previous.copy(
+            contentSha256 = "attempted-hash",
+            status = KnowledgeRepository.STATUS_PENDING,
+        )
+
+        assertFalse(
+            repository.replaceGlobalIndexedContent(
+                attempted,
+                listOf(chunk("chunk-attempted", previous.id, "attempted content")),
+                previous,
+            )
+        )
+
+        val stored = repository.getSource(previous.id)
+        assertNotNull(stored)
+        assertEquals("concurrent-hash", stored!!.contentSha256)
+        assertEquals(1, database.knowledgeChunkDao().countBySource(previous.id))
+        assertEquals(1, ftsRowCount(previous.id))
+    }
+
+    @Test
+    fun initialImportFailureIsRecordedWithoutCreatingAnIndexedChunk() = runBlocking {
+        val attempted = source("new-hash").copy(status = KnowledgeRepository.STATUS_PENDING)
+
+        assertTrue(repository.recordGlobalIndexFailure(attempted, null, "unsupported extraction"))
+
+        val stored = repository.getSource(attempted.id)
+        assertNotNull(stored)
+        assertEquals(KnowledgeRepository.STATUS_FAILED, stored!!.status)
+        assertEquals("unsupported extraction", stored.errorMessage)
+        assertEquals(0, database.knowledgeChunkDao().countBySource(attempted.id))
+        assertEquals(0, ftsRowCount(attempted.id))
+    }
+
+    private fun source(hash: String): KnowledgeSourceEntity {
+        val now = System.currentTimeMillis()
+        return KnowledgeSourceEntity(
+            id = "global-source-${UUID.randomUUID()}",
+            sourceUri = "manual://${UUID.randomUUID()}",
+            workspaceId = null,
+            scopeKey = "",
+            displayName = "Global source",
+            mimeType = "text/plain",
+            sizeBytes = 18,
+            contentSha256 = hash,
+            status = KnowledgeRepository.STATUS_INDEXED,
+            indexedAt = now,
+            createdAt = now,
+            updatedAt = now,
+        )
+    }
+
+    private suspend fun seedIndexed(source: KnowledgeSourceEntity, content: String) {
+        database.knowledgeSourceDao().upsert(source)
+        val chunk = chunk("chunk-old", source.id, content)
+        database.knowledgeChunkDao().insertAll(listOf(chunk))
+        database.openHelper.writableDatabase.execSQL(
+            "INSERT INTO knowledge_chunks_fts(content, chunk_id, source_id) VALUES (?, ?, ?)",
+            arrayOf(content, chunk.id, source.id),
+        )
+    }
+
+    private fun chunk(id: String, sourceId: String, content: String) = KnowledgeChunkEntity(
+        id = id,
+        sourceId = sourceId,
+        ordinal = 0,
+        content = content,
+        charStart = 0,
+        charEnd = content.length,
+        tokenEstimate = content.length,
+    )
+
+    private fun ftsRowCount(sourceId: String): Int =
+        database.openHelper.writableDatabase.query(
+            "SELECT COUNT(*) FROM knowledge_chunks_fts WHERE source_id = ?",
+            arrayOf(sourceId),
+        ).use {
+            check(it.moveToFirst())
+            it.getInt(0)
+        }
+
+    private fun ftsRowCountForContent(sourceId: String, content: String): Int =
+        database.openHelper.writableDatabase.query(
+            "SELECT COUNT(*) FROM knowledge_chunks_fts WHERE source_id = ? AND content = ?",
+            arrayOf(sourceId, content),
+        ).use {
+            check(it.moveToFirst())
+            it.getInt(0)
+        }
+}
