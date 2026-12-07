@@ -703,6 +703,14 @@ class ResponseAPI(
             message = UIMessage(
                 role = MessageRole.ASSISTANT,
                 parts = parts,
+                annotations = outputs.asSequence()
+                    .filter { it.jsonObject["type"]?.jsonPrimitive?.contentOrNull == "message" }
+                    .flatMap { it.jsonObject["content"]?.jsonArray.orEmpty().asSequence() }
+                    .filter { it.jsonObject["type"]?.jsonPrimitive?.contentOrNull == "output_text" }
+                    .flatMap { it.jsonObject["annotations"]?.jsonArray.orEmpty().asSequence() }
+                    .mapNotNull { it.toResponseUrlCitation() }
+                    .distinct()
+                    .toList(),
             ),
             finishReason = jsonObject["status"]?.jsonPrimitive?.contentOrNull,
             usage = parseTokenUsage(jsonObject["usage"]?.jsonObject)
