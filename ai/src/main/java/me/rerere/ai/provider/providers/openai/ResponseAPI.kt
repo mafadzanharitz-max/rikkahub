@@ -593,8 +593,9 @@ class ResponseAPI(
     internal fun parseResponseOutput(jsonObject: JsonObject): TextGenerationResult {
         val outputs = jsonObject["output"]?.jsonArray ?: error("output not found")
         val parts = arrayListOf<UIMessagePart>()
+        val annotations = arrayListOf<UIMessageAnnotation>()
 
-        outputs.forEach { outputItem ->
+        outputs.forEachIndexed { outputIndex, outputItem ->
             val output = outputItem.jsonObject
             val type = output["type"]?.jsonPrimitive?.content ?: error("output type not found")
             when (type) {
@@ -674,16 +675,23 @@ class ResponseAPI(
 
                 "message" -> {
                     val content = output["content"]?.jsonArray ?: error("content not found")
-                    content.map { it.jsonObject }.forEach { part ->
+                    val itemId = output["id"]?.jsonPrimitive?.contentOrNull ?: "output_$outputIndex"
+                    content.forEachIndexed { contentIndex, contentItem ->
+                        val part = contentItem.jsonObject
                         val partType = part["type"]?.jsonPrimitive?.content ?: error("part type not found")
                         when (partType) {
                             "output_text" -> {
                                 val text = part["text"]?.jsonPrimitive?.content ?: error("text not found")
+                                val sourcePartId = "$itemId:text:$contentIndex"
                                 parts.add(
                                     UIMessagePart.Text(
-                                        text = text
+                                        text = text,
+                                        sourcePartId = sourcePartId,
                                     )
                                 )
+                                part["annotations"]?.jsonArray.orEmpty()
+                                    .mapNotNull { it.toResponseUrlCitation(sourcePartId) }
+                                    .forEach(annotations::add)
                             }
 
                             else -> error("unknown part type $partType")
@@ -703,14 +711,7 @@ class ResponseAPI(
             message = UIMessage(
                 role = MessageRole.ASSISTANT,
                 parts = parts,
-                annotations = outputs.asSequence()
-                    .filter { it.jsonObject["type"]?.jsonPrimitive?.contentOrNull == "message" }
-                    .flatMap { it.jsonObject["content"]?.jsonArray.orEmpty().asSequence() }
-                    .filter { it.jsonObject["type"]?.jsonPrimitive?.contentOrNull == "output_text" }
-                    .flatMap { it.jsonObject["annotations"]?.jsonArray.orEmpty().asSequence() }
-                    .mapNotNull { it.toResponseUrlCitation() }
-                    .distinct()
-                    .toList(),
+                annotations = annotations.distinct(),
             ),
             finishReason = jsonObject["status"]?.jsonPrimitive?.contentOrNull,
             usage = parseTokenUsage(jsonObject["usage"]?.jsonObject)
