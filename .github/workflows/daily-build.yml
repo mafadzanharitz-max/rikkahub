@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  # 检查过去 24 小时内是否有新提交，没有则跳过构建，避免重复打包
+  # Manual-only workflow: an explicit workflow_dispatch proceeds to the build.
   check:
     runs-on: ubuntu-latest
     outputs:
@@ -18,12 +18,12 @@ jobs:
       - name: Check for recent commits
         id: check
         run: |
-          # 手动触发时无条件构建
+          # Explicit manual dispatch always requests a build.
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "should_build=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # 定时触发：仅当过去 24 小时内有新提交才构建
+          # Legacy fallback for a future non-manual trigger; currently unreachable because only workflow_dispatch is configured.
           if [ -n "$(git log --since='24 hours ago' --oneline)" ]; then
             echo "should_build=true" >> "$GITHUB_OUTPUT"
           else
@@ -95,12 +95,12 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleGithubRelease
 
-      # 把 APK 直接发布为 Prerelease，用户点链接即可下载单个 apk，无需登录、无需解压
+      # Publish the manually requested APK as a prerelease.
       - name: Publish nightly prerelease
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         if: success()
         with:
-          tag_name: nightly            # 固定 tag，每晚覆盖同一个「最新每日构建」
+          tag_name: nightly            # Legacy fixed tag; updated only when this workflow is manually dispatched.
           name: Nightly Build
           prerelease: true
           body: |
