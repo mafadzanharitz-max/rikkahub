@@ -275,7 +275,6 @@ internal class ResponseApiStreamDecoder : StreamChunkDecoder {
         // 中间插进了其他 part 时要另起一段，part 才能按生成顺序排列
         private val openTexts = linkedMapOf<String, String>()
         private val textSegmentCounts = mutableMapOf<String, Int>()
-        private val textOffsets = mutableMapOf<String, Int>()
         private val interruptedTextIds = mutableSetOf<String>()
         private val openReasoningIds = linkedSetOf<String>()
         private val openImageIds = linkedSetOf<String>()
@@ -290,28 +289,18 @@ internal class ResponseApiStreamDecoder : StreamChunkDecoder {
         }
 
         fun startText(id: String): List<StreamChunk> = buildList {
-            if (interruptedTextIds.remove(id)) addAll(endText(id, preserveOffset = true))
+            if (interruptedTextIds.remove(id)) addAll(endText(id))
             if (id !in openTexts) {
                 val segment = textSegmentCounts.merge(id, 1, Int::plus)!! - 1
                 val partId = if (segment == 0) id else "$id#$segment"
                 openTexts[id] = partId
-                add(
-                    StreamChunk.TextStart(
-                        id = partId,
-                        sourcePartId = id,
-                        sourceTextStartIndex = textOffsets[id] ?: 0,
-                    )
-                )
+                add(StreamChunk.TextStart(partId, sourcePartId = id))
             }
         }
-        fun textDelta(id: String, text: String): List<StreamChunk> {
-            val chunks = startText(id)
-            textOffsets[id] = (textOffsets[id] ?: 0) + text.length
-            return chunks + StreamChunk.TextDelta(openTexts.getValue(id), text)
-        }
-        fun endText(id: String, preserveOffset: Boolean = false): List<StreamChunk> {
+        fun textDelta(id: String, text: String) = startText(id) +
+            StreamChunk.TextDelta(openTexts.getValue(id), text)
+        fun endText(id: String): List<StreamChunk> {
             interruptedTextIds.remove(id)
-            if (!preserveOffset) textOffsets.remove(id)
             return listOfNotNull(openTexts.remove(id)?.let(StreamChunk::TextEnd))
         }
 
