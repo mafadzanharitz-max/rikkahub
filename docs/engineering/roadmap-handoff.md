@@ -512,3 +512,40 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - WorkspaceFileEditorPage does attempt to re-index supported files after a successful save, but the direct call bypasses lifecycle locking. WorkspaceDetailVM.importFile() correctly routes indexing through KnowledgeLifecycleCoordinator.indexWorkspaceFile().
 - These findings confirm that the Workspace stale-index concern is broader than a process-death window: there are mutation entry points that do not coordinate with Knowledge. Whether every mutation should invalidate/reindex Knowledge still depends on the intended snapshot contract.
 - No patch was applied. A narrow editor callsite change would fix only one lock bypass and would not address shell/SAF mutations or crash recovery; do not present it as a complete lifecycle fix.
+
+
+## 2026-12-07 continuation — Workspace mutation call-path audit
+
+**Verified mutation/indexing paths**
+- Workspace file imports through `WorkspaceDetailVM.importFile()` call `KnowledgeLifecycleCoordinator.indexWorkspaceFile()` for supported file types.
+- The explicit “Index for AI” file action in `WorkspaceDetailPage` also calls `WorkspaceDetailVM.indexFile()`, which delegates to `KnowledgeLifecycleCoordinator.indexWorkspaceFile()`.
+- Saving a supported file in `WorkspaceFileEditorPage` re-indexes it. Before this continuation, the editor called `KnowledgeIngestionService.indexWorkspaceFile()` directly and bypassed the shared per-workspace mutex.
+- Workspace UI deletion calls `KnowledgeLifecycleCoordinator.deleteWorkspaceFile()`, which holds the same per-workspace mutex while deleting the physical file and then deleting matching Knowledge source/chunk/FTS rows.
+- The direct editor ingestion call created a concurrency window: if a new source was being indexed while the UI deleted the file, deletion could complete while no source row existed; the in-flight new-source publish could then succeed because the Workspace still existed and the expected previous source was null.
+
+**Correction committed**
+- `WorkspaceFileEditorPage` now injects `KnowledgeLifecycleCoordinator` and delegates indexing to `indexWorkspaceFile()`, so editor saves serialize with UI deletion through the same Workspace mutex.
+- Commit: `71da2433c9aeb7eb9ab75e6877ae78cbad6c17cd`.
+- Re-read the committed editor source and coordinator implementation; verified the editor calls the coordinator and the coordinator acquires `lifecycleLocks.workspaceMutex(workspaceId)` before ingestion.
+
+**External mutation paths and product-contract boundary**
+- `WorkspaceTools.createWriteFileTool()` and `createEditFileTool()` call `WorkspaceRepository.writeAbsoluteText()` directly; they do not refresh an existing Knowledge index.
+- The `workspace_shell` tool delegates arbitrary commands to `WorkspaceRepository.executeCommand()`; interactive local and SSH terminals also execute arbitrary shell commands. These commands can create, modify, move or delete files without notifying the Knowledge coordinator.
+- The file browser's import and editor-save paths auto-index supported extensions; the explicit file action supports manually indexing existing files. This suggests Knowledge is at least partly a user-managed snapshot, but the intended behavior after arbitrary shell/tool mutation is not explicitly defined in the inspected code.
+- No automatic indexing/deletion hook was added to arbitrary shell/terminal commands. Such a hook cannot reliably infer which files changed from an arbitrary command without a more explicit mutation contract or filesystem monitoring.
+- SSH workspaces have no local file handle (`SshWorkspaceBackend.localFile()` returns null). SFTP `statOrNull()` returns null only for `SSH_FX_NO_SUCH_FILE`; permission, connection and other SFTP failures propagate. This gives a safe basis for a future tri-state existence check: missing vs present vs unavailable. An unreachable SSH backend must never be treated as proof that a file is missing.
+- The process-interruption gap in UI deletion remains: physical deletion occurs before Room index cleanup. A future reconciliation can safely remove a source only after confirming the exact file is missing; remote errors must preserve the source. A deletion journal is another option if the system must resume the user's exact delete request after process death.
+
+**Persisted document URI grants**
+- Commits `4b17722fbeae7d40c8d59c37d11aa892c2eea5a5` and `2d324893014a41b83e0811f9a671c5258f1ccc36` added `releaseImportedDocumentPermission()` and invoke it after successful Knowledge source deletion.
+- The release method checks for a persisted read grant and catches/logs release errors. This is implemented, but a complete inventory of all app consumers sharing the same URI grant is still needed before declaring the lifecycle fully verified.
+
+**Verification and limits**
+- Latest code commit for this continuation: `71da2433c9aeb7eb9ab75e6877ae78cbad6c17cd`.
+- No Gradle/JVM test, Android instrumentation test, emulator run, APK build, or physical-device test was executed.
+- No source changes were made to shell/terminal mutation semantics, SSH backend APIs, Workspace deletion ordering, or Knowledge reconciliation.
+- Do not claim that shell/terminal mutations automatically synchronize Knowledge. Their current behavior is not coordinated with the Knowledge index.
+
+**Next decision required before a broader patch**
+- Define whether an indexed Workspace source is a retained snapshot that remains available after an external shell/tool deletion, or whether confirmed deletion of its backing file must invalidate the Knowledge source.
+- Once that contract is explicit, design the remote-safe reconciliation/deletion protocol and add process-interruption plus unavailable-SSH regression tests before implementation.
