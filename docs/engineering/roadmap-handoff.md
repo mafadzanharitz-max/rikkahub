@@ -443,3 +443,39 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Document-picker flow calls `takePersistableUriPermission()`. The inspected Knowledge source deletion path does not release a persisted grant. Repository-wide GitHub code search returned no matches for `releasePersistableUriPermission`, but search indexing is not sufficient to prove no other callsite exists. Treat this as a follow-up audit item, not a confirmed permission leak or patch target, until every document-picker/URI consumer is traced.
 - FTS query builder implementation was not located through the available repository tree/code-search results in this pass. Existing `FtsMatchQueryTest` documents the intended CJK proximity, ASCII tokenization, OR fallback and quote/surrogate handling, but the implementation itself still needs a direct source-path trace.
 - Latest application/test source commits for this continuation: `727b2bd492bae80b80adea8537f71d71f86ab0ff`. No source/test commit triggered a push workflow. No test or build was executed.
+
+
+## 2026-12-07 continuation — imported-document URI lifecycle and FTS review
+
+**Imported-document lifecycle**
+- The Knowledge picker uses ActivityResultContracts.OpenDocument() and attempts takePersistableUriPermission(uri, FLAG_GRANT_READ_URI_PERMISSION) before import. The exception is intentionally swallowed by the current UI code.
+- KnowledgeIngestionService.importDocument() copies the selected document to a temporary cache file for extraction, but persists the original content:// URI as the source identifier. Re-indexing later reopens that provider URI.
+- If the persistable grant was not successfully taken, or the provider later revokes/moves/deletes the document, re-indexing can fail. The already-published chunks remain searchable because the global revision failure path preserves the prior indexed revision.
+- The Knowledge delete path removes the source row and its cascading chunks/FTS rows; it currently does not release a persisted URI grant.
+- Android's official API documents releasePersistableUriPermission() as the way to relinquish a grant previously taken with takePersistableUriPermission(), both available since API 19. This is compatible with the project's API 27 floor. Sources: https://developer.android.com/reference/android/content/ContentResolver and https://developer.android.com/training/data-storage/shared/documents-files.
+- **Decision:** do not add a permission-release patch yet. The repository-wide callsite inventory is incomplete, and persisted grants are app-level URI capabilities; releasing one without proving no other feature shares the same URI could break another consumer. GitHub code-search returned no matches for the relevant symbols, but that result is not sufficient proof of complete indexing. This remains an audit item, not a confirmed leak or completed fix.
+
+**Exploratory patch disposition**
+- A narrow helper to release the persisted read grant was briefly committed, then reverted after the ownership/callsite review showed the required safety evidence was missing.
+- Revert commits: 5c2ed28fe759198aa66b5fe8ba2987e05cf0a3d7 and e7e80ea9540029db941b78639d9360f42d52371f.
+- The follow-up formatting restoration commit is ad01d2ce753f6bbbd4c56ab423c5d01dca3a7c51. The final KnowledgeVM blob is restored to 43c42e9bd48da87fa6092a26431ea98ab1a80d42; the KnowledgeIngestionService blob is restored to 2b910ff92e3566e01dc55098b8940dfe6948d948.
+- The two revert commits and formatting-only commit have zero push-triggered workflow runs. No build, test, emulator, APK or device activity was started.
+
+**FTS/retrieval review**
+- The FTS query builder is implemented in app/src/main/java/me/rerere/rikkahub/data/db/fts/MessageFtsManager.kt, alongside the shared message FTS manager. It tokenizes ASCII runs through the SQLite simple_query() function and builds CJK/non-ASCII runs as quoted code-point terms joined by bounded NEAR expressions.
+- Knowledge search tries the strict AND query first; only if it returns no rows does it try the broader OR fallback. Both paths bind the generated match expression as a SQL parameter; source scope/status/owner checks remain in the SQL query.
+- Existing FtsMatchQueryTest covers CJK proximity, ASCII tokenization, OR fallback, grouped CJK terms, quote escaping, surrogate pairs, and blank input. These are source/test-presence observations; the tests have not been executed in this continuation.
+- Mixed-result provenance remains explicit in the prompt: each excerpt includes source display name, URI and page number when available. The prompt marks all excerpts as untrusted and asks the model to cite the source name. Combined excerpt text is capped at 6,000 characters.
+- Retrieval remains bounded: up to 1,500 most-recently-updated eligible chunks are considered for semantic scoring. This can omit older semantic-only matches; FTS is still run first and remains the fallback when query embedding is unavailable.
+
+**Live state and limits**
+- Official branch: hardening/rootfs-transactional-install.
+- The APK workflows .github/workflows/armv7a-ci.yml and .github/workflows/daily-build.yml are configured with workflow_dispatch only. No APK build was triggered by these source-review commits.
+- Latest code state before this documentation update: ad01d2ce753f6bbbd4c56ab423c5d01dca3a7c51.
+- No Gradle/JVM test, Android instrumentation test, emulator run, APK build, or physical-device test was executed.
+- Knowledge reconciliation, global revision, and prompt tests are present but remain NOT EXECUTED in this continuation. Room/Requery migration behavior, FTS5 native runtime, and Android API 27 physical-device behavior remain unverified.
+
+**Next bounded actions**
+1. Complete a reliable repository-wide inventory of URI picker/grant consumers before deciding whether persisted grants can safely be released on Knowledge deletion.
+2. Continue auditing Knowledge source deletion, source metadata and mixed-scope provenance without changing unrelated lifecycle behavior.
+3. Consider the manual instrumentation-only workflow only when the static audit has identified a runtime question that it can answer; it must not rebuild the Release APK. Do not run a Release build for this source-review work.
