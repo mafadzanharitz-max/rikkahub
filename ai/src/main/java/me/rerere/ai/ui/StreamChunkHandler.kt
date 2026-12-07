@@ -459,6 +459,6 @@ private fun UIMessage.appendMessage(delta: UIMessage): UIMessage {
 
     return copy(
         parts = newParts,
-        annotations = delta.annotations.ifEmpty { annotations },
+        annotations = (annotations + delta.annotations).distinct(),
     )
 }
