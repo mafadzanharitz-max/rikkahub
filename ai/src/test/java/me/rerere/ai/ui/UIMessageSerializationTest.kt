@@ -42,7 +42,19 @@ class UIMessageSerializationTest {
 
     @Test
     fun `legacy URL citations without offsets remain readable`() {
-        val legacy = """{"role":"assistant","parts":[],"annotations":[{"type":"url_citation","title":"Docs","url":"https://example.com"}]}"""
+        val legacy = """
+            {
+              "role": "assistant",
+              "parts": [],
+              "annotations": [
+                {
+                  "type": "url_citation",
+                  "title": "Docs",
+                  "url": "https://example.com"
+                }
+              ]
+            }
+        """.trimIndent()
 
         val citation = Json.decodeFromString<UIMessage>(legacy).annotations.single()
             as UIMessageAnnotation.UrlCitation
