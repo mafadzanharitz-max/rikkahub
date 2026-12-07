@@ -159,7 +159,7 @@ Build sukses tidak membuktikan seluruh aspek tersebut aman atau benar.
 - Jangan menyatakan install-over, retensi data, atau stabilitas perangkat terverifikasi tanpa konfirmasi/bukti perangkat.
 - Pertahankan baseline yang telah dikonfirmasi pengguna; jangan menggantinya hanya karena build yang lebih baru berhasil di CI.
 
-**Baseline perangkat terakhir yang tercatat dalam playbook ini:** Build #300, commit `ca5b9a2c7bebec5ce6411daf5a484352881c591d`, workflow run `46916500048`, 1.369 tes lulus, 0 gagal, 0 error, 2 skipped. Artifact Release ID `15625223173`, SHA-256 `535cbda22702ea77cddeb9bd6dc321c661af7d65abac7bd253acac20bc8ea98f2`. Pengguna melaporkan install-over berhasil, data/settings terjaga, dan aplikasi berjalan normal.
+**Catatan baseline historis (bukan penetapan baseline aktif):** Build #300, commit `ca5b9a2c7bebec5ce6411daf5a484352881c591d`, workflow run `46916500048`, 1.369 tes lulus, 0 gagal, 0 error, 2 skipped. Artifact Release ID `15625223173`, SHA-256 `535cbda22702ea77cddeb9bd6dc321c661af7d65abac7bd253acac20bc8ea98f2`. Pada catatan saat itu pengguna melaporkan install-over berhasil dan data/settings terjaga. Jangan menganggap #300 sebagai baseline perangkat aktif tanpa mencocokkannya dengan bukti penerimaan terbaru dan konfirmasi perangkat pengguna. Gunakan `docs/engineering/final-acceptance-lock.md` serta checkpoint perangkat terbaru sebagai rujukan; keberhasilan CI saja tidak menetapkan baseline perangkat.
 
 Build #302 tercatat lulus di CI, tetapi belum memiliki konfirmasi install-over dari pengguna; jangan menyebutnya baseline stabil perangkat. Semua status baseline ini wajib diperiksa ulang terhadap bukti repository/workflow terbaru sebelum dijadikan dasar keputusan baru.
 
