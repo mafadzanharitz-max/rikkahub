@@ -2,6 +2,7 @@ package me.rerere.ai.provider.providers.openai
 
 import me.rerere.ai.provider.stream.SseEvent
 import me.rerere.ai.ui.StreamChunk
+import me.rerere.ai.ui.UIMessageAnnotation
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -22,6 +23,25 @@ class ChatCompletionsStreamDecoderNullTest {
             chunks.filterIsInstance<StreamChunk.ReasoningDelta>().joinToString("") { it.text },
         )
         assertEquals("Hi", chunks.filterIsInstance<StreamChunk.TextDelta>().joinToString("") { it.text })
-        assertEquals(1, chunks.filterIsInstance<StreamChunk.Annotations>().single().annotations.size)
+        assertEquals(0, chunks.filterIsInstance<StreamChunk.Annotations>().size)
+    }
+    @Test
+    fun `unsupported and malformed annotations are ignored while valid citations retain offsets`() {
+        val decoder = ChatCompletionsStreamDecoder()
+        val payload = """{"id":"r2","choices":[{"index":0,"delta":{"annotations":[{"type":"future_annotation"},{"type":"url_citation","url_citation":null},{"type":"url_citation","url_citation":{"title":"Docs","url":"https://example.com","start_index":4,"end_index":9}}]},"finish_reason":null}]}"""
+
+        val annotations = decoder.accept(SseEvent(data = payload)).chunks
+            .filterIsInstance<StreamChunk.Annotations>()
+            .flatMap { it.annotations }
+
+        assertEquals(
+            listOf(UIMessageAnnotation.UrlCitation(
+                title = "Docs",
+                url = "https://example.com",
+                startIndex = 4,
+                endIndex = 9,
+            )),
+            annotations,
+        )
     }
 }
