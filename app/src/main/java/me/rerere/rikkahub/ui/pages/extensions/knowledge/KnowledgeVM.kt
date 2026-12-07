@@ -119,10 +119,7 @@ class KnowledgeVM(
             } catch (_: Exception) {
                 false
             }
-            if (deleted && source != null) {
-                ingestionService.deleteManualSourceFile(source)
-                ingestionService.releaseImportedDocumentPermission(source)
-            }
+            if (deleted && source != null) ingestionService.deleteManualSourceFile(source)
             onResult(deleted)
         }
     }
