@@ -292,3 +292,34 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 1. Wait for #414 to finish; inspect failure logs or verify the Release artifact and signing/ELF outputs.
 2. Update this handoff with final run outcome and artifact/checksum only after evidence is available.
 3. Continue the whole-roadmap source audit from the existing 11-workstream inventory. Preserve the accepted/locked Phase 2 scope and avoid reopening it without a material regression.
+
+## 2026-12-07 follow-up — Release run #414 completed
+
+**Live repository state**
+- Official branch: `hardening/rootfs-transactional-install`.
+- Current HEAD before this handoff update: `5bfdcfe515debbc3d87a6ff5c727a26ce21308b5`.
+- HEAD commit `5bfdcfe` updates only this handoff document; no app source, package identity, ABI, signing, or secrets were changed by it.
+- The workflow run checked out source commit `4e89d9ce3d263726739ed2c1cdbc0efb2d26d311`. Subsequent branch commits before current HEAD were workflow-only or documentation-only.
+
+**Release run #414 — final evidence**
+- Run ID: `47783379170`; conclusion: `success`; event: `push`.
+- Job `build-armv7a`, job ID `146507497622`: completed successfully.
+- Debug unit-test step completed successfully. The separate manual-only Knowledge reconciliation instrumentation step was skipped because this was a push event; the emulator workflow correction is therefore still not exercised by this run.
+- Release build completed: `BUILD SUCCESSFUL in 4m 54s`.
+- Actual Release APK: `app/build/outputs/apk/github/release/app-github-release.apk`; reported size: 15.44 MiB.
+- ELF gate passed for all 13 native libraries: ELF32, little-endian, EM_ARM, Tag_CPU_arch=10 (ARMv7); ET_DYN except `proot_loader` ET_EXEC.
+- APK Signature Scheme v2 verification passed. Permanent release certificate SHA-256 matched `e03d78eb2eaffe01a278f6d755698065bea6030d7f7ca937ec556345de1b3987`.
+- Release artifact: `RikkaHub-3.3.0-ARMv7a-release`, artifact ID `16043957245`, size 15,297,133 bytes. Artifact archive SHA-256: `41fe8a7e013270d3c43a1273cb3c1bf29c30b40ae8574eafa95d722a9f2d3e6f`. Uploaded 2026-12-07T08:52:42Z; expires 2026-12-10T08:52:41Z.
+- Diagnostic artifact: `armv7a-unit-test-diagnostics`, artifact ID `16042243836`, archive SHA-256 `7e30b2e0547f1370942fcd6d8891e28b3875c25f08790026ccc35f2319b81f03`.
+- Run URL: https://github.com/mafadzanharitz-max/rikkahub/actions/runs/47783379170
+
+**Scope and limitations**
+- This establishes Release packaging, ARMv7 ELF validation, permanent signer verification, and successful CI test steps for source commit `4e89d9c`.
+- It does not establish physical-device installation/install-over, runtime behavior on Android API 27, or successful execution of the optional Knowledge instrumentation test.
+- Package/application ID was not independently extracted from the APK in this verification; do not claim it was checked by this follow-up.
+- Classification: **OPSIONAL** for device installation. No device action is required to continue the source audit; preserve the known device baseline.
+
+**Next actions**
+1. Do not rerun Release solely to repeat the successful #414 checks.
+2. Keep emulator/Knowledge instrumentation as **implemented but not runtime-verified** until a future justified run actually executes it.
+3. Continue one bounded workstream from the 11-track roadmap, with source/call-path inspection before any patch.
