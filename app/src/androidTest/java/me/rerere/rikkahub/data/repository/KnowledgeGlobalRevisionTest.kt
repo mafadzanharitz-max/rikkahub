@@ -2,6 +2,9 @@ package me.rerere.rikkahub.data.repository
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.AppDatabaseFactory
@@ -169,6 +172,41 @@ class KnowledgeGlobalRevisionTest {
         assertEquals("unsupported extraction", stored.errorMessage)
         assertEquals(0, database.knowledgeChunkDao().countBySource(attempted.id))
         assertEquals(0, ftsRowCount(attempted.id))
+    }
+
+    @Test
+    fun retrievalDoesNotReturnFtsRevisionReplacedDuringQueryEmbedding() = runBlocking {
+        val previous = source("old-hash")
+        seedIndexed(previous, "oldterm indexed content")
+        val embeddingStarted = CompletableDeferred<Unit>()
+        val releaseEmbedding = CompletableDeferred<Unit>()
+        val searchingRepository = KnowledgeRepository(database, context) {
+            embeddingStarted.complete(Unit)
+            releaseEmbedding.await()
+            null
+        }
+
+        val search = async(Dispatchers.IO) {
+            searchingRepository.searchGuarded("oldterm", limit = 4)
+        }
+        embeddingStarted.await()
+
+        val next = previous.copy(
+            contentSha256 = "new-hash",
+            status = KnowledgeRepository.STATUS_PENDING,
+            indexedAt = null,
+            updatedAt = previous.updatedAt + 1,
+        )
+        assertTrue(
+            repository.replaceGlobalIndexedContent(
+                next,
+                listOf(chunk("chunk-new", previous.id, "newterm indexed content")),
+                previous,
+            )
+        )
+        releaseEmbedding.complete(Unit)
+
+        assertTrue("Search must observe the revision published while embedding was pending", search.await().isEmpty())
     }
 
     private fun source(hash: String): KnowledgeSourceEntity {
