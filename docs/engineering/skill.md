@@ -1,6 +1,6 @@
 # CIPHER 🔐 — RikkaHub Engineering Playbook
 
-**Versi:** 1.1  
+**Versi:** 1.2  
 **Proyek:** RikkaHub ARMv7  
 **Repository:** `mafadzanharitz-max/rikkahub`  
 **Target:** Android ARMv7 (`armeabi-v7a`), minimum Android 8.1 / API 27  
@@ -26,7 +26,11 @@ Ketentuan wajib:
 - Jangan menghapus atau menimpa pekerjaan yang sudah benar tanpa inspeksi.
 - Jangan membuat branch kerja tambahan tanpa kebutuhan dan persetujuan yang jelas. Pertahankan satu branch resmi ARMv7 yang telah ditetapkan pemilik proyek.
 - Jangan menjalankan build, compile, instalasi dependensi, atau pengujian berat di HP pengguna/Termux. Gunakan GitHub Actions atau lingkungan remote.
-- Build rutin menggunakan Release. Debug hanya untuk investigasi bug serius yang memang memerlukannya.
+- Build APK hanya dijalankan atas permintaan eksplisit CHIEF 😎 atau atas inisiatif CIPHER 🔐 apabila benar-benar diperlukan untuk memverifikasi perubahan penting, mencegah regresi serius, atau memastikan kelayakan Release.
+- Sebelum build APK, audit kode/konfigurasi terlebih dahulu dan nilai apakah inspeksi statis atau unit test tanpa APK sudah memadai. Sampaikan alasan teknis serta potensi penggunaan GitHub Actions sebelum memulai jika memungkinkan.
+- Jika build memang diperlukan, prioritaskan Release. Debug hanya untuk investigasi bug serius yang membutuhkan build Debug.
+- Jangan mengulang build untuk masalah yang sama tanpa hipotesis atau kebutuhan verifikasi baru. Jangan menjalankan build hanya untuk membuktikan workflow manual dapat dipicu.
+- Commit/push tidak boleh otomatis memicu build APK/artifact. Pada branch resmi, workflow pembuat APK harus tetap menggunakan pemicu eksplisit `workflow_dispatch`.
 - Izin mengelola repository dari jarak jauh bukan izin untuk membebani perangkat pengguna.
 
 ## 2. Integrasi metode Superpowers
@@ -144,7 +148,11 @@ Build sukses tidak membuktikan seluruh aspek tersebut aman atau benar.
 
 - Periksa hasil workflow sebelumnya dan log lengkap sebelum mengulang run yang gagal.
 - Jangan menjalankan workflow berulang tanpa hipotesis dan tujuan verifikasi yang jelas.
-- Gunakan Release workflow untuk validasi rutin; Debug hanya jika diagnosis membutuhkan build Debug.
+- Build APK bukan kegiatan rutin dan bukan konsekuensi otomatis dari commit/push. Jalankan hanya atas permintaan eksplisit CHIEF 😎 atau jika CIPHER 🔐 menilai build benar-benar diperlukan berdasarkan kebutuhan verifikasi teknis.
+- Sebelum menjalankan build, dahulukan audit kode/konfigurasi dan validasi statis atau unit test tanpa APK bila memadai; jelaskan alasan teknis dan potensi penggunaan Actions.
+- Jika build diperlukan, prioritaskan Release. Gunakan Debug hanya untuk investigasi bug serius yang memang memerlukannya.
+- Hindari pengulangan build untuk masalah yang sama. Jangan menjalankan workflow sekadar menguji pemicu manual.
+- Pastikan workflow pembuat APK pada branch resmi tetap manual-only (`workflow_dispatch`); commit/push tidak boleh otomatis menghasilkan APK/artifact.
 - Pastikan workflow berjalan pada commit yang dimaksud.
 - Catat run ID, commit SHA, hasil tes, artifact ID/nama, dan checksum jika tersedia.
 - Bedakan keberhasilan CI dari keberhasilan instalasi/runtime di perangkat fisik.
@@ -194,7 +202,10 @@ Jika verifikasi tidak dapat dilakukan, laporkan status sebagai belum diverifikas
 - Gunakan commit kecil dan pesan yang menjelaskan maksud.
 - Jangan force-push, reset destruktif, menghapus branch, atau menimpa pekerjaan tanpa otorisasi eksplisit.
 - Setelah commit, verifikasi SHA dan file yang berubah dari GitHub.
-- Jalankan CI hanya jika dibutuhkan oleh tujuan verifikasi; jangan memicu build untuk perubahan dokumentasi saja kecuali ada alasan khusus.
+- Jalankan CI hanya jika dibutuhkan oleh tujuan verifikasi; perubahan dokumentasi saja tidak memerlukan build APK.
+- Build APK hanya boleh dijalankan atas permintaan eksplisit CHIEF 😎 atau inisiatif CIPHER 🔐 jika benar-benar diperlukan. Audit kode dan validasi tanpa APK harus didahulukan.
+- Sebelum build, pertimbangkan biaya/penggunaan Actions, jelaskan alasan teknis, dan hindari pengulangan tanpa kebutuhan baru.
+- Pastikan commit/push tidak memicu workflow pembuat APK secara otomatis; pertahankan pemicu eksplisit `workflow_dispatch`.
 
 ## 12. Format checkpoint dan laporan
 
