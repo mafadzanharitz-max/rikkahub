@@ -712,7 +712,7 @@ class KnowledgeRepository(
 
     /** Reconcile with explicit context (for coordinator). */
     internal suspend fun reconcile(context: Context): ReconcileResult = withContext(Dispatchers.IO) {
-        return@withContext database.withTransaction {
+        val result = database.withTransaction {
             var cleanedSources = 0
             var orphanedManagedFiles = 0
 
@@ -747,6 +747,34 @@ class KnowledgeRepository(
             }
 
             ReconcileResult(cleanedSources, orphanedManagedFiles)
+        }
+        cleanupOrphanedManualFiles(context)
+        result
+    }
+
+    /**
+     * Repairs interrupted manual-source deletion/import cleanup without touching recent files.
+     * A grace period prevents racing a manual import that has written its file but has not
+     * committed the corresponding source row yet.
+     */
+    private suspend fun cleanupOrphanedManualFiles(context: Context) {
+        val directory = File(context.filesDir, "knowledge_manual").canonicalFile
+        if (!directory.isDirectory) return
+        val referencedUris = sourceDao.getManualSourceUris().toHashSet()
+        val cutoff = System.currentTimeMillis() - MANUAL_ORPHAN_GRACE_PERIOD_MS
+        directory.listFiles()?.forEach { file ->
+            val id = file.name.removeSuffix(".txt")
+            if (!file.name.endsWith(".txt") || !id.matches(MANUAL_SOURCE_ID_PATTERN) || !file.isFile) {
+                return@forEach
+            }
+            val canonicalFile = file.canonicalFile
+            val modifiedAt = file.lastModified()
+            if (canonicalFile.parentFile != directory || modifiedAt <= 0L || modifiedAt > cutoff) {
+                return@forEach
+            }
+            if ("manual://$id" !in referencedUris) {
+                file.delete()
+            }
         }
     }
 
@@ -785,5 +813,7 @@ class KnowledgeRepository(
         private const val MAX_SEMANTIC_CANDIDATES = 1_500
         private const val MAX_SEMANTIC_RESULTS = 80
         private const val MAX_ERROR_MESSAGE_CHARS = 500
+        private const val MANUAL_ORPHAN_GRACE_PERIOD_MS = 24L * 60L * 60L * 1_000L
+        private val MANUAL_SOURCE_ID_PATTERN = Regex("[A-Za-z0-9-]{36}")
     }
 }
