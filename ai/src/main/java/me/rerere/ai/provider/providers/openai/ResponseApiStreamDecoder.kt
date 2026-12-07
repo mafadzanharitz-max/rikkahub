@@ -427,5 +427,7 @@ internal fun JsonElement?.toResponseUrlCitation(): UIMessageAnnotation.UrlCitati
     return UIMessageAnnotation.UrlCitation(
         title = citation["title"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) ?: url,
         url = url,
+        startIndex = citation["start_index"]?.jsonPrimitive?.intOrNull,
+        endIndex = citation["end_index"]?.jsonPrimitive?.intOrNull,
     )
 }
