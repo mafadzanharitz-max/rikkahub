@@ -52,12 +52,10 @@ class StreamChunkHandlerTest {
         val first = UIMessagePart.Text(
             text = "First",
             sourcePartId = "msg_1:text:0",
-            sourceTextStartIndex = 0,
         )
         val second = UIMessagePart.Text(
             text = "Second",
             sourcePartId = "msg_1:text:1",
-            sourceTextStartIndex = 0,
         )
         val messages = listOf(
             UIMessage.user("hello"),
