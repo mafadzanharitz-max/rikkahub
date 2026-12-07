@@ -7,6 +7,7 @@ on:
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
+      - '.github/workflows/armv7a-ci.yml'
   workflow_dispatch:
     inputs:
       run_knowledge_instrumentation:
@@ -262,16 +263,8 @@ jobs:
             timeout 120 adb wait-for-device;
             BOOT_COMPLETED=0;
             attempt=0;
-            while [ "$attempt" -lt 60 ]; do
-              BOOT_COMPLETED="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)";
-              [ "$BOOT_COMPLETED" = "1" ] && break;
-              attempt=$((attempt + 1));
-              sleep 2;
-            done;
-            if [ "$BOOT_COMPLETED" != "1" ]; then
-              echo "::error::Android emulator did not finish booting within 120 seconds.";
-              exit 1;
-            fi;
+            while [ "$attempt" -lt 60 ]; do BOOT_COMPLETED="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"; [ "$BOOT_COMPLETED" = "1" ] && break; attempt=$((attempt + 1)); sleep 2; done;
+            if [ "$BOOT_COMPLETED" != "1" ]; then echo "::error::Android emulator did not finish booting within 120 seconds."; exit 1; fi;
             ABI_LIST="$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')";
             echo "Emulator ABI list: $ABI_LIST";
             case "$ABI_LIST" in *armeabi-v7a*) ;; *) echo "::error::API 30 emulator does not expose ARMv7 compatibility"; exit 1 ;; esac;
