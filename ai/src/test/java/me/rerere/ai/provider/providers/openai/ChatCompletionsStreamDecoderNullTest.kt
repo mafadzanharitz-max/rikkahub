@@ -11,10 +11,47 @@ class ChatCompletionsStreamDecoderNullTest {
     fun `explicit null fields from compatible relays do not break decoding`() {
         val decoder = ChatCompletionsStreamDecoder()
         val lines = listOf(
-            """{"id":"r1","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"We"},"finish_reason":null}],"usage":null}""",
+            """
+                {
+                  "id": "r1",
+                  "choices": [{
+                    "index": 0,
+                    "delta": {"content": null, "reasoning_content": "We"},
+                    "finish_reason": null
+                  }],
+                  "usage": null
+                }
+            """.trimIndent(),
             "null",
-            """{"id":"r1","choices":[{"index":0,"delta":{"content":null,"reasoning_content":" need","reasoning_details":[null]},"finish_reason":null}],"usage":null}""",
-            """{"id":"r1","choices":[{"index":0,"delta":{"content":"Hi","annotations":[null,{"type":"url_citation","url_citation":null}]},"finish_reason":null}],"usage":null}""",
+            """
+                {
+                  "id": "r1",
+                  "choices": [{
+                    "index": 0,
+                    "delta": {
+                      "content": null,
+                      "reasoning_content": " need",
+                      "reasoning_details": [null]
+                    },
+                    "finish_reason": null
+                  }],
+                  "usage": null
+                }
+            """.trimIndent(),
+            """
+                {
+                  "id": "r1",
+                  "choices": [{
+                    "index": 0,
+                    "delta": {
+                      "content": "Hi",
+                      "annotations": [null, {"type": "url_citation", "url_citation": null}]
+                    },
+                    "finish_reason": null
+                  }],
+                  "usage": null
+                }
+            """.trimIndent(),
         )
         val chunks = lines.flatMap { decoder.accept(SseEvent(data = it)).chunks }
 
