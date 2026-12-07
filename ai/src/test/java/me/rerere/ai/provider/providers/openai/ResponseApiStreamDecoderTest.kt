@@ -337,6 +337,8 @@ class ResponseApiStreamDecoderTest {
             listOf(me.rerere.ai.ui.UIMessageAnnotation.UrlCitation(
                 title = "Example documentation",
                 url = "https://example.com/docs",
+                startIndex = 5,
+                endIndex = 16,
             )),
             message.annotations,
         )
@@ -382,6 +384,8 @@ class ResponseApiStreamDecoderTest {
             listOf(me.rerere.ai.ui.UIMessageAnnotation.UrlCitation(
                 title = "Example documentation",
                 url = "https://example.com/docs",
+                startIndex = 5,
+                endIndex = 16,
             )),
             result.message.annotations,
         )
