@@ -431,3 +431,15 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 1. Continue auditing source deletion and lifecycle callers for non-manual global sources, including content-provider URI permissions and stale source rows.
 2. Inspect FTS query construction, ranking/fallback behavior and source provenance under mixed global/Workspace/Chat results.
 3. Keep Room migration, FTS5 native runtime, and the pending Knowledge instrumentation suite classified as unverified until the justified manual instrumentation-only workflow is run. Do not run a Release APK build for this static/source change.
+
+
+### Follow-up — retrieval scope wording and remaining deletion review
+
+- The retrieval scope helper and its tests confirm that a turn with an active Workspace searches that Workspace plus the current conversation's Chat scope; without an active Workspace it searches the global scope plus the current conversation's Chat scope. Other conversation scopes are excluded.
+- Updated `ChatRequestFactory.buildKnowledgeContextPrompt()` to describe the global-scope case accurately instead of naming only Workspace and Chat attachments.
+- Added a unit-test assertion for the corrected scope wording.
+- Commits: `7da6ebdfbedf2191b10c21f64b5616608fa2bc17` and `727b2bd492bae80b80adea8537f71d71f86ab0ff`.
+- Static retrieval characteristics verified: FTS is run first; semantic search is optional and bounded to the 1,500 most recently updated eligible chunks before cosine scoring; available lexical and semantic results are fused by reciprocal-rank contributions; the prompt includes source display name, URI and page number where available, marks excerpts untrusted, and caps combined excerpt text at 6,000 characters.
+- Document-picker flow calls `takePersistableUriPermission()`. The inspected Knowledge source deletion path does not release a persisted grant. Repository-wide GitHub code search returned no matches for `releasePersistableUriPermission`, but search indexing is not sufficient to prove no other callsite exists. Treat this as a follow-up audit item, not a confirmed permission leak or patch target, until every document-picker/URI consumer is traced.
+- FTS query builder implementation was not located through the available repository tree/code-search results in this pass. Existing `FtsMatchQueryTest` documents the intended CJK proximity, ASCII tokenization, OR fallback and quote/surrogate handling, but the implementation itself still needs a direct source-path trace.
+- Latest application/test source commits for this continuation: `727b2bd492bae80b80adea8537f71d71f86ab0ff`. No source/test commit triggered a push workflow. No test or build was executed.
