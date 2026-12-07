@@ -257,16 +257,25 @@ jobs:
           arch: x86_64
           disable-linux-hw-accel: auto
           disable-animations: true
-          script: |
-            set -eu
-            ABI_LIST="$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
-            echo "Emulator ABI list: $ABI_LIST"
-            case "$ABI_LIST" in
-              *armeabi-v7a*) ;;
-              *) echo "::error::API 30 emulator does not expose ARMv7 compatibility"; exit 1 ;;
-            esac
-            ./gradlew :app:connectedGithubDebugAndroidTest \
-              --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
+          script: >-
+            set -eu;
+            timeout 120 adb wait-for-device;
+            BOOT_COMPLETED=0;
+            attempt=0;
+            while [ "$attempt" -lt 60 ]; do
+              BOOT_COMPLETED="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)";
+              [ "$BOOT_COMPLETED" = "1" ] && break;
+              attempt=$((attempt + 1));
+              sleep 2;
+            done;
+            if [ "$BOOT_COMPLETED" != "1" ]; then
+              echo "::error::Android emulator did not finish booting within 120 seconds.";
+              exit 1;
+            fi;
+            ABI_LIST="$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')";
+            echo "Emulator ABI list: $ABI_LIST";
+            case "$ABI_LIST" in *armeabi-v7a*) ;; *) echo "::error::API 30 emulator does not expose ARMv7 compatibility"; exit 1 ;; esac;
+            ./gradlew :app:connectedGithubDebugAndroidTest --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
       - name: Upload unit test diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
