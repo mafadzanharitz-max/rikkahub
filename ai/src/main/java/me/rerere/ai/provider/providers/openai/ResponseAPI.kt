@@ -692,7 +692,7 @@ class ResponseAPI(
                                 )
                                 part["annotations"]?.jsonArray.orEmpty()
                                     .mapNotNull { it.toResponseUrlCitation(sourcePartId) }
-                                    .forEach(annotations::add)
+                                    .forEach { annotations.add(it) }
                             }
 
                             else -> error("unknown part type $partType")
