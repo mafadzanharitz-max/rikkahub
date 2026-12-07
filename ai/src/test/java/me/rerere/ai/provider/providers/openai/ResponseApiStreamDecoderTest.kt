@@ -345,7 +345,6 @@ class ResponseApiStreamDecoderTest {
     }
 
     @Test
-    @Test
     fun `streaming citations retain text part identity across interrupted segments`() {
         val decoder = ResponseApiStreamDecoder()
         val chunks = buildList {
@@ -436,6 +435,7 @@ class ResponseApiStreamDecoderTest {
         assertEquals(listOf("msg_identity:text:0", "msg_identity:text:1"), citations.map { it.sourcePartId })
     }
 
+    @Test
     fun `non streaming response should preserve url citations and ignore unsupported annotations`() {
         val result = api.parseResponseOutput(buildJsonObject {
             put("id", "resp_citations")
