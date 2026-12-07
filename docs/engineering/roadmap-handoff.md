@@ -387,3 +387,47 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 1. Continue source/call-path review of global source deletion, manual-file cleanup and reconciliation; verify there are no orphaned files or stale metadata paths.
 2. Review Knowledge retrieval/citation integration and semantic/FTS fallback behavior, including concurrency and lifecycle boundaries.
 3. Keep migration/runtime gaps explicit. Do not run the manual instrumentation workflow or any APK build merely to claim the trigger works; decide on a justified remote validation window after the remaining static audit.
+
+
+## 2026-12-07 continuation — manual Knowledge file reconciliation and retrieval-scope audit
+
+**Verified manual-file failure path**
+- `KnowledgeVM.deleteSource()` first deletes the Knowledge database row and only then calls `KnowledgeIngestionService.deleteManualSourceFile()`.
+- The filesystem delete is outside the Room transaction. If the process stops after the row deletion but before the file deletion, the file under `filesDir/knowledge_manual/<UUID>.txt` is no longer referenced by any Knowledge source.
+- Startup reconciliation previously handled orphaned Chat attachments and Workspace sources/managed files, but did not enumerate or clean orphaned manual Knowledge files.
+- Manual import writes the file before publishing the source row. A crash in that interval can also leave a file with no source row. The new cleanup must therefore distinguish old orphan files from recent imports.
+
+**Correction committed**
+- `KnowledgeSourceDAO.getManualSourceUris()` returns all persisted `manual://` source URIs, including FAILED/PENDING records, so a failed-but-retained source file is not mistaken for an orphan.
+- `KnowledgeRepository.reconcile()` now performs a best-effort manual-file cleanup after the Room transaction completes.
+- Cleanup is restricted to direct `.txt` files whose basename matches the existing 36-character manual source ID format, whose canonical parent is exactly the canonical `filesDir/knowledge_manual` directory, and whose last-modified time is older than a 24-hour grace period.
+- Files referenced by any manual source row are retained regardless of source status. Recent unreferenced files are retained to avoid racing an import that has written its file but has not yet committed its source row.
+- Added an Android instrumentation regression case that checks deletion of an old unreferenced file while retaining an old file referenced by a FAILED source and a recent unreferenced file.
+- Commits:
+  - DAO query: `4ff148f86b231f9766a629e0e7908658573c632d`
+  - Initial cleanup: `6987705a4481b6ce237fed32da812ddc9293b85c`
+  - Instrumentation case: `4b2a7e0ca760bee8e54d5d3a15149aed7ec1a904`
+  - Canonical-directory containment guard: `5609b181d6001fa340e2f2cbc7db0410935e2161`
+  - Recent-file grace-period case: `ccbd226eb2fa0b310f0711964822a158db4b47ba`
+
+**Retrieval and citation audit**
+- `KnowledgeRepository.searchGuarded()` runs lexical FTS first, then semantic retrieval when a query embedding is available, and fuses both result sets using reciprocal-rank contributions.
+- When embedding is disabled or query embedding fails, `KnowledgeEmbeddingService.embedQuery()` returns `null`; the repository retains lexical FTS results. A provider failure therefore does not inherently disable FTS retrieval.
+- Semantic candidate collection is deliberately bounded to the 1,500 most recently updated eligible chunks before cosine scoring. This is a recall/performance trade-off; older semantic-only matches can be outside the candidate window, while FTS remains available.
+- Retrieval scope is exactly the active Workspace plus the current conversation's own Chat attachments when a Workspace is selected; without an active Workspace, the global Knowledge scope replaces the Workspace scope. Other conversations' Chat sources are excluded.
+- The system prompt previously described only Workspace and Chat attachments, omitting the global-scope case. The wording now reflects the actual scope selection. The prompt still marks retrieved content as untrusted and includes source name, URI and page number where available, with a combined excerpt cap of 6,000 characters.
+- Prompt wording and its unit-test assertion were updated in commits `7da6ebdfbedf2191b10c21f64b5616608fa2bc17` and `727b2bd492bae80b80adea8537f71d71f86ab0ff`.
+
+**Verification and limits**
+- Live branch: `hardening/rootfs-transactional-install`.
+- Latest code commit at the time of this checkpoint: `727b2bd492bae80b80adea8537f71d71f86ab0ff`; the handoff update itself will create a documentation-only commit.
+- Re-read the changed DAO, repository, instrumentation test, ChatRequestFactory and prompt unit test from the live branch. Confirmed the cleanup query, 24-hour grace period, canonical directory guard, recent-file test, and corrected scope wording are present.
+- The five code/test commits in the manual-file cleanup sequence and the two prompt commits have zero push-triggered workflow runs. No CI workflow was started.
+- No Gradle/JVM test, Android instrumentation test, emulator run, APK build, or physical-device test was executed. The new instrumentation case and prompt assertion are **committed but NOT EXECUTED**.
+- The cleanup is best-effort: filesystem deletion failure is not promoted to a reconciliation failure. A stale orphan may remain if Android refuses deletion; the next reconciliation can retry.
+- The 24-hour grace period intentionally delays cleanup of interrupted recent imports. No file outside the canonical managed directory or with a non-matching basename is eligible.
+
+**Next bounded checks**
+1. Continue auditing source deletion and lifecycle callers for non-manual global sources, including content-provider URI permissions and stale source rows.
+2. Inspect FTS query construction, ranking/fallback behavior and source provenance under mixed global/Workspace/Chat results.
+3. Keep Room migration, FTS5 native runtime, and the pending Knowledge instrumentation suite classified as unverified until the justified manual instrumentation-only workflow is run. Do not run a Release APK build for this static/source change.
