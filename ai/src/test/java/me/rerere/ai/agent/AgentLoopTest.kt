@@ -23,6 +23,7 @@ import me.rerere.ai.provider.TextGenerationResult
 import me.rerere.ai.ui.StreamChunk
 import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessage
+import me.rerere.ai.ui.UIMessageAnnotation
 import me.rerere.ai.ui.UIMessagePart
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -117,6 +118,20 @@ class AgentLoopTest {
         assertEquals(listOf("search"), second.params.tools.map { it.name })
         // 第二步新生成的 part 从工具调用之后开始
         assertEquals(listOf(0, 1), hooks.newPartsFrom)
+    }
+
+    @Test
+    fun `non streaming multi-step response preserves citations from every step`() = runTest {
+        val first = UIMessageAnnotation.UrlCitation("First", "https://example.com/1")
+        val second = UIMessageAnnotation.UrlCitation("Second", "https://example.com/2")
+        provider.result(
+            assistant(UIMessagePart.Tool("call-1", "search", "{}")).copy(annotations = listOf(first))
+        )
+        provider.result(UIMessage.assistant("final").copy(annotations = listOf(second)))
+
+        val finished = runToEnd(request(tools = listOf(tool("search")), stream = false)).finished()
+
+        assertEquals(listOf(first, second), finished.message.annotations)
     }
 
     @Test
