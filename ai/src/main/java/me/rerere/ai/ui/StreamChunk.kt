@@ -19,6 +19,8 @@ sealed class StreamChunk {
     data class TextStart(
         val id: String,
         val metadata: JsonObject? = null,
+        val sourcePartId: String? = null,
+        val sourceTextStartIndex: Int? = null,
     ) : StreamChunk()
 
     @Serializable
