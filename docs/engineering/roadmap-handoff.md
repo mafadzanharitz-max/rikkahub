@@ -323,3 +323,38 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 1. Do not rerun Release solely to repeat the successful #414 checks.
 2. Keep emulator/Knowledge instrumentation as **implemented but not runtime-verified** until a future justified run actually executes it.
 3. Continue one bounded workstream from the 11-track roadmap, with source/call-path inspection before any patch.
+
+## 2026-12-07 continuation — instrumentation task coverage and CI cost correction
+
+**Verified source findings**
+- `SQLiteExtensionSecurityTest` is located in the Android library module `third_party/sqlite-android`, not in the app module.
+- The existing CI unit-test command only compiled `:sqlite-android:compileDebugAndroidTestJavaWithJavac`; this proves Java test-source compilation, not test execution.
+- The existing emulator command ran only `:app:connectedGithubDebugAndroidTest`. That task targets the app module and does not execute the separate library module's Android instrumentation test source set.
+- The library test exercises the actual `libsimple.so` extension, FTS5 tokenizer registration, and rejection of SQL `load_extension()`.
+- `SQLiteConnection.open()` catches `SQLiteException` during connection initialization and calls `dispose(false)`; `dispose(false)` invokes `nativeClose()`. Therefore, if enabling/disabling extension loading or loading the configured extension fails during connection initialization, the partially initialized connection is closed rather than returned to the pool.
+- The JNI implementation attempts to disable `SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION` immediately after `sqlite3_load_extension()`. If disabling fails, the initialization reports an error; the Java open path then disposes the connection. This is source-level control-flow evidence, not runtime verification.
+- The CI native build overlay pinned at `jacob-ayang/rikkahub-armv7a@70b7cae6f8c5200bc6af7337a9c83b991bdc1f14` builds `libsimple.so` for `armeabi-v7a` and copies it into `app/src/main/jniLibs/armeabi-v7a`; the test module's androidTest source set consumes that directory.
+- SQLite's official documentation confirms that `SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION` enables/disables the C API independently of the SQL `load_extension()` function. The SQL function remains disabled when the option is set to 1. Sources: https://www.sqlite.org/c3ref/enable_load_extension.html and https://sqlite.org/c3ref/c_dbconfig_defensive.html.
+
+**Root cause**
+- The Android library instrumentation test was compiled but was not included in the emulator execution command. The existing workflow therefore could not claim runtime coverage of `SQLiteExtensionSecurityTest`, even if the app module's Knowledge instrumentation tests passed.
+
+**Workflow correction committed**
+- Commit: `3d4cc747813ce4f786134c9a246205a7a7dd28e0`.
+- File changed: `.github/workflows/armv7a-ci.yml` only.
+- The manual emulator step now executes `:sqlite-android:connectedDebugAndroidTest` and then `:app:connectedGithubDebugAndroidTest` sequentially on the same booted emulator.
+- When `workflow_dispatch` is started with `run_knowledge_instrumentation=true`, Release signing setup, Release APK packaging, ELF/size/signature checks, and Release artifact upload are skipped. The dispatch is now intended to validate instrumentation without repeating the Release build.
+- Normal push runs and manual dispatches with the instrumentation input false retain the normal Release path.
+- The workflow-only commit is covered by the existing `push.paths-ignore` entry for `.github/workflows/armv7a-ci.yml`; no automatic Release run was requested for this workflow edit.
+- No application source, dependency version, ABI, package identity, signing configuration, keystore, or secret was changed.
+
+**Remaining verification**
+- The updated manual-dispatch path has not yet been executed. Do not claim either instrumentation test passed or that the emulator script is runtime-verified.
+- No CI run was started for this workflow-only change to avoid a redundant Release build.
+- The vendored SQLite Gradle task downloads the fixed official SQLite 3.50.4 amalgamation URL over HTTPS, but the task does not currently verify a pinned archive digest. The official 3.50.4 release page publishes the SHA3-256 of `sqlite3.c`, not the archive digest. A trustworthy archive digest still needs independent verification before adding an integrity pin. Source: https://www2.sqlite.org/releaselog/3_50_4.html.
+- The SQLite extension-loading source guard remains a textual guard; the Android instrumentation test is the runtime check that is still pending.
+
+**Next bounded task**
+1. Independently establish the official SQLite 3.50.4 archive integrity value, or document a reproducible source-file verification strategy based on the official release's published `sqlite3.c` SHA3-256.
+2. Only after the integrity value is independently verified, add the narrow checksum gate and a regression test. Do not change SQLite version or native build flags as part of that task.
+3. Run the manual instrumentation-only dispatch when the next necessary CI window is approved; it now skips Release packaging and should execute both library and app instrumentation suites.
