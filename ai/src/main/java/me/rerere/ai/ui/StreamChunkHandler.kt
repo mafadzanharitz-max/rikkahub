@@ -88,7 +88,6 @@ class StreamChunkHandler(private val model: Model? = null) {
                         text = "",
                         metadata = chunk.metadata,
                         sourcePartId = chunk.sourcePartId,
-                        sourceTextStartIndex = chunk.sourceTextStartIndex,
                     )).also {
                         textPartIndexes[chunk.id] = parts.size
                     }
@@ -382,11 +381,9 @@ private fun UIMessage.appendMessage(delta: UIMessage): UIMessage {
                     acc
                 } else {
                     val lastPart = acc.lastOrNull() as? UIMessagePart.Text
+                    // Source-aware text parts must keep their boundaries for citation mapping.
                     val canMerge = lastPart != null &&
-                        lastPart.sourcePartId == deltaPart.sourcePartId &&
-                        (lastPart.sourcePartId == null ||
-                            lastPart.sourceTextStartIndex?.plus(lastPart.text.length) ==
-                            deltaPart.sourceTextStartIndex)
+                        lastPart.sourcePartId == null && deltaPart.sourcePartId == null
                     if (canMerge && lastPart != null) {
                         acc.dropLast(1) + lastPart.copy(text = lastPart.text + deltaPart.text)
                     } else {
