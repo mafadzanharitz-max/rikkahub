@@ -11,6 +11,28 @@ import kotlin.uuid.Uuid
 class UIMessageSerializationTest {
 
     @Test
+    fun `URL citations survive message serialization`() {
+        val citation = UIMessageAnnotation.UrlCitation(
+            title = "Official documentation",
+            url = "https://example.com/docs",
+        )
+        val message = UIMessage.assistant("See the source.").copy(
+            annotations = listOf(citation),
+        )
+
+        val decoded = Json.decodeFromString<UIMessage>(Json.encodeToString(message))
+
+        assertEquals(listOf(citation), decoded.annotations)
+    }
+
+    @Test
+    fun `messages stored before annotations existed decode without citations`() {
+        val legacy = """{"id":"00000000-0000-0000-0000-000000000001","role":"assistant","parts":[]}"""
+
+        assertTrue(Json.decodeFromString<UIMessage>(legacy).annotations.isEmpty())
+    }
+
+    @Test
     fun `synthetic marker is not serialized`() {
         val message = UIMessage.user("internal").copy(isSynthetic = true)
 
