@@ -87,11 +87,14 @@ class KnowledgeRepositoryReconcileTest {
         assertTrue(manualDirectory.mkdirs() || manualDirectory.isDirectory)
         val orphanId = UUID.randomUUID().toString()
         val retainedId = UUID.randomUUID().toString()
+        val recentOrphanId = UUID.randomUUID().toString()
         val orphanFile = File(manualDirectory, "$orphanId.txt")
         val retainedFile = File(manualDirectory, "$retainedId.txt")
+        val recentOrphanFile = File(manualDirectory, "$recentOrphanId.txt")
         try {
             orphanFile.writeText("orphaned manual content")
             retainedFile.writeText("retained manual content")
+            recentOrphanFile.writeText("recent in-flight manual content")
             val oldTimestamp = System.currentTimeMillis() - 2L * 24L * 60L * 60L * 1_000L
             assertTrue(orphanFile.setLastModified(oldTimestamp))
             assertTrue(retainedFile.setLastModified(oldTimestamp))
@@ -114,10 +117,12 @@ class KnowledgeRepositoryReconcileTest {
 
             assertFalse(orphanFile.exists())
             assertTrue(retainedFile.exists())
+            assertTrue(recentOrphanFile.exists())
             assertNotNull(database.knowledgeSourceDao().getByUri("manual://$retainedId", ""))
         } finally {
             orphanFile.delete()
             retainedFile.delete()
+            recentOrphanFile.delete()
             if (manualDirectory.listFiles()?.isEmpty() == true) manualDirectory.delete()
         }
     }
