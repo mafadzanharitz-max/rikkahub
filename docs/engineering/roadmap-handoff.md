@@ -358,3 +358,32 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 1. Independently establish the official SQLite 3.50.4 archive integrity value, or document a reproducible source-file verification strategy based on the official release's published `sqlite3.c` SHA3-256.
 2. Only after the integrity value is independently verified, add the narrow checksum gate and a regression test. Do not change SQLite version or native build flags as part of that task.
 3. Run the manual instrumentation-only dispatch when the next necessary CI window is approved; it now skips Release packaging and should execute both library and app instrumentation suites.
+## 2026-12-07 continuation — global Knowledge revision atomicity
+
+**Verified root cause**
+- KnowledgeIngestionService.indexExternalText() handles manual text and remote text sources; importDocument() handles Android content-provider documents.
+- Before this correction, both paths persisted a new PENDING source through KnowledgeRepository.saveSource() before extraction/embedding completed.
+- saveSourceInTransaction() deletes the prior revision's FTS rows and chunks immediately when the content hash changes. If extraction or embedding then failed, markIndexingFailed() marked the source failed and deleted its FTS rows/chunks again.
+- Consequently, a failed refresh of an already indexed global/manual/remote/document source could make the previous searchable revision unavailable. Workspace and conversation ingestion already use expected-revision checks and transactional publication, so the global path was inconsistent.
+- This is a source-level verified failure path. No claim is made about a user's device data having been affected.
+
+**Correction committed**
+- KnowledgeRepository.replaceGlobalIndexedContent() now validates the expected previous revision and atomically publishes source metadata, chunks and FTS rows only after extraction/embedding succeeds.
+- KnowledgeRepository.recordGlobalIndexFailure() records a new failed source, or annotates an existing source while preserving its previous status, content hash, chunks and FTS rows.
+- KnowledgeIngestionService no longer writes a premature PENDING row for global imports. Both remote/manual text and Android document imports use the atomic publish/failure methods.
+- Added KnowledgeGlobalRevisionTest with five Android instrumentation cases: preserve old revision on failure, successful replacement, rollback after a forced database write failure, reject stale concurrent replacement, and record initial import failure.
+- Source commits: dafc54a66cee0349e2d276fd2577431579f46173, 39d4512f8fed8deeeec3aff8e32ee9aa4fcbcc8e, e5b9d7ee15eea998f859800530fbb42e89f27772.
+- Test commits: 514989294409a6160cb6abf39dccf9bf1d545599, bc38953a4a075bcc6def9d860bcdd2ff44036135, 14641eb9af95bf3af56af0d990fc42ae2a903824.
+
+**Verification and limits**
+- Live branch HEAD: 14641eb9af95bf3af56af0d990fc42ae2a903824.
+- Re-read the updated repository, ingestion and instrumentation test files. Confirmed both global import call paths use atomic publication and no longer call saveSource(source) before indexing.
+- Confirmed all six source/test commits above have zero push-triggered workflow runs.
+- No Gradle test, Android instrumentation test, APK build, emulator run or physical-device test was executed. The five new instrumentation tests are present but remain NOT EXECUTED.
+- Existing CI manual instrumentation path is the relevant remote runtime route; it runs the app and SQLite library instrumentation suites on an API 30 emulator that must expose ARMv7 compatibility. It does not establish Android API 27 physical-device behavior.
+- Knowledge migration SQL is covered by the host SQLite script for 35→36→37→38, but Room/Requery migration behavior and FTS5 libsimple runtime on target hardware remain unverified.
+
+**Next bounded Knowledge checks**
+1. Continue source/call-path review of global source deletion, manual-file cleanup and reconciliation; verify there are no orphaned files or stale metadata paths.
+2. Review Knowledge retrieval/citation integration and semantic/FTS fallback behavior, including concurrency and lifecycle boundaries.
+3. Keep migration/runtime gaps explicit. Do not run the manual instrumentation workflow or any APK build merely to claim the trigger works; decide on a justified remote validation window after the remaining static audit.
