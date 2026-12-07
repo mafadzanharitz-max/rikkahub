@@ -420,7 +420,9 @@ internal class ResponseApiStreamDecoder : StreamChunkDecoder {
 internal fun JsonElement?.toResponseUrlCitation(): UIMessageAnnotation.UrlCitation? {
     val annotation = this?.jsonObjectOrNull ?: return null
     if (annotation["type"]?.jsonPrimitive?.contentOrNull != "url_citation") return null
-    val citation = annotation["url_citation"]?.jsonObjectOrNull ?: return null
+    // Responses API memakai bidang url/title langsung; bentuk bersarang tetap diterima
+    // untuk kesesuaian dengan format Chat Completions.
+    val citation = annotation["url_citation"]?.jsonObjectOrNull ?: annotation
     val url = citation["url"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) ?: return null
     return UIMessageAnnotation.UrlCitation(
         title = citation["title"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) ?: url,
