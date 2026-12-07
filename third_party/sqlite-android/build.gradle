@@ -100,10 +100,13 @@ tasks.register("downloadSqlite", Download) {
     dest "src/main/jni/sqlite.zip"
 }
 
+def downloadSqliteTask = tasks.named("downloadSqlite", Download)
+
 tasks.register("verifySqliteSource") {
-    dependsOn downloadSqlite
+    dependsOn downloadSqliteTask
     doLast {
-        def actualSha3 = verifySqliteArchive(downloadSqlite.dest, project.sqliteSourceSha3_256)
+        def archiveFile = downloadSqliteTask.get().dest
+        def actualSha3 = verifySqliteArchive(archiveFile, project.sqliteSourceSha3_256)
         logger.lifecycle("Verified SQLite 3.50.4 sqlite3.c SHA3-256: ${actualSha3}")
     }
 }
