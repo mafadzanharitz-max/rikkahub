@@ -91,6 +91,46 @@ class KnowledgeGlobalRevisionTest {
     }
 
     @Test
+    fun failedDatabaseWriteRollsBackSourceChunksAndFtsReplacement() = runBlocking {
+        val previous = source("old-hash")
+        seedIndexed(previous, "old indexed content")
+        database.openHelper.writableDatabase.execSQL(
+            """
+            CREATE TRIGGER reject_test_knowledge_chunk
+            BEFORE INSERT ON knowledge_chunks
+            WHEN NEW.content = 'force rollback'
+            BEGIN
+                SELECT RAISE(ABORT, 'forced Knowledge transaction rollback');
+            END
+            """.trimIndent()
+        )
+        val attempted = previous.copy(
+            contentSha256 = "new-hash",
+            status = KnowledgeRepository.STATUS_PENDING,
+        )
+
+        try {
+            repository.replaceGlobalIndexedContent(
+                attempted,
+                listOf(chunk("chunk-failing", previous.id, "force rollback")),
+                previous,
+            )
+            throw AssertionError("Expected the test trigger to abort the replacement")
+        } catch (expected: android.database.SQLException) {
+            // The transaction must restore the previous source row, chunks and FTS entry.
+        }
+
+        val stored = repository.getSource(previous.id)
+        assertNotNull(stored)
+        assertEquals("old-hash", stored!!.contentSha256)
+        assertEquals(KnowledgeRepository.STATUS_INDEXED, stored.status)
+        assertEquals(1, database.knowledgeChunkDao().countBySource(previous.id))
+        assertEquals("old indexed content", database.knowledgeChunkDao().getBySource(previous.id).single().content)
+        assertEquals(1, ftsRowCount(previous.id))
+        assertEquals(0, ftsRowCountForContent(previous.id, "force rollback"))
+    }
+
+    @Test
     fun staleRefreshCannotReplaceConcurrentNewerRevision() = runBlocking {
         val previous = source("old-hash")
         seedIndexed(previous, "old indexed content")
