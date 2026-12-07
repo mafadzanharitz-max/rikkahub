@@ -164,7 +164,7 @@ internal class AgentLoop(
         // 一次请求只有一份 usage；没有返回时保持为空，累加时沿用之前步骤的统计
         val generated = base.copy(
             parts = base.parts + result.message.parts,
-            annotations = result.message.annotations.ifEmpty { base.annotations },
+            annotations = (base.annotations + result.message.annotations).distinct(),
             modelId = params.model.id,
             usage = result.usage,
         ).finishReasoning().withStepStats(base, requestTime)
