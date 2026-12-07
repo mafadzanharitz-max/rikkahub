@@ -258,7 +258,7 @@ jobs:
           disable-linux-hw-accel: auto
           disable-animations: true
           script: |
-            set -euo pipefail
+            set -eu
             ABI_LIST="$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
             echo "Emulator ABI list: $ABI_LIST"
             case "$ABI_LIST" in
