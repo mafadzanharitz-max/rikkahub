@@ -77,7 +77,9 @@ sealed class UIMessagePart {
     @SerialName("text")
     data class Text(
         val text: String,
-        override var metadata: JsonObject? = null
+        override var metadata: JsonObject? = null,
+        val sourcePartId: String? = null,
+        val sourceTextStartIndex: Int? = null,
     ) : UIMessagePart()
 
     @Serializable
