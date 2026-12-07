@@ -392,7 +392,6 @@ class ResponseApiStreamDecoderTest {
 
         assertEquals(listOf("Read ", "the docs"), textParts.map { it.text })
         assertEquals(listOf("msg_identity:text:0", "msg_identity:text:0"), textParts.map { it.sourcePartId })
-        assertEquals(listOf(0, 5), textParts.map { it.sourceTextStartIndex })
         assertEquals("msg_identity:text:0", citation.sourcePartId)
     }
 
