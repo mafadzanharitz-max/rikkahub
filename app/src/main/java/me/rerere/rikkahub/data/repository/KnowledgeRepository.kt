@@ -606,21 +606,25 @@ class KnowledgeRepository(
         if (normalizedQuery.isEmpty()) return@withContext emptyList()
         val safeLimit = limit.coerceIn(1, MAX_SEARCH_LIMIT)
         val scopeKeys = knowledgeSearchScopeKeys(workspaceId, conversationId)
-        val lexical = searchFtsGuarded(normalizedQuery, scopeKeys, safeLimit)
-        val queryVector = embedQuery(normalizedQuery) ?: return@withContext lexical
-        val semantic = searchSemanticGuarded(queryVector, scopeKeys, safeLimit)
-        if (semantic.isEmpty()) return@withContext lexical
-        val fused = LinkedHashMap<String, Pair<Double, KnowledgeSearchResult>>()
-        fun addRanked(results: List<KnowledgeSearchResult>) {
-            results.forEachIndexed { index, result ->
-                val contribution = 1.0 / (60.0 + index + 1)
-                val previous = fused[result.chunkId]
-                fused[result.chunkId] = ((previous?.first ?: 0.0) + contribution) to result
+        // Never suspend for a remote embedding call after reading FTS rows. Both retrieval
+        // strategies then observe one database snapshot while revisions are published atomically.
+        val queryVector = embedQuery(normalizedQuery)
+        database.withTransaction {
+            val lexical = searchFtsGuarded(normalizedQuery, scopeKeys, safeLimit)
+            val semantic = queryVector?.let { searchSemanticGuarded(it, scopeKeys, safeLimit) }.orEmpty()
+            if (semantic.isEmpty()) return@withTransaction lexical
+            val fused = LinkedHashMap<String, Pair<Double, KnowledgeSearchResult>>()
+            fun addRanked(results: List<KnowledgeSearchResult>) {
+                results.forEachIndexed { index, result ->
+                    val contribution = 1.0 / (60.0 + index + 1)
+                    val previous = fused[result.chunkId]
+                    fused[result.chunkId] = ((previous?.first ?: 0.0) + contribution) to result
+                }
             }
+            addRanked(semantic)
+            addRanked(lexical)
+            fused.values.sortedByDescending { it.first }.take(safeLimit).map { it.second }
         }
-        addRanked(semantic)
-        addRanked(lexical)
-        fused.values.sortedByDescending { it.first }.take(safeLimit).map { it.second }
     }
 
     private fun searchFtsGuarded(normalizedQuery: String, scopeKeys: Pair<String, String>, safeLimit: Int): List<KnowledgeSearchResult> {
