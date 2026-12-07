@@ -99,6 +99,7 @@ class UIMessageSerializationTest {
         assertEquals("https://example.com", citation.url)
         assertNull(citation.startIndex)
         assertNull(citation.endIndex)
+        assertNull(citation.sourcePartId)
     }
 
     @Test
