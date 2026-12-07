@@ -233,7 +233,6 @@ class KnowledgeIngestionService(
         if (file.parentFile == directory) file.delete()
     }
 
-
     suspend fun importRemoteSource(rawUrl: String): KnowledgeSourceEntity = withContext(Dispatchers.IO) {
         val url = rawUrl.trim().toHttpUrlOrNull() ?: error("Enter a valid HTTPS URL")
         require(url.isHttps && url.username.isEmpty() && url.password.isEmpty()) { "Only public HTTPS URLs are supported" }
