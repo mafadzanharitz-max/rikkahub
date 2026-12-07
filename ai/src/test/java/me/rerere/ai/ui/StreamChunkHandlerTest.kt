@@ -48,6 +48,35 @@ class StreamChunkHandlerTest {
     }
 
     @Test
+    fun `non streaming merge keeps text parts from different source identities separate`() {
+        val first = UIMessagePart.Text(
+            text = "First",
+            sourcePartId = "msg_1:text:0",
+            sourceTextStartIndex = 0,
+        )
+        val second = UIMessagePart.Text(
+            text = "Second",
+            sourcePartId = "msg_1:text:1",
+            sourceTextStartIndex = 0,
+        )
+        val messages = listOf(
+            UIMessage.user("hello"),
+            UIMessage.assistant("").copy(parts = listOf(first)),
+        )
+        val result = TextGenerationResult(
+            id = "resp-2",
+            model = model.modelId,
+            message = UIMessage.assistant("").copy(parts = listOf(second)),
+        )
+
+        val combined = messages.handleTextGenerationResult(result, model).last()
+        val textParts = combined.parts.filterIsInstance<UIMessagePart.Text>()
+
+        assertEquals(listOf("First", "Second"), textParts.map { it.text })
+        assertEquals(listOf("msg_1:text:0", "msg_1:text:1"), textParts.map { it.sourcePartId })
+    }
+
+    @Test
     fun `text lifecycle should create and update assistant message`() {
         var messages = listOf(UIMessage.user("hello"))
         val handler = StreamChunkHandler(model)
