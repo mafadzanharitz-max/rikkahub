@@ -255,3 +255,40 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Release artifact: `RikkaHub-3.3.0-ARMv7a-release`, artifact ID `15801933813`, size 15,248,987 bytes. Uploaded archive SHA-256: `96d492e2575d229131d3407b5af8941e925562179a54029ba7f8bcf077a4a586`.
 - Run #343 still did not execute `SQLiteExtensionSecurityTest`; only `:sqlite-android:compileDebugAndroidTestJavaWithJavac` compiled it. Runtime behavior remains unverified.
 - The handoff update itself is recorded in commit `a35e6db02459c6d4607a091ebba1e20a3026880e`. Recheck the live branch HEAD before any subsequent action.
+
+
+## 2026-12-07 continuation — emulator workflow diagnosis and Release run #414
+
+**Live branch verification**
+- Official branch: `hardening/rootfs-transactional-install`.
+- Current HEAD at the time this note was prepared: `36b1bcac6a76b807c8bdb2b0b13159b5823b29b5`.
+- The two latest commits change only `.github/workflows/armv7a-ci.yml`; no application source, package identity, ABI configuration, signing, or secrets were changed.
+
+**Confirmed #413 failure**
+- Workflow #413 / run ID `47766073949`, source commit `22b4227dceed61f18de9c2c394d4b8f513cbb3e5`, failed in the optional Knowledge reconciliation instrumentation step before Gradle instrumentation started.
+- The log reported `/usr/bin/sh: 1: Syntax error: end of file unexpected (expecting ")` after the emulator's ABI property was empty while ADB reported an offline device.
+- The pinned `android-emulator-runner` parser handles script input line-by-line; the previous literal YAML block split a multi-line shell construct across invocations. The `case` statement was therefore not executed as one shell program.
+- This is a workflow script/ADB readiness failure, not evidence of an application source or ARMv7 Release build defect.
+
+**Workflow-only corrections**
+- Commit `4e89d9ce3d263726739ed2c1cdbc0efb2d26d311` changes the emulator script to a folded YAML scalar and adds bounded ADB device/boot readiness checks before ABI inspection. The shell control flow is separated by explicit semicolons so the runner receives one shell command.
+- Commit `36b1bcac6a76b807c8bdb2b0b13159b5823b29b5` keeps the emulator script in a single folded command and adds `.github/workflows/armv7a-ci.yml` to `push.paths-ignore`, preventing workflow-only edits from triggering another routine Release build.
+- These changes have been inspected in the live workflow file. The emulator script itself has not yet been exercised by a new manual-dispatch run; do not claim the instrumentation issue is runtime-verified fixed.
+
+**Release workflow #414**
+- Run ID: `47783379170`.
+- URL: https://github.com/mafadzanharitz-max/rikkahub/actions/runs/47783379170
+- Trigger: push from commit `4e89d9ce3d263726739ed2c1cdbc0efb2d26d311`. Application source matches the current branch; commit `36b1bcac` only adjusts workflow configuration and does not trigger another run because of the new path ignore.
+- At this checkpoint, native overlay and RootFS adaptation steps passed; Debug unit tests completed successfully; diagnostic artifact `16042243836` was uploaded. Release APK creation was still in progress. ELF validation, APK optimization report, signature verification, and Release artifact upload were pending.
+- This push run does not satisfy the manual-only Knowledge instrumentation condition. No instrumentation result should be inferred from #414.
+- Do not start another run while #414 is active. After completion, inspect the exact job result, artifact, ABI/ELF, package identity and permanent signer. If the Release gate passes, classify the APK using section 14 before requesting any device action.
+
+**Cost and verification policy**
+- No current GitHub billing amount was available from the repository Actions endpoints; do not infer remaining budget from workflow count or elapsed time.
+- Avoid a manual-dispatch run solely to repeat the same Release build. First assess whether instrumentation can be validated independently or attached to a future necessary integrated source-change run without unnecessary duplicate Release work.
+- The current instrumentation fix remains **implemented but not yet exercised**. Keep this distinction explicit until a manual-dispatch run actually reaches and completes the instrumentation step.
+
+**Next actions**
+1. Wait for #414 to finish; inspect failure logs or verify the Release artifact and signing/ELF outputs.
+2. Update this handoff with final run outcome and artifact/checksum only after evidence is available.
+3. Continue the whole-roadmap source audit from the existing 11-workstream inventory. Preserve the accepted/locked Phase 2 scope and avoid reopening it without a material regression.
