@@ -339,6 +339,7 @@ class ResponseApiStreamDecoderTest {
                 url = "https://example.com/docs",
                 startIndex = 5,
                 endIndex = 16,
+                sourcePartId = "msg_1:text:0",
             )),
             message.annotations,
         )
@@ -444,6 +445,7 @@ class ResponseApiStreamDecoderTest {
             put("output", buildJsonArray {
                 add(buildJsonObject {
                     put("type", "message")
+                    put("id", "msg_citations")
                     put("role", "assistant")
                     put("content", buildJsonArray {
                         add(buildJsonObject {
@@ -477,6 +479,7 @@ class ResponseApiStreamDecoderTest {
                 url = "https://example.com/docs",
                 startIndex = 5,
                 endIndex = 16,
+                sourcePartId = "msg_citations:text:0",
             )),
             result.message.annotations,
         )
