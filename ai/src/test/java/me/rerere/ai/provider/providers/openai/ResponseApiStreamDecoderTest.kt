@@ -314,12 +314,10 @@ class ResponseApiStreamDecoderTest {
                 put("annotation_index", 0)
                 put("annotation", buildJsonObject {
                     put("type", "url_citation")
-                    put("url_citation", buildJsonObject {
-                        put("url", "https://example.com/docs")
-                        put("title", "Example documentation")
-                        put("start_index", 5)
-                        put("end_index", 16)
-                    })
+                    put("url", "https://example.com/docs")
+                    put("title", "Example documentation")
+                    put("start_index", 5)
+                    put("end_index", 16)
                 })
             }))
             addAll(decoder.decode(buildJsonObject {
@@ -361,12 +359,10 @@ class ResponseApiStreamDecoderTest {
                             put("annotations", buildJsonArray {
                                 add(buildJsonObject {
                                     put("type", "url_citation")
-                                    put("url_citation", buildJsonObject {
-                                        put("url", "https://example.com/docs")
-                                        put("title", "Example documentation")
-                                        put("start_index", 5)
-                                        put("end_index", 16)
-                                    })
+                                    put("url", "https://example.com/docs")
+                                    put("title", "Example documentation")
+                                    put("start_index", 5)
+                                    put("end_index", 16)
                                 })
                                 add(buildJsonObject {
                                     put("type", "file_citation")
