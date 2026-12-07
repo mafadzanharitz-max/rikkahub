@@ -502,3 +502,13 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 2. Establish the intended Knowledge contract for deleted/renamed Workspace files and unreachable remote Workspaces.
 3. Design a crash-recoverable deletion protocol that preserves the index if physical deletion fails and removes stale retrieval eligibility after a confirmed delete. Add a regression test for process-interruption state before implementing it.
 4. Keep current URI permission-release item open until all app consumers of persisted URI grants are inventoried.
+
+
+**Expanded Workspace mutation-path review**
+- WorkspaceFileEditorPage writes a supported file through WorkspaceRepository.writeText(), then directly calls KnowledgeIngestionService.indexWorkspaceFile(). It does not route the indexing step through KnowledgeLifecycleCoordinator.indexWorkspaceFile(), so it bypasses the per-workspace mutex used by deleteWorkspaceFile().
+- This creates a concrete race window: an editor indexing operation can export/read a source while a concurrent UI deletion proceeds under the coordinator mutex. The direct ingestion path does not participate in that mutex, and replaceWorkspaceIndexedContent() validates Workspace existence/revision but not physical source-path existence at publication time.
+- WorkspaceTools exposes write/edit operations through WorkspaceRepository.writeAbsoluteText() and an arbitrary workspace shell tool. These operations do not update or invalidate Knowledge source rows. The shell can also mutate files outside the UI editor flow.
+- WorkspaceDocumentsProvider directly creates, deletes, renames, copies and moves files under WorkspaceManager.filesDir(root), then only sends DocumentsProvider change notifications. It does not call the Knowledge lifecycle coordinator. Delete/rename/move can therefore leave source URIs pointing at old paths; copies/new files are not automatically indexed.
+- WorkspaceFileEditorPage does attempt to re-index supported files after a successful save, but the direct call bypasses lifecycle locking. WorkspaceDetailVM.importFile() correctly routes indexing through KnowledgeLifecycleCoordinator.indexWorkspaceFile().
+- These findings confirm that the Workspace stale-index concern is broader than a process-death window: there are mutation entry points that do not coordinate with Knowledge. Whether every mutation should invalidate/reindex Knowledge still depends on the intended snapshot contract.
+- No patch was applied. A narrow editor callsite change would fix only one lock bypass and would not address shell/SAF mutations or crash recovery; do not present it as a complete lifecycle fix.
