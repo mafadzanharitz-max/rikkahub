@@ -45,7 +45,6 @@ class UIMessageSerializationTest {
         val text = UIMessagePart.Text(
             text = "docs",
             sourcePartId = "msg_1:text:0",
-            sourceTextStartIndex = 5,
         )
         val citation = UIMessageAnnotation.UrlCitation(
             title = "Docs",
@@ -73,7 +72,6 @@ class UIMessageSerializationTest {
             .parts.single() as UIMessagePart.Text
 
         assertNull(text.sourcePartId)
-        assertNull(text.sourceTextStartIndex)
     }
 
     @Test
