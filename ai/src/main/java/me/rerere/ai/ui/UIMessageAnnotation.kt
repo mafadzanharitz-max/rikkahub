@@ -9,6 +9,8 @@ sealed class UIMessageAnnotation {
     @SerialName("url_citation")
     data class UrlCitation(
         val title: String,
-        val url: String
+        val url: String,
+        val startIndex: Int? = null,
+        val endIndex: Int? = null,
     ) : UIMessageAnnotation()
 }
