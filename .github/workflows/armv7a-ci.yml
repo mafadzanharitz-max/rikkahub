@@ -233,6 +233,7 @@ jobs:
             :ui:testDebugUnitTest :web:testDebugUnitTest \
             :workspace:testDebugUnitTest :terminal:testDebugUnitTest \
             :sqlite-android:compileDebugAndroidTestJavaWithJavac \
+            :sqlite-android:testSqliteIntegrityVerifier \
             --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
       - name: Enable KVM or allow software emulator fallback
         if: github.event_name == 'workflow_dispatch' && inputs.run_knowledge_instrumentation
