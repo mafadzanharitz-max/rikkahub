@@ -378,7 +378,7 @@ class ResponseApiStreamDecoderTest {
                     put("url", "https://example.com/docs")
                     put("title", "Docs")
                     put("start_index", 5)
-                    put("end_index", 13)
+                    put("end_index", 12)
                 })
             }))
         }
@@ -417,7 +417,7 @@ class ResponseApiStreamDecoderTest {
                                         put("url", "https://example.com/$index")
                                         put("title", "Source $index")
                                         put("start_index", 0)
-                                        put("end_index", value.length)
+                                        put("end_index", value.lastIndex)
                                     })
                                 })
                             })
