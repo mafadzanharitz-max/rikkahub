@@ -41,6 +41,42 @@ class UIMessageSerializationTest {
     }
 
     @Test
+    fun `citation source identity and text segment offsets survive serialization`() {
+        val text = UIMessagePart.Text(
+            text = "docs",
+            sourcePartId = "msg_1:text:0",
+            sourceTextStartIndex = 5,
+        )
+        val citation = UIMessageAnnotation.UrlCitation(
+            title = "Docs",
+            url = "https://example.com",
+            startIndex = 5,
+            endIndex = 9,
+            sourcePartId = "msg_1:text:0",
+        )
+        val message = UIMessage.assistant("").copy(
+            parts = listOf(text),
+            annotations = listOf(citation),
+        )
+
+        val decoded = Json.decodeFromString<UIMessage>(Json.encodeToString(message))
+
+        assertEquals(text, decoded.parts.single())
+        assertEquals(citation, decoded.annotations.single())
+    }
+
+    @Test
+    fun `legacy text parts decode without source identity`() {
+        val legacy = """{"role":"assistant","parts":[{"type":"text","text":"old"}]}"""
+
+        val text = Json.decodeFromString<UIMessage>(legacy)
+            .parts.single() as UIMessagePart.Text
+
+        assertNull(text.sourcePartId)
+        assertNull(text.sourceTextStartIndex)
+    }
+
+    @Test
     fun `legacy URL citations without offsets remain readable`() {
         val legacy = """
             {
