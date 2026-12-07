@@ -416,6 +416,100 @@ class KnowledgeRepository(
         sources.size
     }
 
+    /**
+     * Atomically publishes a global source revision. The previous indexed revision
+     * remains searchable until extraction and embedding have completed successfully.
+     */
+    suspend fun replaceGlobalIndexedContent(
+        source: KnowledgeSourceEntity,
+        chunks: List<KnowledgeChunkEntity>,
+        expectedPreviousSource: KnowledgeSourceEntity?,
+    ): Boolean {
+        val scopedSource = source.withNormalizedScope()
+        if (scopedSource.workspaceId != null || scopedSource.scopeKey.isNotBlank()) return false
+        require(chunks.isNotEmpty() && chunks.all { it.sourceId == scopedSource.id }) {
+            "Every knowledge chunk must belong to the supplied source"
+        }
+        require(chunks.map { it.ordinal }.distinct().size == chunks.size) {
+            "Knowledge chunk ordinals must be unique within a source"
+        }
+        require(chunks.all { it.content.isNotBlank() && it.charStart >= 0 && it.charEnd >= it.charStart }) {
+            "Knowledge chunks must contain valid text ranges"
+        }
+
+        return database.withTransaction {
+            val current = sourceDao.getById(scopedSource.id)
+            if (!canReplaceKnowledgeIndexRevision(current, expectedPreviousSource?.withNormalizedScope())) {
+                return@withTransaction false
+            }
+            if (current == null && sourceDao.getByUri(scopedSource.sourceUri, scopedSource.scopeKey) != null) {
+                return@withTransaction false
+            }
+
+            val now = System.currentTimeMillis()
+            sourceDao.upsert(
+                scopedSource.copy(
+                    status = STATUS_INDEXED,
+                    indexedAt = now,
+                    errorMessage = null,
+                    updatedAt = now,
+                )
+            )
+            deleteFtsRowsForSource(scopedSource.id)
+            chunkDao.deleteBySource(scopedSource.id)
+            chunkDao.insertAll(chunks)
+            chunks.forEach { chunk ->
+                db.execSQL(
+                    "INSERT INTO knowledge_chunks_fts(content, chunk_id, source_id) VALUES (?, ?, ?)",
+                    arrayOf(chunk.content, chunk.id, chunk.sourceId),
+                )
+            }
+            true
+        }
+    }
+
+    /**
+     * Records a failed global import without invalidating a previously indexed revision.
+     * A new source is recorded as FAILED; an existing source keeps its indexed status,
+     * content hash, chunks and FTS rows while receiving an error annotation.
+     */
+    suspend fun recordGlobalIndexFailure(
+        source: KnowledgeSourceEntity,
+        expectedPreviousSource: KnowledgeSourceEntity?,
+        message: String,
+    ): Boolean {
+        val expected = source.withNormalizedScope()
+        if (expected.workspaceId != null || expected.scopeKey.isNotBlank()) return false
+        return database.withTransaction {
+            val current = sourceDao.getById(expected.id)
+            if (!canReplaceKnowledgeIndexRevision(current, expectedPreviousSource?.withNormalizedScope())) {
+                return@withTransaction false
+            }
+            val now = System.currentTimeMillis()
+            if (current == null) {
+                if (sourceDao.getByUri(expected.sourceUri, expected.scopeKey) != null) {
+                    return@withTransaction false
+                }
+                sourceDao.upsert(
+                    expected.copy(
+                        status = STATUS_FAILED,
+                        indexedAt = null,
+                        errorMessage = message.take(MAX_ERROR_MESSAGE_CHARS),
+                        updatedAt = now,
+                    )
+                )
+            } else {
+                sourceDao.upsert(
+                    current.copy(
+                        errorMessage = message.take(MAX_ERROR_MESSAGE_CHARS),
+                        updatedAt = now,
+                    )
+                )
+            }
+            true
+        }
+    }
+
     suspend fun replaceIndexedContent(
         source: KnowledgeSourceEntity,
         chunks: List<KnowledgeChunkEntity>,
