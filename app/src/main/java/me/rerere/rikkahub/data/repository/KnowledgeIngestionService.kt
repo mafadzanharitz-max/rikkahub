@@ -233,6 +233,26 @@ class KnowledgeIngestionService(
         if (file.parentFile == directory) file.delete()
     }
 
+    /** Releases the persisted read grant retained for an imported Storage Access Framework document. */
+    suspend fun releaseImportedDocumentPermission(source: KnowledgeSourceEntity) = withContext(Dispatchers.IO) {
+        if (!source.sourceUri.startsWith("content://")) return@withContext
+        val uri = Uri.parse(source.sourceUri)
+        try {
+            val resolver = context.contentResolver
+            val hasPersistedReadGrant = resolver.persistedUriPermissions.any {
+                it.uri == uri && it.isReadPermission
+            }
+            if (hasPersistedReadGrant) {
+                resolver.releasePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+        } catch (error: Exception) {
+            Log.w(TAG, "Unable to release persisted Knowledge document permission (" + error.javaClass.simpleName + ")")
+        }
+    }
+
     suspend fun importRemoteSource(rawUrl: String): KnowledgeSourceEntity = withContext(Dispatchers.IO) {
         val url = rawUrl.trim().toHttpUrlOrNull() ?: error("Enter a valid HTTPS URL")
         require(url.isHttps && url.username.isEmpty() && url.password.isEmpty()) { "Only public HTTPS URLs are supported" }
