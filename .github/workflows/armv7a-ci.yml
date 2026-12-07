@@ -1,13 +1,7 @@
 name: ARMv7a 3.3.0 compatibility build
 
 on:
-  push:
-    branches:
-      - hardening/rootfs-transactional-install
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
-      - '.github/workflows/armv7a-ci.yml'
+  # Build hanya boleh dijalankan secara eksplisit dari Actions.
   workflow_dispatch:
     inputs:
       run_knowledge_instrumentation:
