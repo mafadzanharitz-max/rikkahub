@@ -20,6 +20,8 @@ Material 3 look (cards with dividers, plain forms).
 
 ## Build, Test, and Development Commands
 
+> These commands document available Gradle tasks; they are not authorization to run them. Follow `docs/engineering/skill.md` for build approval, CI cost controls, and validation policy. Never ask the project owner to run builds, install dependencies, or perform heavy tests on the target Android phone/Termux. Use a remote environment when execution is necessary.
+
 ```bash
 ./gradlew assembleGithubDebug    # 构建 GitHub 渠道的 Debug APK
 ./gradlew assembleGithubRelease  # 构建 GitHub Release / 每日构建用的 APK
