@@ -12,5 +12,6 @@ sealed class UIMessageAnnotation {
         val url: String,
         val startIndex: Int? = null,
         val endIndex: Int? = null,
+        val sourcePartId: String? = null,
     ) : UIMessageAnnotation()
 }
