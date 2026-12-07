@@ -16,6 +16,37 @@ class StreamChunkHandlerTest {
     private val model = Model(modelId = "test-model")
 
     @Test
+    fun `streaming annotations merge across chunks and deduplicate`() {
+        val first = UIMessageAnnotation.UrlCitation("First", "https://example.com/1")
+        val second = UIMessageAnnotation.UrlCitation("Second", "https://example.com/2")
+        val handler = StreamChunkHandler(model)
+        var messages = listOf(UIMessage.user("hello"))
+
+        messages = handler.handle(messages, StreamChunk.Annotations(listOf(first)))
+        messages = handler.handle(messages, StreamChunk.Annotations(listOf(first, second)))
+
+        assertEquals(listOf(first, second), messages.last().annotations)
+    }
+
+    @Test
+    fun `non streaming response appends citations from subsequent assistant steps`() {
+        val first = UIMessageAnnotation.UrlCitation("First", "https://example.com/1")
+        val second = UIMessageAnnotation.UrlCitation("Second", "https://example.com/2")
+        val messages = listOf(
+            UIMessage.user("hello"),
+            UIMessage.assistant("Step one").copy(annotations = listOf(first)),
+        )
+        val result = TextGenerationResult(
+            id = "resp-2",
+            model = model.modelId,
+            message = UIMessage.assistant("Step two").copy(annotations = listOf(second)),
+        )
+
+        val combined = messages.handleTextGenerationResult(result, model).last()
+
+        assertEquals(listOf(first, second), combined.annotations)
+    }
+    @Test
     fun `text lifecycle should create and update assistant message`() {
         var messages = listOf(UIMessage.user("hello"))
         val handler = StreamChunkHandler(model)
