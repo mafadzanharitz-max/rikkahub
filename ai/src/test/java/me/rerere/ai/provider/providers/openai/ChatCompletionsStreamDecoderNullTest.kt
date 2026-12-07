@@ -25,10 +25,34 @@ class ChatCompletionsStreamDecoderNullTest {
         assertEquals("Hi", chunks.filterIsInstance<StreamChunk.TextDelta>().joinToString("") { it.text })
         assertEquals(0, chunks.filterIsInstance<StreamChunk.Annotations>().size)
     }
+
     @Test
     fun `unsupported and malformed annotations are ignored while valid citations retain offsets`() {
         val decoder = ChatCompletionsStreamDecoder()
-        val payload = """{"id":"r2","choices":[{"index":0,"delta":{"annotations":[{"type":"future_annotation"},{"type":"url_citation","url_citation":null},{"type":"url_citation","url_citation":{"title":"Docs","url":"https://example.com","start_index":4,"end_index":9}}]},"finish_reason":null}]}"""
+        val payload = """
+            {
+              "id": "r2",
+              "choices": [{
+                "index": 0,
+                "delta": {
+                  "annotations": [
+                    {"type": "future_annotation"},
+                    {"type": "url_citation", "url_citation": null},
+                    {
+                      "type": "url_citation",
+                      "url_citation": {
+                        "title": "Docs",
+                        "url": "https://example.com",
+                        "start_index": 4,
+                        "end_index": 9
+                      }
+                    }
+                  ]
+                },
+                "finish_reason": null
+              }]
+            }
+        """.trimIndent()
 
         val annotations = decoder.accept(SseEvent(data = payload)).chunks
             .filterIsInstance<StreamChunk.Annotations>()
