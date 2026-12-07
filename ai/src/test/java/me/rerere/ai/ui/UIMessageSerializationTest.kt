@@ -41,7 +41,7 @@ class UIMessageSerializationTest {
     }
 
     @Test
-    fun `citation source identity and text segment offsets survive serialization`() {
+    fun `citation and text source identities survive serialization`() {
         val text = UIMessagePart.Text(
             text = "docs",
             sourcePartId = "msg_1:text:0",
