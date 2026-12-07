@@ -232,6 +232,22 @@ jobs:
             :workspace:testDebugUnitTest :terminal:testDebugUnitTest \
             :sqlite-android:compileDebugAndroidTestJavaWithJavac \
             --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
+      - name: Enable KVM or allow software emulator fallback
+        if: github.event_name == 'workflow_dispatch' && inputs.run_knowledge_instrumentation
+        run: |
+          set -euo pipefail
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "KVM is available to the runner; hardware acceleration will be used."
+          else
+            echo "::warning::KVM is unavailable to the runner; allowing Android Emulator TCG software fallback."
+            echo "ANDROID_I_WANT_MY_TCG=yes" >> "$GITHUB_ENV"
+          fi
       - name: Run Knowledge reconciliation instrumentation tests (API 30)
         if: github.event_name == 'workflow_dispatch' && inputs.run_knowledge_instrumentation
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
@@ -239,6 +255,7 @@ jobs:
           api-level: 30
           target: google_apis
           arch: x86_64
+          disable-linux-hw-accel: auto
           disable-animations: true
           script: |
             set -euo pipefail
