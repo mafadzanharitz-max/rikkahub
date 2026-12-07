@@ -154,16 +154,18 @@ internal class ChatCompletionsStreamDecoder : StreamChunkDecoder {
 
     private fun parseAnnotations(array: JsonArray): List<UIMessageAnnotation> = array.mapNotNull { element ->
         val annotation = element.jsonObjectOrNull ?: return@mapNotNull null
-        val type = annotation["type"]?.jsonPrimitive?.contentOrNull ?: error("type is null")
-        when (type) {
-            "url_citation" -> UIMessageAnnotation.UrlCitation(
-                title = annotation["url_citation"]?.jsonObjectOrNull
-                    ?.get("title")?.jsonPrimitive?.contentOrNull ?: "",
-                url = annotation["url_citation"]?.jsonObjectOrNull
-                    ?.get("url")?.jsonPrimitive?.contentOrNull ?: "",
-            )
-            else -> error("unknown annotation type: $type")
+        if (annotation["type"]?.jsonPrimitive?.contentOrNull != "url_citation") {
+            return@mapNotNull null
         }
+        val citation = annotation["url_citation"]?.jsonObjectOrNull ?: return@mapNotNull null
+        val url = citation["url"]?.jsonPrimitive?.contentOrNull
+            ?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+        UIMessageAnnotation.UrlCitation(
+            title = citation["title"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) ?: url,
+            url = url,
+            startIndex = citation["start_index"]?.jsonPrimitive?.intOrNull,
+            endIndex = citation["end_index"]?.jsonPrimitive?.intOrNull,
+        )
     }
 
     private fun parseUsage(usage: JsonObject?): TokenUsage? {
