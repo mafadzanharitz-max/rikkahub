@@ -337,15 +337,14 @@ class KnowledgeIngestionService(
                 contentSha256 = sha256, status = KnowledgeRepository.STATUS_PENDING,
                 indexedAt = null, errorMessage = null, createdAt = existing?.createdAt ?: now, updatedAt = now,
             )
-            knowledgeRepository.saveSource(source)
             try {
                 val chunks = embeddingService.embedChunks(chunkKnowledgeText(source.id, text))
-                check(knowledgeRepository.replaceIndexedContent(source, chunks)) { "Remote Knowledge source changed before indexing completed" }
+                check(knowledgeRepository.replaceGlobalIndexedContent(source, chunks, existing)) { "Remote Knowledge source changed before indexing completed" }
                 knowledgeRepository.getSource(source.id) ?: error("Remote Knowledge source disappeared")
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                knowledgeRepository.markIndexingFailed(source, error.message ?: "Remote Knowledge indexing failed")
+                knowledgeRepository.recordGlobalIndexFailure(source, existing, error.message ?: "Remote Knowledge indexing failed")
                 throw error
             }
         }
@@ -407,7 +406,7 @@ class KnowledgeIngestionService(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                knowledgeRepository.markIndexingFailed(source, error.message ?: "Document indexing failed")
+                knowledgeRepository.recordGlobalIndexFailure(source, existing, error.message ?: "Document indexing failed")
                 throw error
             }
         } finally {
