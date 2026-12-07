@@ -26,6 +26,21 @@ class UIMessageSerializationTest {
     }
 
     @Test
+    fun `URL citation offsets survive message serialization`() {
+        val citation = UIMessageAnnotation.UrlCitation(
+            title = "Docs",
+            url = "https://example.com",
+            startIndex = 3,
+            endIndex = 12,
+        )
+        val message = UIMessage.assistant("See docs").copy(annotations = listOf(citation))
+
+        val decoded = Json.decodeFromString<UIMessage>(Json.encodeToString(message))
+
+        assertEquals(listOf(citation), decoded.annotations)
+    }
+
+    @Test
     fun `messages stored before annotations existed decode without citations`() {
         val legacy = """{"id":"00000000-0000-0000-0000-000000000001","role":"assistant","parts":[]}"""
 
