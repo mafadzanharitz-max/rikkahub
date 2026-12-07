@@ -30,8 +30,16 @@ class StreamChunkHandlerTest {
 
     @Test
     fun `non streaming response appends citations from subsequent assistant steps`() {
-        val first = UIMessageAnnotation.UrlCitation("First", "https://example.com/1")
-        val second = UIMessageAnnotation.UrlCitation("Second", "https://example.com/2")
+        val first = UIMessageAnnotation.UrlCitation(
+            "First",
+            "https://example.com/1",
+            sourcePartId = "msg_1:text:0",
+        )
+        val second = UIMessageAnnotation.UrlCitation(
+            "Second",
+            "https://example.com/2",
+            sourcePartId = "msg_2:text:0",
+        )
         val messages = listOf(
             UIMessage.user("hello"),
             UIMessage.assistant("Step one").copy(annotations = listOf(first)),
