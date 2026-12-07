@@ -46,6 +46,7 @@ class StreamChunkHandlerTest {
 
         assertEquals(listOf(first, second), combined.annotations)
     }
+
     @Test
     fun `text lifecycle should create and update assistant message`() {
         var messages = listOf(UIMessage.user("hello"))
