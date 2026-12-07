@@ -50,7 +50,8 @@ internal class ResponseApiStreamDecoder : StreamChunkDecoder {
 
         return when (chunkType) {
             "response.output_text.annotation.added" -> payload["annotation"]
-                .toResponseUrlCitation()?.let { listOf(StreamChunk.Annotations(listOf(it))) }.orEmpty()
+                .toResponseUrlCitation(sourcePartId = textId)
+                ?.let { listOf(StreamChunk.Annotations(listOf(it))) }.orEmpty()
             "response.output_text.delta" -> state.textDelta(
                 textId ?: error("item_id not found"),
                 payload["delta"]?.jsonPrimitive?.contentOrNull ?: "",
@@ -274,6 +275,7 @@ internal class ResponseApiStreamDecoder : StreamChunkDecoder {
         // 中间插进了其他 part 时要另起一段，part 才能按生成顺序排列
         private val openTexts = linkedMapOf<String, String>()
         private val textSegmentCounts = mutableMapOf<String, Int>()
+        private val textOffsets = mutableMapOf<String, Int>()
         private val interruptedTextIds = mutableSetOf<String>()
         private val openReasoningIds = linkedSetOf<String>()
         private val openImageIds = linkedSetOf<String>()
@@ -288,17 +290,28 @@ internal class ResponseApiStreamDecoder : StreamChunkDecoder {
         }
 
         fun startText(id: String): List<StreamChunk> = buildList {
-            if (interruptedTextIds.remove(id)) addAll(endText(id))
+            if (interruptedTextIds.remove(id)) addAll(endText(id, preserveOffset = true))
             if (id !in openTexts) {
                 val segment = textSegmentCounts.merge(id, 1, Int::plus)!! - 1
                 val partId = if (segment == 0) id else "$id#$segment"
                 openTexts[id] = partId
-                add(StreamChunk.TextStart(partId))
+                add(
+                    StreamChunk.TextStart(
+                        id = partId,
+                        sourcePartId = id,
+                        sourceTextStartIndex = textOffsets[id] ?: 0,
+                    )
+                )
             }
         }
-        fun textDelta(id: String, text: String) = startText(id) + StreamChunk.TextDelta(openTexts.getValue(id), text)
-        fun endText(id: String): List<StreamChunk> {
+        fun textDelta(id: String, text: String): List<StreamChunk> {
+            val chunks = startText(id)
+            textOffsets[id] = (textOffsets[id] ?: 0) + text.length
+            return chunks + StreamChunk.TextDelta(openTexts.getValue(id), text)
+        }
+        fun endText(id: String, preserveOffset: Boolean = false): List<StreamChunk> {
             interruptedTextIds.remove(id)
+            if (!preserveOffset) textOffsets.remove(id)
             return listOfNotNull(openTexts.remove(id)?.let(StreamChunk::TextEnd))
         }
 
@@ -417,7 +430,9 @@ internal class ResponseApiStreamDecoder : StreamChunkDecoder {
     }
 }
 
-internal fun JsonElement?.toResponseUrlCitation(): UIMessageAnnotation.UrlCitation? {
+internal fun JsonElement?.toResponseUrlCitation(
+    sourcePartId: String? = null,
+): UIMessageAnnotation.UrlCitation? {
     val annotation = this?.jsonObjectOrNull ?: return null
     if (annotation["type"]?.jsonPrimitive?.contentOrNull != "url_citation") return null
     // Responses API memakai bidang url/title langsung; bentuk bersarang tetap diterima
@@ -429,5 +444,6 @@ internal fun JsonElement?.toResponseUrlCitation(): UIMessageAnnotation.UrlCitati
         url = url,
         startIndex = citation["start_index"]?.jsonPrimitive?.intOrNull,
         endIndex = citation["end_index"]?.jsonPrimitive?.intOrNull,
+        sourcePartId = sourcePartId,
     )
 }
