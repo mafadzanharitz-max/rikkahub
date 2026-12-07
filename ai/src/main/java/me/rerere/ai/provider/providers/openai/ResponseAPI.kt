@@ -688,7 +688,6 @@ class ResponseAPI(
                                     UIMessagePart.Text(
                                         text = text,
                                         sourcePartId = sourcePartId,
-                                        sourceTextStartIndex = 0,
                                     )
                                 )
                                 part["annotations"]?.jsonArray.orEmpty()
