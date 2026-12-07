@@ -321,6 +321,9 @@ class ChatRequestFactory(
 
 
 
+private fun escapeKnowledgePromptText(value: String): String =
+    value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
 internal fun buildKnowledgeContextPrompt(results: List<KnowledgeSearchResult>): String? {
     if (results.isEmpty()) return null
     var remaining = MAX_KNOWLEDGE_CONTEXT_CHARS
@@ -329,7 +332,7 @@ internal fun buildKnowledgeContextPrompt(results: List<KnowledgeSearchResult>): 
         val excerpt = result.content.take(remaining)
         remaining -= excerpt.length
         val page = result.pageNumber?.let { ", page $it" }.orEmpty()
-        "[Source: ${result.displayName}$page | ${result.sourceUri}]\n$excerpt"
+        "[Source: ${escapeKnowledgePromptText(result.displayName)}$page | ${escapeKnowledgePromptText(result.sourceUri)}]\n${escapeKnowledgePromptText(excerpt)}"
     }
     if (references.isEmpty()) return null
     return buildString {
