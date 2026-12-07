@@ -15,6 +15,7 @@ import me.rerere.ai.ui.OpenAIReasoningMetadata
 import me.rerere.ai.ui.ReasoningType
 import me.rerere.ai.ui.ServerToolStatus
 import me.rerere.ai.ui.StreamChunk
+import me.rerere.ai.ui.UIMessageAnnotation
 import me.rerere.ai.ui.toMetadata
 import me.rerere.ai.util.json
 import me.rerere.ai.util.parseErrorDetail
@@ -48,6 +49,8 @@ internal class ResponseApiStreamDecoder : StreamChunkDecoder {
         val contentReasoningId = itemId?.let { "$it:reasoning:content:$contentIndex" }
 
         return when (chunkType) {
+            "response.output_text.annotation.added" -> payload["annotation"]
+                .toResponseUrlCitation()?.let { listOf(StreamChunk.Annotations(listOf(it))) }.orEmpty()
             "response.output_text.delta" -> state.textDelta(
                 textId ?: error("item_id not found"),
                 payload["delta"]?.jsonPrimitive?.contentOrNull ?: "",
@@ -412,4 +415,15 @@ internal class ResponseApiStreamDecoder : StreamChunkDecoder {
             }
         }
     }
+}
+
+internal fun JsonElement?.toResponseUrlCitation(): UIMessageAnnotation.UrlCitation? {
+    val annotation = this?.jsonObjectOrNull ?: return null
+    if (annotation["type"]?.jsonPrimitive?.contentOrNull != "url_citation") return null
+    val citation = annotation["url_citation"]?.jsonObjectOrNull ?: return null
+    val url = citation["url"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) ?: return null
+    return UIMessageAnnotation.UrlCitation(
+        title = citation["title"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) ?: url,
+        url = url,
+    )
 }
