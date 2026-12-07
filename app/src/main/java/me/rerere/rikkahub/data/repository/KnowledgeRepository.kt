@@ -78,7 +78,7 @@ data class ReconcileResult(
 class KnowledgeRepository(
     private val database: AppDatabase,
     private val appContext: Context,
-    private val embeddingService: KnowledgeEmbeddingService,
+    private val embedQuery: suspend (String) -> KnowledgeQueryVector?,
 ) {
     private val sourceDao = database.knowledgeSourceDao()
     private val chunkDao = database.knowledgeChunkDao()
@@ -513,7 +513,7 @@ class KnowledgeRepository(
         val safeLimit = limit.coerceIn(1, MAX_SEARCH_LIMIT)
         val scopeKeys = knowledgeSearchScopeKeys(workspaceId, conversationId)
         val lexical = searchFtsGuarded(normalizedQuery, scopeKeys, safeLimit)
-        val queryVector = embeddingService.embedQuery(normalizedQuery) ?: return@withContext lexical
+        val queryVector = embedQuery(normalizedQuery) ?: return@withContext lexical
         val semantic = searchSemanticGuarded(queryVector, scopeKeys, safeLimit)
         if (semantic.isEmpty()) return@withContext lexical
         val fused = LinkedHashMap<String, Pair<Double, KnowledgeSearchResult>>()

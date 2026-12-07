@@ -8,6 +8,12 @@ on:
       - '**/*.md'
       - 'docs/**'
   workflow_dispatch:
+    inputs:
+      run_knowledge_instrumentation:
+        description: "Run Knowledge reconciliation instrumentation tests on an API 30 ARMv7-compatible emulator"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -226,6 +232,24 @@ jobs:
             :workspace:testDebugUnitTest :terminal:testDebugUnitTest \
             :sqlite-android:compileDebugAndroidTestJavaWithJavac \
             --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
+      - name: Run Knowledge reconciliation instrumentation tests (API 30)
+        if: github.event_name == 'workflow_dispatch' && inputs.run_knowledge_instrumentation
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            ABI_LIST="$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
+            echo "Emulator ABI list: $ABI_LIST"
+            case "$ABI_LIST" in
+              *armeabi-v7a*) ;;
+              *) echo "::error::API 30 emulator does not expose ARMv7 compatibility"; exit 1 ;;
+            esac
+            ./gradlew :app:connectedGithubDebugAndroidTest \
+              --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
       - name: Upload unit test diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

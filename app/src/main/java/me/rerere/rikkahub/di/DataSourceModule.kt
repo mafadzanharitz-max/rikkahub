@@ -146,7 +146,12 @@ val dataSourceModule = module {
     single { KnowledgeEmbeddingService(providerManager = get(), settingsStore = get()) }
 
     single {
-        KnowledgeRepository(database = get(), appContext = get(), embeddingService = get())
+        val embeddingService: KnowledgeEmbeddingService = get()
+        KnowledgeRepository(
+            database = get(),
+            appContext = get(),
+            embedQuery = embeddingService::embedQuery,
+        )
     }
 
     single { KnowledgeLifecycleLockRegistry() }
