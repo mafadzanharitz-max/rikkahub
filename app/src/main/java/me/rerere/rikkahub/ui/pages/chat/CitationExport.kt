@@ -11,9 +11,9 @@ internal fun formatCitationMarkdown(annotations: List<UIMessageAnnotation>): Str
             when (annotation) {
                 is UIMessageAnnotation.UrlCitation -> {
                     val title = annotation.title
-                        .replace("\\\\", "\\\\\\\\")
-                        .replace("[", "\\\\[")
-                        .replace("]", "\\\\]")
+                        .replace("\\", "\\\\")
+                        .replace("[", "\\[")
+                        .replace("]", "\\]")
                         .replace("\n", " ")
                         .replace("\r", " ")
                     val url = annotation.url
