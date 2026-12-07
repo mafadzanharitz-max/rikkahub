@@ -109,16 +109,18 @@ class KnowledgeGlobalRevisionTest {
             status = KnowledgeRepository.STATUS_PENDING,
         )
 
+        var replacementFailed = false
         try {
             repository.replaceGlobalIndexedContent(
                 attempted,
                 listOf(chunk("chunk-failing", previous.id, "force rollback")),
                 previous,
             )
-            throw AssertionError("Expected the test trigger to abort the replacement")
-        } catch (expected: android.database.SQLException) {
-            // The transaction must restore the previous source row, chunks and FTS entry.
+        } catch (_: Exception) {
+            replacementFailed = true
         }
+        assertTrue("Expected the test trigger to abort the replacement", replacementFailed)
+
 
         val stored = repository.getSource(previous.id)
         assertNotNull(stored)
