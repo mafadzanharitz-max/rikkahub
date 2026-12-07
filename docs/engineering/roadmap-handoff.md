@@ -479,3 +479,26 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 1. Complete a reliable repository-wide inventory of URI picker/grant consumers before deciding whether persisted grants can safely be released on Knowledge deletion.
 2. Continue auditing Knowledge source deletion, source metadata and mixed-scope provenance without changing unrelated lifecycle behavior.
 3. Consider the manual instrumentation-only workflow only when the static audit has identified a runtime question that it can answer; it must not rebuild the Release APK. Do not run a Release build for this source-review work.
+
+
+## 2026-12-07 continuation — Workspace file deletion and Knowledge stale-index recovery
+
+**Verified lifecycle gap**
+- The Workspace UI delete action in WorkspaceDetailVM calls KnowledgeLifecycleCoordinator.deleteWorkspaceFile().
+- deleteWorkspaceFile() holds the per-workspace mutex, deletes the physical file through WorkspaceRepository.deleteFile(), and only afterward removes matching Knowledge source rows, chunks and FTS rows in a Room transaction.
+- If the process stops after the physical delete succeeds but before the Room transaction commits, the old Knowledge index remains.
+- KnowledgeRepository.reconcile() removes Workspace Knowledge sources when the owning Workspace row is missing. It does not check whether each indexed workspace:// source path still exists in the Workspace filesystem.
+- Both FTS and semantic guarded retrieval validate that the Workspace row exists, but do not verify the indexed source path. Therefore, after the interrupted delete sequence, a stale excerpt can remain eligible for retrieval while the Workspace itself still exists.
+- This is a source-level verified interruption window. No evidence establishes that it has occurred on the user's device.
+
+**Why no patch was applied**
+- Reversing the order (delete index before physical file) would create the opposite failure mode: a failed filesystem deletion could leave a valid source file with its Knowledge index removed.
+- A robust correction needs a recoverable deletion intent/journal or a carefully bounded reconciliation that can verify each Workspace source path without treating an unavailable SSH backend as a missing file.
+- Workspace files can also be changed through shell/terminal operations, so the audit must establish whether external filesystem mutations are intended to invalidate Knowledge snapshots or whether explicit source deletion/reindex is the product contract.
+- No source changes were made for this finding. Treat it as an open lifecycle/data-retention risk pending design and caller analysis.
+
+**Next bounded actions**
+1. Trace Workspace file deletion and mutation paths beyond the UI, including shell/terminal tools and SSH backend behavior.
+2. Establish the intended Knowledge contract for deleted/renamed Workspace files and unreachable remote Workspaces.
+3. Design a crash-recoverable deletion protocol that preserves the index if physical deletion fails and removes stale retrieval eligibility after a confirmed delete. Add a regression test for process-interruption state before implementing it.
+4. Keep current URI permission-release item open until all app consumers of persisted URI grants are inventoried.
