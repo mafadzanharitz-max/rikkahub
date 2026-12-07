@@ -82,6 +82,47 @@ class KnowledgeRepositoryReconcileTest {
     }
 
     @Test
+    fun reconciliationDeletesOnlyOldUnreferencedManualFiles() = runBlocking {
+        val manualDirectory = File(context.filesDir, "knowledge_manual")
+        assertTrue(manualDirectory.mkdirs() || manualDirectory.isDirectory)
+        val orphanId = UUID.randomUUID().toString()
+        val retainedId = UUID.randomUUID().toString()
+        val orphanFile = File(manualDirectory, "$orphanId.txt")
+        val retainedFile = File(manualDirectory, "$retainedId.txt")
+        try {
+            orphanFile.writeText("orphaned manual content")
+            retainedFile.writeText("retained manual content")
+            val oldTimestamp = System.currentTimeMillis() - 2L * 24L * 60L * 60L * 1_000L
+            assertTrue(orphanFile.setLastModified(oldTimestamp))
+            assertTrue(retainedFile.setLastModified(oldTimestamp))
+            val now = System.currentTimeMillis()
+            database.knowledgeSourceDao().upsert(
+                KnowledgeSourceEntity(
+                    id = "manual-source-$retainedId",
+                    sourceUri = "manual://$retainedId",
+                    displayName = "Retained manual note",
+                    mimeType = "text/plain",
+                    sizeBytes = retainedFile.length(),
+                    contentSha256 = "retained-manual-hash",
+                    status = KnowledgeRepository.STATUS_FAILED,
+                    createdAt = now,
+                    updatedAt = now,
+                )
+            )
+
+            repository.reconcile(context)
+
+            assertFalse(orphanFile.exists())
+            assertTrue(retainedFile.exists())
+            assertNotNull(database.knowledgeSourceDao().getByUri("manual://$retainedId", ""))
+        } finally {
+            orphanFile.delete()
+            retainedFile.delete()
+            if (manualDirectory.listFiles()?.isEmpty() == true) manualDirectory.delete()
+        }
+    }
+
+    @Test
     fun existingPhysicalFilePreservesManagedRowSourceChunksAndFts() = runBlocking {
         val relativePath = relativePath("present")
         val managedFileId = insertManagedFile(relativePath)
