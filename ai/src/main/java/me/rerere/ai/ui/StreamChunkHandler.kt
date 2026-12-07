@@ -381,16 +381,14 @@ private fun UIMessage.appendMessage(delta: UIMessage): UIMessage {
                 if (deltaPart.text.isEmpty()) {
                     acc
                 } else {
-                    val lastPart = acc.lastOrNull()
-                    val canMerge = lastPart is UIMessagePart.Text &&
+                    val lastPart = acc.lastOrNull() as? UIMessagePart.Text
+                    val canMerge = lastPart != null &&
                         lastPart.sourcePartId == deltaPart.sourcePartId &&
                         (lastPart.sourcePartId == null ||
                             lastPart.sourceTextStartIndex?.plus(lastPart.text.length) ==
                             deltaPart.sourceTextStartIndex)
-                    if (canMerge) {
-                        acc.dropLast(1) + (lastPart as UIMessagePart.Text).copy(
-                            text = lastPart.text + deltaPart.text,
-                        )
+                    if (canMerge && lastPart != null) {
+                        acc.dropLast(1) + lastPart.copy(text = lastPart.text + deltaPart.text)
                     } else {
                         acc + deltaPart
                     }
