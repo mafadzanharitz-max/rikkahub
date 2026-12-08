@@ -243,16 +243,21 @@ private fun ChatListNormal(
     val conversationUpdated by rememberUpdatedState(conversation)
     val density = LocalDensity.current
     val activity = LocalContext.current as? me.rerere.rikkahub.RouteActivity
+    // The listener is registered once; read current settings and padding on every key event.
+    val currentDisplaySetting by rememberUpdatedState(settings.displaySetting)
+    val currentInnerPadding by rememberUpdatedState(innerPadding)
 
     DisposableEffect(Unit) {
         val listener: (Boolean) -> Boolean = { isVolumeUp ->
-            if (settings.displaySetting.enableVolumeKeyScroll) {
-                // 列表视口包含标题栏和输入区遮住的部分，翻页时只按可见区域计算
+            val displaySetting = currentDisplaySetting
+            if (displaySetting.enableVolumeKeyScroll) {
+                // The listener is long-lived, so use the latest layout padding as well.
+                val padding = currentInnerPadding
                 val coveredPx = with(density) {
-                    (innerPadding.calculateTopPadding() + 32.dp + innerPadding.calculateBottomPadding()).toPx()
+                    (padding.calculateTopPadding() + 32.dp + padding.calculateBottomPadding()).toPx()
                 }
                 val scrollAmount = (state.layoutInfo.viewportSize.height - coveredPx) *
-                    settings.displaySetting.volumeKeyScrollRatio
+                    displaySetting.volumeKeyScrollRatio
                 scope.launch { state.scrollBy(if (isVolumeUp) -scrollAmount else scrollAmount) }
                 true
             } else false

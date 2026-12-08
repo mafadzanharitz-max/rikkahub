@@ -6,8 +6,10 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.PagingSource
 import androidx.paging.map
+import android.util.Log
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerializationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -24,8 +26,12 @@ import me.rerere.rikkahub.data.db.fts.MessageSearchSort
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.MessageNode
 import me.rerere.rikkahub.utils.JsonInstant
+import me.rerere.rikkahub.utils.replaceLoneSurrogates
+import me.rerere.rikkahub.utils.splitSqliteMergedSurrogates
 import java.time.Instant
 import kotlin.uuid.Uuid
+
+private const val TAG = "ConversationRepository"
 
 class ConversationRepository(
     private val conversationDAO: ConversationDAO,
@@ -400,14 +406,14 @@ class ConversationRepository(
             createAt = conversation.createAt.toEpochMilli(),
             updateAt = conversation.updateAt.toEpochMilli(),
             assistantId = conversation.assistantId.toString(),
-            chatSuggestions = JsonInstant.encodeToString(conversation.chatSuggestions),
+            chatSuggestions = JsonInstant.encodeToString(conversation.chatSuggestions).replaceLoneSurrogates(),
             isPinned = conversation.isPinned,
             customSystemPrompt = conversation.customSystemPrompt ?: "",
             modeInjectionIds = JsonInstant.encodeToString(conversation.modeInjectionIds),
             lorebookIds = JsonInstant.encodeToString(conversation.lorebookIds),
             workspaceCwd = conversation.workspaceCwd ?: "",
             folderId = conversation.folderId?.toString() ?: "",
-            config = conversation.config?.let { JsonInstant.encodeToString(it) } ?: "",
+            config = conversation.config?.let { JsonInstant.encodeToString(it).replaceLoneSurrogates() } ?: "",
         )
     }
 
@@ -460,7 +466,7 @@ class ConversationRepository(
     suspend fun updateConversationConfig(conversation: Conversation) {
         conversationDAO.updateConfig(
             id = conversation.id.toString(),
-            config = conversation.config?.let { JsonInstant.encodeToString(it) } ?: "",
+            config = conversation.config?.let { JsonInstant.encodeToString(it).replaceLoneSurrogates() } ?: "",
             modeInjectionIds = JsonInstant.encodeToString(conversation.modeInjectionIds),
             lorebookIds = JsonInstant.encodeToString(conversation.lorebookIds),
             workspaceCwd = conversation.workspaceCwd ?: "",
@@ -478,7 +484,7 @@ class ConversationRepository(
     suspend fun updateChatSuggestions(conversationId: Uuid, chatSuggestions: List<String>) {
         conversationDAO.updateChatSuggestions(
             id = conversationId.toString(),
-            chatSuggestions = JsonInstant.encodeToString(chatSuggestions),
+            chatSuggestions = JsonInstant.encodeToString(chatSuggestions).replaceLoneSurrogates(),
         )
     }
 
@@ -532,7 +538,7 @@ class ConversationRepository(
                 }
                 if (page.isEmpty()) break
                 page.forEach { entity ->
-                    val messages = JsonInstant.decodeFromString<List<UIMessage>>(entity.messages)
+                    val messages = decodeNodeMessages(entity) ?: return@forEach
                     val nodeId = Uuid.parse(entity.id)
                     nodes.add(
                         MessageNode(
@@ -549,13 +555,33 @@ class ConversationRepository(
         }
     }
 
+    private fun decodeNodeMessages(entity: MessageNodeEntity): List<UIMessage>? {
+        try {
+            return JsonInstant.decodeFromString<List<UIMessage>>(entity.messages)
+        } catch (e: SerializationException) {
+            // Repair only an unambiguous SQLite surrogate merge; never rewrite the stored row here.
+            val repaired = entity.messages.splitSqliteMergedSurrogates()
+            if (repaired != entity.messages) {
+                try {
+                    return JsonInstant.decodeFromString<List<UIMessage>>(repaired).also {
+                        Log.w(TAG, "Repaired malformed conversation node (" + e.javaClass.simpleName + ")")
+                    }
+                } catch (_: SerializationException) {
+                    // Keep the original database content untouched and skip only this unreadable node.
+                }
+            }
+            Log.w(TAG, "Skipping malformed conversation node (" + e.javaClass.simpleName + ")")
+            return null
+        }
+    }
+
     private suspend fun saveMessageNodes(conversationId: String, nodes: List<MessageNode>) {
         val entities = nodes.mapIndexed { index, node ->
             MessageNodeEntity(
                 id = node.id.toString(),
                 conversationId = conversationId,
                 nodeIndex = index,
-                messages = JsonInstant.encodeToString(node.messages),
+                messages = JsonInstant.encodeToString(node.messages).replaceLoneSurrogates(),
                 selectIndex = node.selectIndex
             )
         }

@@ -162,16 +162,16 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                     val modelObject = it.jsonObject
 
                     // 忽略非chat/embedding模型
-                    val supportedGenerationMethods =
-                        modelObject["supportedGenerationMethods"]!!.jsonArray
-                            .map { method -> method.jsonPrimitive.content }
+                    val supportedGenerationMethods = modelObject.supportedGenerationMethodsOrNull()
+                        ?: return@mapNotNull null
                     if ("generateContent" !in supportedGenerationMethods && "embedContent" !in supportedGenerationMethods) {
                         return@mapNotNull null
                     }
+                    val modelId = modelObject.googleModelIdOrNull() ?: return@mapNotNull null
 
                     Model(
-                        modelId = modelObject["name"]!!.jsonPrimitive.content.substringAfter("/"),
-                        displayName = modelObject["displayName"]!!.jsonPrimitive.content,
+                        modelId = modelId,
+                        displayName = modelObject.googleDisplayNameOrFallback(modelId),
                         type = if ("generateContent" in supportedGenerationMethods) ModelType.CHAT else ModelType.EMBEDDING,
                     )
                 }
@@ -931,3 +931,18 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
         )
     }
 }
+
+
+internal fun JsonObject.supportedGenerationMethodsOrNull(): List<String>? =
+    (this["supportedGenerationMethods"] as? JsonArray)
+        ?.mapNotNull { method ->
+            method.jsonPrimitiveOrNull?.takeIf { it.isString }?.contentOrNull
+        }
+
+internal fun JsonObject.googleModelIdOrNull(): String? =
+    this["name"]?.jsonPrimitiveOrNull?.takeIf { it.isString }?.contentOrNull
+        ?.substringAfter("/")?.takeIf { it.isNotBlank() }
+
+internal fun JsonObject.googleDisplayNameOrFallback(modelId: String): String =
+    this["displayName"]?.jsonPrimitiveOrNull?.takeIf { it.isString }?.contentOrNull
+        ?.takeIf { it.isNotBlank() } ?: modelId

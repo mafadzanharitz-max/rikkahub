@@ -1,6 +1,5 @@
 package me.rerere.rikkahub.data.db.fts
 
-import android.util.Log
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.Dispatchers
@@ -9,6 +8,7 @@ import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.model.Conversation
+import me.rerere.rikkahub.utils.replaceLoneSurrogates
 import java.time.Instant
 
 data class MessageSearchResult(
@@ -25,8 +25,6 @@ enum class MessageSearchSort(val orderBy: String) {
     NEWEST_FIRST("conversation.update_at DESC, message_fts.rank"),
     OLDEST_FIRST("conversation.update_at ASC, message_fts.rank"),
 }
-
-private const val TAG = "MessageFtsManager"
 
 /**
  * 建立消息索引用到的表，每次打开数据库时调用。
@@ -161,7 +159,6 @@ class MessageFtsManager(private val database: AppDatabase) {
             """.trimIndent(),
             arrayOf(matchQuery, *assistantIds.orEmpty().toTypedArray())
         )
-        Log.i(TAG, "search: $keyword")
         cursor.use {
             while (it.moveToNext()) {
                 results.add(
@@ -235,3 +232,4 @@ private fun UIMessage.extractFtsText(): String =
     parts.filterIsInstance<UIMessagePart.Text>()
         .joinToString("\n") { it.text }
         .take(10_000)
+        .replaceLoneSurrogates()
