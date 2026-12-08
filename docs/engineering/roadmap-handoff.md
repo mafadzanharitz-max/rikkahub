@@ -1176,3 +1176,37 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 
 **Next action**
 - Run only the focused `:app:testGithubDebugUnitTest --tests me.rerere.rikkahub.data.repository.ConversationRepositoryRoomTest` task first in the manual remote CI, inspect the complete logs and XML report, then run the configured full JVM suite only if the focused task passes. Do not assemble an APK for this test-only change.
+
+
+## 2026-12-09 — Build #426 verification: Room repository tests passed
+
+**Workflow evidence**
+- Run #426: https://github.com/mafadzanharitz-max/rikkahub/actions/runs/48122305027
+- Run ID: `48122305027`
+- Branch: `hardening/rootfs-transactional-install`
+- Head SHA: `3e6027fd30436a0fb0a66d81782f5ca16dd1e1e3` (same as current branch HEAD at verification)
+- Event: `workflow_dispatch`; conclusion: `success`.
+- Job `build-armv7a`, ID `147675897673`: success; all 59 reported steps completed successfully.
+- Run sequence verified from GitHub: #422 success, #423 failure, #424 success, #425 success, #426 success.
+
+**Test evidence**
+- Full job log retrieved (401,813 characters). `:app:testGithubDebugUnitTest` and configured module JVM unit-test tasks completed with `BUILD SUCCESSFUL in 3m 30s`.
+- Downloaded diagnostics artifact ID `16197345666`, name `armv7a-unit-test-diagnostics`, size 701,133 bytes, digest `0778e9ac30e2df0449cf79e5385c51b7864739045ba70333868397cb3c1aac03`.
+- Parsed 222 JUnit XML suites: 1,449 tests total, 0 failures, 0 errors, 2 skipped.
+- App suite `:app:testGithubDebugUnitTest`: 698 tests, 0 failures, 0 errors, 1 skipped.
+- New `ConversationRepositoryRoomTest`: 2 tests, 0 failures, 0 errors, 0 skipped:
+  - `updateConversationPreservesUnreadableNodeRawRow`
+  - `failedNodeReplacementRollsBackConversationMetadata`
+- These results establish that the Robolectric/Room integration tests compile and pass in the current CI runner. They do not establish parity with production `RequerySQLiteOpenHelperFactory`, `libsimple`, custom FTS callbacks, or the physical Android 8.1 SQLite runtime.
+
+**Release artifact verification**
+- Release APK build completed: `BUILD SUCCESSFUL in 5m 41s`.
+- APK path: `app/build/outputs/apk/github/release/app-github-release.apk`; reported size 15.45 MiB.
+- Verified 13 native libraries as ELF32 little-endian, EM_ARM, Tag_CPU_arch=10 (ARMv7); `libproot_loader.so` is intentionally ET_EXEC.
+- APK Signature Scheme v2 verified. Permanent release certificate SHA-256: `e03d78eb2eaffe01a278f6d755698065bea6030d7f7ca937ec556345de1b3987`.
+- Release artifact ID `16196656551`, size 15,304,606 bytes, digest `2eb653ca89360e48fb3aac20858327d2d441713f0222a665eb308902a58e0ee9`, expires `2026-12-11T17:57:30Z`.
+- Artifact URL: https://github.com/mafadzanharitz-max/rikkahub/actions/runs/48122305027/artifacts/16196656551
+
+**Validation boundary / next action**
+- Build #426 is a verified successful CI Release build on current HEAD. It is not evidence of physical #426 installation or runtime behavior; the user has previously confirmed #425 works on the J7 Prime.
+- No additional APK install is requested. Continue source audit and identify next high-risk persistence paths without triggering unnecessary builds.
