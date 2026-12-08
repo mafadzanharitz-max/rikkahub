@@ -1210,3 +1210,33 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 **Validation boundary / next action**
 - Build #426 is a verified successful CI Release build on current HEAD. It is not evidence of physical #426 installation or runtime behavior; the user has previously confirmed #425 works on the J7 Prime.
 - No additional APK install is requested. Continue source audit and identify next high-risk persistence paths without triggering unnecessary builds.
+## 2026-12-09 continuation — Persistence audit after Build #426
+
+**Repository state**
+- Official branch HEAD at audit start: `4b4e47260d90393e8c8041258b9c1aa2974cb6ea` — docs-only checkpoint for Build #426.
+- Recursive Git tree: 2,381 entries, not truncated.
+- App database schema version: 38.
+- No application source changes or CI runs were made during this audit.
+
+**Current conversation persistence paths inspected**
+- `ConversationRepository.updateConversation()` updates conversation metadata, reads all persisted message-node pages inside one Room transaction, retains rows that fail normal UIMessage decoding, deletes/replaces the rows, and appends the preserved raw rows with stable IDs and select indices. A read failure aborts before deletion; transaction failure rolls metadata back.
+- `ChatService`'s `ConversationStore.write()` routes normal session flushes to insert/update. The inspected title/config/folder/pin/assistant metadata operations use column-specific DAO updates and do not rewrite message-node rows.
+- Explicit conversation deletion is a separate user action; it removes node favorites and deletes the conversation, allowing the message-node foreign-key cascade. Forking copies only loaded/decodable nodes and does not modify the source conversation.
+- The raw attachment-reference guard scans all persisted `message_node.messages` rows, including preserved unreadable rows. Hidden attachment references in unreadable nodes are not selected as deletion candidates from the in-memory model.
+- FTS reconciliation/rebuild cannot index unreadable nodes and may remove their prior search entries. This is a searchability limitation; the underlying message-node JSON row remains.
+- Backup creation uses `VACUUM INTO` for a consistent database snapshot. Restore validates a staged database, applies supported migrations to the staged copy, and uses a journaled atomic file-move/rollback process before database consumers initialize. The inspected SSH credential rewrite targets only the `workspaces.ssh_config` column; no message-node rewrite was found in this path.
+- Current Room/Robolectric tests from #426 cover preservation during ordinary update and transaction rollback, but not production Requery SQLite, `libsimple`, custom FTS callbacks, or Android 8.1 runtime.
+
+**Historical migration risks found**
+1. `Migration_15_16` (15 → 16) decodes message-node rows into an in-memory list and logs/skips rows that fail decoding. If any successfully decoded rows require tool-node migration, it deletes every old row for that conversation and reinserts only the successfully decoded/migrated rows. The transaction can therefore commit while silently dropping unreadable rows. This is a confirmed code-path risk for databases that still need this migration; no evidence establishes that the owner's current database is on that old schema.
+2. `Migration_11_12` (11 → 12) converts an invalid/non-array legacy `conversationentity.nodes` payload to an empty array, skips non-object nodes, and then clears the legacy column after the loop. This can discard malformed legacy node data during that historical upgrade. A `SQLiteBlobTooBigException` follows a different path and leaves the original column unchanged.
+3. `Migration_13_14` uses `migrateMessagesJson()`, which returns the original JSON when parsing/migration fails; no destructive rewrite was identified in that helper.
+4. `Migration_6_7` throws when message decoding fails while inside a transaction, so the migration fails/rolls back rather than committing a partially emptied conversation.
+
+**Decision / next work**
+- Do not alter current runtime persistence paths without further evidence; the current `updateConversation()` protection and #426 tests are retained.
+- Prepare a focused migration-hardening change for `Migration_11_12` and `Migration_15_16`: represent every unconvertible legacy payload as an intentionally unreadable raw message-node row (or otherwise retain the original bytes), and preserve unreadable rows when tool-node migration rebuilds a conversation.
+- Add JVM regression tests for malformed top-level legacy JSON, malformed individual legacy nodes, and mixed readable/unreadable rows where valid tool-node migration causes a rewrite. Verify row IDs/raw JSON/select indices and resulting node ordering.
+- Before editing, inspect the exact legacy node/message JSON contracts and existing migration test conventions. Review the complete diff before committing.
+- The connected GitHub tools expose repository reads/writes and workflow-run inspection but no workflow-dispatch action. Do not claim the new tests pass or trigger an APK build; a focused CI run must be explicitly started through an available authorized workflow interface. No Release APK is warranted for a migration-only test change.
+- These are historical upgrade-path risks, not evidence of damage to the current schema-v38 database. Keep that distinction in future reports.
