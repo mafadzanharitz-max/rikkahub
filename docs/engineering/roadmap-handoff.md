@@ -578,3 +578,12 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 1. Run the existing instrumentation-only `workflow_dispatch` path when an authorized GitHub Actions dispatch mechanism is available; it skips Release signing, APK packaging, ELF/signature validation and Release artifact upload.
 2. Inspect the complete log and verify `verifySqliteSource`, `testSqliteIntegrityVerifier`, all unit tests, and both Android instrumentation suites complete.
 3. Keep the Workspace Knowledge stale-index contract and imported-document URI-grant ownership review open; do not make a broad lifecycle patch without resolving those semantics.
+
+
+### Follow-up — remove captured Download task reference
+
+- A complete read of the #47809038660 job log exposed a second Configuration Cache problem in addition to execution-time `Task.project` access: the `verifySqliteSource` task state retained a `Download` task reference through the top-level `downloadSqliteTask` provider variable.
+- Removed the top-level task-provider variable. The verifier now declares its dependency by task path (`dependsOn "downloadSqlite"`) and uses the configuration-time `sqliteArchiveFile` value for verification. No task instance is dereferenced or captured by the verifier action.
+- Commit: `1b65213922405470864184a7cc84e6f8e3ff32b9` — `fix(sqlite): avoid capturing download task in verifier`.
+- The earlier correction `d69d41ec88e53da3d3f67986d63f4a16689b24ca` removed `Project` access and task-output dereferencing. This follow-up removes the remaining task-reference capture found in the complete log.
+- Latest code HEAD at this checkpoint: `1b65213922405470864184a7cc84e6f8e3ff32b9`. The source change remains **NOT EXECUTED**; no Gradle task or workflow was run. Validate the exact task graph with the existing remote workflow before considering the verifier fixed.
