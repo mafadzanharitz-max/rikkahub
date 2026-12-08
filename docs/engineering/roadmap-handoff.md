@@ -587,3 +587,38 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Commit: `1b65213922405470864184a7cc84e6f8e3ff32b9` — `fix(sqlite): avoid capturing download task in verifier`.
 - The earlier correction `d69d41ec88e53da3d3f67986d63f4a16689b24ca` removed `Project` access and task-output dereferencing. This follow-up removes the remaining task-reference capture found in the complete log.
 - Latest code HEAD at this checkpoint: `1b65213922405470864184a7cc84e6f8e3ff32b9`. The source change remains **NOT EXECUTED**; no Gradle task or workflow was run. Validate the exact task graph with the existing remote workflow before considering the verifier fixed.
+
+
+## 2026-12-08 continuation — branch verification and persisted URI grant re-audit
+
+**Repository state**
+- Official ARMv7 branch: `hardening/rootfs-transactional-install`.
+- Live branch HEAD verified through the GitHub branch endpoint: `5c42aa497bfa2b17684361b81ed758384577920b`.
+- HEAD parent / latest source-code fix: `1b65213922405470864184a7cc84e6f8e3ff32b9` (`fix(sqlite): avoid capturing download task in verifier`). HEAD itself is a documentation checkpoint.
+- Re-read `AGENTS.md`, `docs/engineering/skill.md`, this handoff, the ARMv7 workflow, and the current SQLite Gradle script.
+- Repository-wide recent commit search can resolve to the default branch; use the explicit branch endpoint for authoritative ARMv7 HEAD.
+
+**SQLite verifier and CI**
+- Re-fetched complete job logs for runs `47808386984` (#415) and `47809038660` (#416).
+- #415 failed because the task action resolved `downloadSqlite` as an unknown task property.
+- #416 confirmed two Configuration Cache violations: execution-time `Task.project` access and serialization of a `Download` task reference.
+- Current script removes the `downloadSqliteTask` provider variable, declares `dependsOn "downloadSqlite"`, and uses configuration-time values for the archive and expected source metadata. Static inspection confirms the removed provider variable and no `project.` access in the verifier task action.
+- These changes remain **NOT EXECUTED**. No run exists for code commit `1b65213922405470864184a7cc84e6f8e3ff32b9`; latest branch runs remain #416 and #415 failures, followed by #414 success on an older source commit.
+- Workflow `420376046` is active. `.github/workflows/armv7a-ci.yml` has `workflow_dispatch` only. The available GitHub integration in this session exposes read and rerun operations but no workflow-dispatch operation. Rerunning #416 would test the old failing commit, so it is not a valid substitute.
+- Do not run a Release APK solely for this verifier. The intended validation is the existing instrumentation-only dispatch path with `run_knowledge_instrumentation=true`, once an authorized dispatch mechanism is available.
+
+**Persisted Android document URI grant — correction to earlier handoff assumptions**
+- Commits `4b17722fbeae7d40c8d59c37d11aa892c2eea5a5` and `2d324893014a41b83e0811f9a671c5258f1ccc36` briefly added a persisted read-grant release helper and called it after Knowledge source deletion.
+- Those changes were explicitly reverted by `e7e80ea9540029db941b78639d9360f42d52371f` (`Revert premature persisted URI permission release helper`) and `5c2ed28fe759198aa66b5fe8ba2987e05cf0a3d7` (`Revert premature Knowledge URI permission cleanup call`). The branch history confirms both revert commits are ancestors of the current HEAD.
+- Current `KnowledgePage` calls `takePersistableUriPermission(uri, FLAG_GRANT_READ_URI_PERMISSION)` for selected documents. Current `KnowledgeVM.deleteSource()` deletes the Knowledge row and any manual backing file, but does not release the imported document grant. `KnowledgeIngestionService` has no release helper at HEAD.
+- Other inspected flows include Assistant import and backup import via `OpenDocument`, and Chat attachment selection via `GetMultipleContents` / `OpenMultipleDocuments`; the inspected handlers read or copy content immediately and do not explicitly persist a grant. This is not yet a complete repository-wide inventory of all persisted-URI consumers.
+- Do not restore the reverted release helper yet. First establish whether the same URI grant can be shared by another persisted feature/source and define ownership/reference-count semantics. The current state may retain a stale persisted read grant after a Knowledge source is deleted; impact and safe cleanup remain open.
+
+**Workspace Knowledge lifecycle**
+- Existing unresolved contract remains: indexed Workspace sources may be intended snapshots, while UI/SAF/shell/SSH mutation paths do not all coordinate with Knowledge indexing. No broad lifecycle patch was made.
+- Keep remote SSH “missing” distinct from “unavailable”; never remove a source based solely on an unreachable backend.
+
+**Session result**
+- No application source code, workflow, signing, secrets, package identity, ABI, or dependency configuration changed in this continuation.
+- No Gradle task, unit test, instrumentation test, emulator run, APK build, or physical-device test was executed.
+- Decision remains **HOLD** pending successful remote execution of the SQLite verifier, unit tests, and the selected instrumentation suites.
