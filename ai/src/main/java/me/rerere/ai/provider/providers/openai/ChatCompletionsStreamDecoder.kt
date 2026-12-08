@@ -39,10 +39,13 @@ internal class ChatCompletionsStreamDecoder : StreamChunkDecoder {
         if (finished) return DecodeResult(completed = true)
         if (event.data == "[DONE]") return DecodeResult(finish(), completed = true)
 
+        // SSE data fields are joined with newlines by the event reader. Parse the
+        // complete event payload so pretty-printed JSON remains one valid object.
+        if (event.data.isBlank()) return DecodeResult()
+        val payload = json.parseToJsonElement(event.data.trim()).jsonObjectOrNull
+            ?: return DecodeResult()
+
         val chunks = buildList {
-            event.data.trim().split("\n").filter(String::isNotBlank).forEach { line ->
-                // 部分中转会在流中夹杂 `data: null` 之类的非对象行，直接跳过
-                val payload = json.parseToJsonElement(line).jsonObjectOrNull ?: return@forEach
                 payload["error"]?.let { throw it.parseErrorDetail() }
                 responseId = payload["id"]?.jsonPrimitive?.contentOrNull ?: responseId
                 responseModel = payload["model"]?.jsonPrimitive?.contentOrNull ?: responseModel
@@ -78,7 +81,6 @@ internal class ChatCompletionsStreamDecoder : StreamChunkDecoder {
                     choice["finish_reason"]?.jsonPrimitive?.contentOrNull?.let { finishReason = it }
                 }
                 parseUsage(payload["usage"] as? JsonObject)?.let { add(StreamChunk.Usage(it)) }
-            }
         }
         return DecodeResult(chunks)
     }
