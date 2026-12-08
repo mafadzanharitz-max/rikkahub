@@ -1050,3 +1050,39 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 
 **Next action**
 - Preserve #424 as the latest successful CI Release candidate. Before any new build, perform a focused static review of the current handoff and the SQLite malformed-legacy-node handling/data-loss implications. Physical runtime validation, if CHIEF approves it, must be limited to the actual J7 Prime using a safe install procedure; never request heavy work on the phone or Termux.
+
+
+## 2026-12-08 continuation — Preserve unreadable SQLite message nodes during conversation updates
+
+**Repository and implementation**
+- Official branch: `hardening/rootfs-transactional-install`.
+- Starting HEAD: `fe610a6608aa9ed1a80f2efa0baed69a8a3a6cec`.
+- Implementation commit: `c17980357173328ec2368cf17cb5cd53e855912a` — `fix: preserve unreadable conversation nodes on update`.
+- `ConversationRepository.updateConversation()` now reads existing message-node rows in pages inside the same Room transaction before deleting/replacing them.
+- Rows that still fail normal `UIMessage` JSON decoding are retained as original `MessageNodeEntity` values. Their raw `messages`, ID, and `selectIndex` are kept; only `nodeIndex` is reassigned after the readable nodes.
+- If any page cannot be read, the exception aborts the transaction before deletion. This is intentionally fail-closed.
+- Readable nodes are persisted from the latest in-memory conversation. Unreadable rows are appended after them because their original relative position cannot be reconstructed safely from the current in-memory model.
+- Duplicate IDs between readable and preserved rows, or mismatched conversation IDs, are rejected rather than allowing Room's REPLACE policy to overwrite a row.
+- Because preserved raw rows remain in `message_node`, the existing `hasFileReference()` SQL scan can continue to see attachment URLs contained in those rows.
+
+**Regression tests added**
+- `UnreadableMessageNodePreservationTest` covers raw JSON preservation, deterministic reindexing, preserving unreadable rows when no readable nodes remain, and rejecting ID collisions.
+- These tests have been added but have **not yet been executed**. No test pass is claimed.
+- The test exercises the pure entity-merging rule; it does not replace a Room/Android SQLite integration test.
+
+**Risks and limits**
+- This change protects unreadable rows from ordinary `updateConversation()` replacement. Explicit conversation deletion still removes its rows through the existing foreign-key cascade, as intended.
+- An unreadable node remains unavailable in the UI and is placed at the end of persisted node order. No deterministic reconstruction of its message JSON is attempted.
+- If reading an existing row fails (including an oversized/corrupt SQLite blob), the update now fails and rolls back rather than deleting data. This favors integrity over write availability.
+- Attachment preservation follows from the retained raw rows and existing substring query; it has not yet been verified against a real Android SQLite database.
+- No package ID, minSdk, ABI target, native dependency, signing material, secret, or workflow trigger was changed.
+
+**Validation status**
+- Static repository review and GitHub commit/branch verification completed.
+- JVM tests: added, not run.
+- Android Room/SQLite runtime: not verified.
+- Release APK / CI: not run; this source change has no workflow evidence yet.
+- Physical J7 Prime validation: not run.
+
+**Next action**
+- Run the focused JVM regression test and relevant full JVM test suite in the existing manual CI only when a meaningful verification run is authorized/needed. Inspect any failure logs before rerunning. Separately assess whether a lightweight Room database test can be run in the remote CI environment without emulator/instrumentation.
