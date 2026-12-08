@@ -3,7 +3,6 @@ name: RikkaHub J7 Prime ARMv7 Release
 on:
   # Build hanya boleh dijalankan secara eksplisit dari Actions.
   workflow_dispatch:
-    inputs:
 
 permissions:
   contents: read
