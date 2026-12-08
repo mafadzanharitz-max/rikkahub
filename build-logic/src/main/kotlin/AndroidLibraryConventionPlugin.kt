@@ -17,6 +17,10 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
             defaultConfig {
                 minSdk = 26
                 testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+                ndk {
+                    // Keep every convention-based Android library on the J7 Prime ARMv7 ABI.
+                    abiFilters += listOf("armeabi-v7a")
+                }
             }
 
             compileOptions {
