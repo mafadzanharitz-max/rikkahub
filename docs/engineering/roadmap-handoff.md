@@ -954,5 +954,5 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ### Risks and next verification
 
 - The mirror is a periodically synchronized third-party distribution endpoint with no SLA. Canonical Maven Central remains available as fallback; the mirror is not treated as a new dependency publisher.
-- If the mirror has not synchronized a newly published artifact, the canonical fallback should resolve it. If the mirror or fallback returns an error, inspect the full Gradle log and repository resolution order before changing configuration.
+- If the mirror returns 404 before module metadata is found, Gradle can continue to the canonical fallback. Gradle repository stickiness means an artifact already resolved from the mirror is not silently re-sourced from another repository if a later artifact lookup fails; inspect partial mirror state and full resolution logs before changing repository order.
 - Next step: validate the new init script through the existing manual Release workflow, then inspect its logs for mirror routing and verify the Release APK's ARMv7 ELF inventory and permanent signing certificate. Do not claim the fix is validated until that run completes.
