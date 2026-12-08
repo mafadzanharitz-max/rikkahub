@@ -436,6 +436,45 @@ class ResponseApiStreamDecoderTest {
     }
 
     @Test
+    fun `non streaming response without output item id leaves citation source identity unset`() {
+        val result = api.parseResponseOutput(buildJsonObject {
+            put("id", "resp_without_item_id")
+            put("model", "test-model")
+            put("status", "completed")
+            put("output", buildJsonArray {
+                add(buildJsonObject {
+                    put("type", "message")
+                    put("content", buildJsonArray {
+                        add(buildJsonObject {
+                            put("type", "output_text")
+                            put("text", "Read the docs")
+                            put("annotations", buildJsonArray {
+                                add(buildJsonObject {
+                                    put("type", "url_citation")
+                                    put("url", "https://example.com/docs")
+                                    put("title", "Docs")
+                                    put("start_index", 0)
+                                    put("end_index", 3)
+                                })
+                            })
+                        })
+                    })
+                })
+            })
+        })
+
+        val text = result.message.parts.filterIsInstance<UIMessagePart.Text>().single()
+        val citation = result.message.annotations
+            .filterIsInstance<me.rerere.ai.ui.UIMessageAnnotation.UrlCitation>().single()
+
+        assertEquals("Read the docs", text.text)
+        assertEquals(null, text.sourcePartId)
+        assertEquals("Docs", citation.title)
+        assertEquals("https://example.com/docs", citation.url)
+        assertEquals(null, citation.sourcePartId)
+    }
+
+    @Test
     fun `non streaming response should preserve url citations and ignore unsupported annotations`() {
         val result = api.parseResponseOutput(buildJsonObject {
             put("id", "resp_citations")
