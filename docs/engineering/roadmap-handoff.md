@@ -1109,3 +1109,34 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 
 **Next action**
 - Run the added JVM regression tests and the complete configured JVM test suite in the manual remote workflow when a workflow run can be started. Inspect the resulting reports/logs. Keep Android Room/SQLite integration and physical J7 Prime behavior explicitly unverified until tested on a suitable runtime.
+
+
+## 2026-12-09 continuation — Verify Build #425 and assess Room integration-test feasibility
+
+**Repository / workflow evidence**
+- Official branch: `hardening/rootfs-transactional-install`.
+- HEAD at this checkpoint: `fecd34f4b50f1a8d95bb2d91f7758d1c95117190` — `docs: record conversation data-path audit`.
+- Build #425: workflow run `48111258132`, event `workflow_dispatch`, completed `success` on the exact HEAD above.
+- Job `build-armv7a` completed successfully. The configured JVM unit-test command included `:app:testGithubDebugUnitTest` and unit-test tasks for the other project modules.
+- Full Gradle unit-test task: `BUILD SUCCESSFUL in 2m 26s`.
+- The downloaded diagnostic artifact confirms `UnreadableMessageNodePreservationTest`: 3 tests, 0 failures, 0 errors, 0 skipped. The app's `:app:testGithubDebugUnitTest` report contains 696 tests, 0 failures, 0 errors, 1 skipped. Across the diagnostic XML reports for all modules: 1,447 tests, 0 failures, 0 errors, 2 skipped.
+- Release APK assembly: `BUILD SUCCESSFUL in 5m 59s`.
+- Release APK path in CI: `app/build/outputs/apk/github/release/app-github-release.apk`; reported size 15.45 MiB.
+- APK validation accepted 13 native libraries as ELF32 little-endian ARMv7 (`EM_ARM`, `Tag_CPU_arch=10`; `libproot_loader.so` is intentionally `ET_EXEC`).
+- APK Signature Scheme v2 and the permanent release certificate check passed. Certificate SHA-256: `e03d78eb2eaffe01a278f6d755698065bea6030d7f7ca937ec556345de1b3987`.
+- Release artifact: `RikkaHub-3.3.0-ARMv7a-release`, ID `16191627674`, 15,304,306 bytes; uploaded ZIP SHA-256 `f9c14b560b0b241350d9338afb14caff0b1f2ff1186b4b07cff4b3895da9ea5d`; expires 2026-12-11T17:02:09Z.
+- Unit-test diagnostics artifact: ID `16190883749`, SHA-256 `dc4e05b91608c114099f2aa9d69b5a7a75633dd2459ee03a788c0b59860f18db`; expires 2026-12-15T16:56:08Z.
+
+**Room / SQLite integration-test feasibility review**
+- `AppDatabase` is schema version 38. Production `AppDatabaseFactory` constructs Room with Android `Context`, `RequerySQLiteOpenHelperFactory`, and a custom `libsimple` extension loaded from `applicationInfo.nativeLibraryDir`; its open callback creates message and Knowledge FTS tables.
+- `app/build.gradle.kts` currently places JUnit and coroutine-test in `testImplementation`, while `androidx.room:room-testing` is only in `androidTestImplementation`. No Robolectric dependency or host-JVM Room test setup is declared in the inspected app test configuration.
+- The current Release workflow runs JVM unit tests but no Android instrumentation/emulator tests. The new unreadable-node tests exercise the pure entity merge helper; they do not execute `ConversationRepository.updateConversation()`, a Room transaction, or Android SQLite.
+- Conclusion: a repository-level Room integration test is not available in the existing plain JVM test setup. It may be possible to add a dedicated Robolectric/test SQLite harness or an instrumentation test, but that requires a deliberate design for the custom SQLite extension/FTS callback and must not be presented as already verified. No such test harness was added in this checkpoint.
+
+**Validation boundary**
+- Build #425 proves the configured CI/JVM suite, Release packaging, ARMv7 ELF validation, and permanent signing checks passed on the recorded commit.
+- Android Room/SQLite runtime semantics and physical install-over/startup/data retention on Samsung Galaxy J7 Prime remain unverified for #425. Last physical runtime-confirmed baseline remains #414.
+- No application source, package identity, minSdk, ABI target, native dependency, signing material, secret, or workflow trigger was changed in this checkpoint.
+
+**Next action**
+- Design the smallest isolated test seam for the `updateConversation()` transaction that can run in remote CI without an emulator and without loading production-only native extensions. First verify whether the test can use Room with a standard test SQLite driver while preserving the transaction and DAO behavior under test; do not add dependencies or trigger another workflow until the design and cost are justified.
