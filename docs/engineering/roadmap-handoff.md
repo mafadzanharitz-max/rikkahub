@@ -1086,3 +1086,26 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 
 **Next action**
 - Run the focused JVM regression test and relevant full JVM test suite in the existing manual CI only when a meaningful verification run is authorized/needed. Inspect any failure logs before rerunning. Separately assess whether a lightweight Room database test can be run in the remote CI environment without emulator/instrumentation.
+
+
+## 2026-12-08 continuation — Audit message deletion, branching, favorites, attachments, and FTS
+
+**Verified call paths**
+- `ChatService.conversationStore.write()` persists normal session changes through `ConversationRepository.updateConversation()`. When node lists change, it computes removed IDs only from the loaded in-memory model and then requests favorite cleanup for those IDs.
+- `Conversation.deleteMessage()` and `Conversation.selectBranch()` operate only on nodes present in the in-memory `Conversation`. An unreadable persisted node is absent from that model; ordinary message deletion or branch selection therefore cannot directly target that row.
+- Explicit `deleteConversation()` intentionally removes node favorites and deletes the conversation; the `message_node` foreign key cascades its rows. This remains an explicit destructive user action, not an ordinary update.
+- `Conversation.fork()` copies only loaded nodes up to the selected message. An unreadable source node is omitted from the fork's history, but the source database row is not changed by forking.
+- Node favorites are stored separately using stable conversation/node IDs. Preserving the unreadable node's original ID keeps its favorite reference in the database; it remains unavailable in the loaded UI until the node can be decoded.
+- Attachment cleanup candidates are derived from `Conversation.files`, which traverses loaded in-memory nodes. Since an unreadable node is absent from that list, its hidden attachment URL does not become a deletion candidate merely because the conversation is updated. For candidate URLs found in readable nodes, `MessageNodeDAO.hasFileReference()` uses `instr(messages, encodedFileUrl)` across all persisted node rows; preserved raw JSON therefore remains visible to this guard.
+- `MessageFtsManager.indexConversation()` reconciles its index against loaded messages. Since unreadable nodes are absent from the model, their old FTS rows are removed as stale during the next index update. This affects searchability only; the raw `message_node` JSON row is retained.
+- `rebuildAllIndexes()` explicitly clears and rebuilds the FTS index from decodable in-memory nodes. Unreadable rows remain in `message_node` but cannot contribute to the rebuilt search index.
+
+**Audit conclusion**
+- No additional source patch was justified for ordinary deletion, favorite cleanup, or attachment cleanup after inspecting the call paths above.
+- Known functional limitation: unreadable nodes are hidden from conversation UI and forks; their FTS search entries are dropped on index reconciliation/rebuild. These are consequences of intentionally not fabricating message contents.
+- The raw attachment-reference guard is grounded in the SQL and data flow but has not been exercised with a real Android SQLite database.
+- Existing `MessageFtsManagerTest` is an Android instrumentation test under `app/src/androidTest`; the current Release workflow runs JVM unit tests and does not run emulator/instrumentation tests. No instrumentation test was executed.
+- No code changes, CI run, or APK build were made during this audit checkpoint.
+
+**Next action**
+- Run the added JVM regression tests and the complete configured JVM test suite in the manual remote workflow when a workflow run can be started. Inspect the resulting reports/logs. Keep Android Room/SQLite integration and physical J7 Prime behavior explicitly unverified until tested on a suitable runtime.
