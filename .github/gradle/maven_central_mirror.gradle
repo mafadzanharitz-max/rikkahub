@@ -1,0 +1,84 @@
+/*
+ * Reduce direct Maven Central traffic from hosted CI runners.
+ *
+ * Google documents this Cloud Storage Maven Central mirror for Gradle:
+ * https://docs.cloud.google.com/docs/buildpacks/java#configure_gradle
+ *
+ * The mirror is a periodically synchronized copy, not an official
+ * Google-supported product and has no SLA. Keep canonical Maven Central as
+ * the final fallback for artifacts that have not reached the mirror yet.
+ *
+ * This init script runs before settings evaluation for the root and included
+ * builds. It rewrites Maven Central repository URLs in-place, preserving
+ * repository order, and also covers repositories added by project scripts.
+ */
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+def central = ~/^https:\/\/(repo\.maven\.apache\.org|repo1\.maven\.org)\/maven2\/?/
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def fallback = 'mavenCentralBehindMirror'
+
+def addFallback = { repositories ->
+    repositories.maven {
+        name = fallback
+        url = 'https://repo.maven.apache.org/maven2/'
+    }
+}
+
+// Replace Central in-place and keep the canonical repository last.
+def routeCentralThroughMirror = { repositories ->
+    def hasFallback = false
+
+    // all() also observes repositories declared later by settings/build scripts.
+    repositories.all { repository ->
+        if (repository.name == fallback) {
+            return
+        }
+
+        if (repository instanceof MavenArtifactRepository) {
+            def originalUrl = repository.url.toString()
+            if (originalUrl =~ central) {
+                repository.url = originalUrl.replaceFirst(central, mirror)
+
+                if (!hasFallback) {
+                    hasFallback = true
+                    addFallback(repositories)
+                    return
+                }
+            }
+        }
+
+        // Keep Maven Central behind the mirror if another repository is added.
+        def fallbackRepository = repositories.findByName(fallback)
+        if (hasFallback && fallbackRepository != null &&
+                !repositories.last().is(fallbackRepository)) {
+            repositories.remove(fallbackRepository)
+            repositories.add(fallbackRepository)
+        }
+    }
+}
+
+// Cover buildscript, plugin and dependency repositories in every Gradle build.
+beforeSettings { settings ->
+    routeCentralThroughMirror(settings.buildscript.repositories)
+    routeCentralThroughMirror(settings.pluginManagement.repositories)
+    routeCentralThroughMirror(settings.dependencyResolutionManagement.repositories)
+}
+
+// The plugin portal may redirect uncached artifacts to Maven Central. If a
+// build has no explicit plugin repositories, put the mirror and fallback
+// before the default portal while leaving the portal itself intact.
+settingsEvaluated { settings ->
+    if (settings.pluginManagement.repositories.isEmpty()) {
+        settings.pluginManagement.repositories { repositories ->
+            repositories.maven { url = mirror }
+            addFallback(repositories)
+        }
+    }
+}
+
+// Catch repositories added at project scope, including buildscript handlers.
+allprojects { project ->
+    routeCentralThroughMirror(project.buildscript.repositories)
+    routeCentralThroughMirror(project.repositories)
+}

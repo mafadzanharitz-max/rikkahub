@@ -94,6 +94,16 @@ jobs:
         with:
           # Allow cache writes for trusted branch pushes; keep pull-request jobs read-only.
           cache-read-only: ${{ github.event_name == 'pull_request' }}
+      - name: Install Maven Central mirror routing
+        run: |
+          set -euo pipefail
+          GRADLE_USER_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$GRADLE_USER_HOME/init.d"
+          install -m 0644 .github/gradle/maven_central_mirror.gradle \
+            "$GRADLE_USER_HOME/init.d/maven_central_mirror.gradle"
+          test -s "$GRADLE_USER_HOME/init.d/maven_central_mirror.gradle"
+          echo "Maven Central mirror routing installed for Gradle settings and project repositories."
+
       - name: Create CI-only Google Services configuration
         run: |
           cat > app/google-services.json <<'JSON'
