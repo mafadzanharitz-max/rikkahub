@@ -24,7 +24,7 @@ interface ConversationMessageIndexer {
     suspend fun indexConversation(conversation: Conversation)
     suspend fun deleteConversation(conversationId: String)
     suspend fun deleteAll()
-    override suspend fun search(
+    suspend fun search(
         keyword: String,
         sort: MessageSearchSort = MessageSearchSort.RELEVANCE,
         assistantIds: Collection<String>? = null,
@@ -141,7 +141,7 @@ class MessageFtsManager(private val database: AppDatabase) : ConversationMessage
         db.execSQL("DELETE FROM message_fts_rowid")
     }
 
-    suspend fun search(
+    override suspend fun search(
         keyword: String,
         sort: MessageSearchSort,
         // 只搜这些助手的对话，null 表示不限
