@@ -676,14 +676,16 @@ class ResponseAPI(
 
                 "message" -> {
                     val content = output["content"]?.jsonArray ?: error("content not found")
-                    val itemId = output["id"]?.jsonPrimitive?.contentOrNull ?: "output_$outputIndex"
+                    val itemId = output["id"]?.jsonPrimitive?.contentOrNull
                     content.forEachIndexed { contentIndex, contentItem ->
                         val part = contentItem.jsonObject
                         val partType = part["type"]?.jsonPrimitive?.content ?: error("part type not found")
                         when (partType) {
                             "output_text" -> {
                                 val text = part["text"]?.jsonPrimitive?.content ?: error("text not found")
-                                val sourcePartId = "$itemId:text:$contentIndex"
+                                // Without the provider item ID, do not invent an identity that can collide
+                                // with another response step merged into the same assistant message.
+                                val sourcePartId = itemId?.let { "$it:text:$contentIndex" }
                                 parts.add(
                                     UIMessagePart.Text(
                                         text = text,
