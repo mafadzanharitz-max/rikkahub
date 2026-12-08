@@ -255,49 +255,9 @@ jobs:
           disable-linux-hw-accel: auto
           disable-animations: true
           script: |
-            set -eu
-            timeout 120 adb wait-for-device
-            BOOT_COMPLETED=0
-            attempt=0
-            while [ "$attempt" -lt 60 ]; do
-              BOOT_COMPLETED="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-              [ "$BOOT_COMPLETED" = "1" ] && break
-              attempt=$((attempt + 1))
-              sleep 2
-            done
-            if [ "$BOOT_COMPLETED" != "1" ]; then
-              echo "::error::Android emulator did not finish booting within 120 seconds."
-              exit 1
-            fi
-            ABI_LIST="$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
-            echo "Emulator ABI list: $ABI_LIST"
-            case "$ABI_LIST" in
-              *armeabi-v7a*) ;;
-              *) echo "::error::API 30 emulator does not expose ARMv7 compatibility"; exit 1 ;;
-            esac
-
-            # Preserve the actual instrumentation failure before the emulator action
-            # shuts the device down. The previous workflow uploaded only JVM test
-            # reports, which omitted Android instrumentation XML and native logcat.
-            set +e
-            ./gradlew :sqlite-android:connectedDebugAndroidTest --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
-            SQLITE_TEST_STATUS=$?
-            set -e
-            if [ "$SQLITE_TEST_STATUS" -ne 0 ]; then
-              mkdir -p "$GITHUB_WORKSPACE/sqlite-instrumentation-diagnostics"
-              adb logcat -d -v threadtime 2>/dev/null \
-                | grep -Ei 'AndroidRuntime|Instrumentation|TestRunner|SQLite|sqlite|simple|linker|dlopen|FATAL EXCEPTION|INSTRUMENTATION_STATUS|INSTRUMENTATION_RESULT' \
-                > "$GITHUB_WORKSPACE/sqlite-instrumentation-diagnostics/logcat-filtered.txt" || true
-              for report_dir in \
-                third_party/sqlite-android/build/reports/androidTests/connected/debug \
-                third_party/sqlite-android/build/outputs/androidTest-results/connected/debug; do
-                if [ -d "$report_dir" ]; then
-                  find "$report_dir" -type f -print
-                fi
-              done
-              exit "$SQLITE_TEST_STATUS"
-            fi
-
+            adb wait-for-device
+            ABI_LIST="$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"; echo "Emulator ABI list: $ABI_LIST"; echo "$ABI_LIST" | grep -q 'armeabi-v7a' || { echo "::error::API 30 emulator does not expose ARMv7 compatibility"; exit 1; }
+            ./gradlew :sqlite-android:connectedDebugAndroidTest --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g; SQLITE_TEST_STATUS=$?; if [ "$SQLITE_TEST_STATUS" -ne 0 ]; then mkdir -p "$GITHUB_WORKSPACE/sqlite-instrumentation-diagnostics"; adb logcat -d -v threadtime 2>/dev/null | grep -Ei 'AndroidRuntime|Instrumentation|TestRunner|SQLite|sqlite|simple|linker|dlopen|FATAL EXCEPTION|INSTRUMENTATION_STATUS|INSTRUMENTATION_RESULT' > "$GITHUB_WORKSPACE/sqlite-instrumentation-diagnostics/logcat-filtered.txt" || true; for report_dir in third_party/sqlite-android/build/reports/androidTests/connected/debug third_party/sqlite-android/build/outputs/androidTest-results/connected/debug; do if [ -d "$report_dir" ]; then find "$report_dir" -type f -print; fi; done; exit "$SQLITE_TEST_STATUS"; fi
             ./gradlew :app:connectedGithubDebugAndroidTest --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
       - name: Upload unit test diagnostics
         if: always()
