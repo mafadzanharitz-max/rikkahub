@@ -1017,3 +1017,36 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 
 **Next action**
 - Review the resulting commit diff, then perform one meaningful manual workflow validation when available. If JVM tests pass, inspect the remaining Release, ARMv7 ELF, and signing gates. Do not repeat a workflow without a new diagnostic reason.
+
+## 2026-12-08 continuation — Build #424 successful verification
+
+**Repository and workflow evidence**
+- Official branch: `hardening/rootfs-transactional-install`.
+- Branch HEAD verified: `7139ba59a1f9ed1a726abcee4a9b5912ffafd2eb`.
+- Corrective commit: `7139ba59a1f9ed1a726abcee4a9b5912ffafd2eb` — `fix: remove unsafe SQLite surrogate recovery heuristic`.
+- Build #424: [workflow run](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/48004241859), run ID `48004241859`, completed successfully on 2026-12-08.
+- Job `build-armv7a`, job ID `147266501037`, conclusion `success`.
+- All host prechecks, ARMv7 native build, JVM unit-test task, Release APK packaging, ELF validation, permanent signing-certificate validation, artifact upload, and cleanup steps completed successfully.
+- The JVM Gradle test task reported `BUILD SUCCESSFUL in 2m 24s`. The earlier #423 failure in `SurrogateUtilsTest` therefore no longer blocks this workflow; no claim is made about Android SQLite runtime behavior.
+
+**Release APK and validation**
+- APK path in CI: `app/build/outputs/apk/github/release/app-github-release.apk`.
+- Reported APK size: 15.45 MiB.
+- Strict APK validator accepted 13 native libraries: ELF32, little-endian, `EM_ARM`, `Tag_CPU_arch=10` (ARMv7); `libproot_loader.so` is intentionally `ET_EXEC`, other checked libraries `ET_DYN`.
+- APK Signature Scheme v2 verification passed.
+- Permanent signer certificate SHA-256 matched: `e03d78eb2eaffe01a278f6d755698065bea6030d7f7ca937ec556345de1b3987`.
+- Release artifact: [RikkaHub-3.3.0-ARMv7a-release](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/48004241859/artifacts/16143745218), artifact ID `16143745218`, 15,304,412 bytes.
+- Uploaded ZIP artifact SHA-256: `bfaf29e36d204557c5afc23851e01a33ffde039e2e1c213da9a560940a98bfd8`.
+- Artifact expiration reported by GitHub: 2026-12-11T06:50:41Z.
+- Unit-test diagnostics artifact: `armv7a-unit-test-diagnostics`, ID `16142846241`, SHA-256 `f6fcdcdef125fec3dd128077216d27a7d0cafd5a8ea080e3cc0e743fb67dbdae`.
+
+**Scope and remaining risks**
+- The #423 root-cause correction is now CI-verified, including JVM unit tests and a full ARMv7 Release package.
+- This is not proof of actual SQLite behavior on Android runtime; no Android instrumentation or emulator is run under the single-device policy.
+- Physical install/upgrade, startup, conversation-history integrity, and data retention on Samsung Galaxy J7 Prime remain unconfirmed for #424. Last user-confirmed physical baseline remains #414.
+- CI verifies the configured package/signing gates; the workflow did not report a package-ID regression. No independent physical install-over test was performed.
+- Non-blocking Gradle cache save messages indicated a cache key reservation conflict because another job may be creating that cache; the workflow still completed successfully and artifact upload succeeded. Do not rerun solely for this cache message.
+- No application source, package identity, minSdk, ABI target, native dependency set, signing material, secrets, or workflow trigger was changed by this verification checkpoint.
+
+**Next action**
+- Preserve #424 as the latest successful CI Release candidate. Before any new build, perform a focused static review of the current handoff and the SQLite malformed-legacy-node handling/data-loss implications. Physical runtime validation, if CHIEF approves it, must be limited to the actual J7 Prime using a safe install procedure; never request heavy work on the phone or Termux.
