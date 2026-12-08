@@ -956,3 +956,35 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - The mirror is a periodically synchronized third-party distribution endpoint with no SLA. Canonical Maven Central remains available as fallback; the mirror is not treated as a new dependency publisher.
 - If the mirror returns 404 before module metadata is found, Gradle can continue to the canonical fallback. Gradle repository stickiness means an artifact already resolved from the mirror is not silently re-sourced from another repository if a later artifact lookup fails; inspect partial mirror state and full resolution logs before changing repository order.
 - Next step: validate the new init script through the existing manual Release workflow, then inspect its logs for mirror routing and verify the Release APK's ARMv7 ELF inventory and permanent signing certificate. Do not claim the fix is validated until that run completes.
+
+
+## 2026-12-08 continuation — upstream fixes and OCR privacy mitigation
+
+**Repository state**
+- Official branch: `hardening/rootfs-transactional-install`.
+- Starting HEAD: `ccd257fc166f7a65c2d3c86c5d11b0d86e5384b9` (Build #422).
+- Implementation commit: `f53e9d5572bf495c9a85e1e479fd0282c865ad2e`.
+- Follow-up cleanup commit: `9f75bfbc3c777b5fb65744bb0cc9f17115037955`.
+- Current intended HEAD after cleanup: `9f75bfbc3c777b5fb65744bb0cc9f17115037955`.
+
+**Changes**
+- Added `SurrogateUtils.kt` to replace unpaired UTF-16 surrogate code units before persisting JSON text in SQLite.
+- Applied normalization to message-node JSON, chat-suggestion JSON, conversation-config JSON, FTS message text, and favorite metadata JSON.
+- Added a conservative legacy node decoder: normal decode first; then attempt repair only when exactly one possible quote/backslash surrogate-merge candidate exists. Ambiguous/unrecoverable nodes are skipped in memory only; the stored database row is not deleted or rewritten.
+- Google model discovery now skips entries with missing/invalid generation methods or missing/blank model IDs; display name falls back to model ID.
+- Volume-key listener now reads current display settings and inner padding using `rememberUpdatedState`.
+- Removed raw OCR result and local image URI from Logcat. Removed raw FTS search keyword logging.
+- Kept the stricter ARMv7 request-body redaction unchanged.
+- Added JVM regression tests: `SurrogateUtilsTest` and `GoogleModelListingTest`.
+- No package ID, minSdk, ABI filters, native dependencies, signing, secrets, or workflow trigger was changed.
+
+**Review notes / remaining risks**
+- The legacy SQLite repair is intentionally conservative because valid emoji such as U+1F45C can share low-surrogate values with a swallowed backslash. If multiple candidates are present, the decoder does not guess; that node may remain unavailable until a future dedicated recovery method is designed.
+- OCR cache still stores extracted text in the app-private cache directory as plaintext for up to three days. The raw Logcat exposure is removed, but at-rest cache encryption/retention is a separate privacy decision and has not been changed.
+- This workflow does not run Android instrumentation for the app database. JVM tests exercise the sanitizer and simulated conversion only; they do not prove Android SQLite's actual runtime behavior.
+- New tests and source changes have **NOT BEEN EXECUTED**. No Release APK, emulator, or physical device test has been run.
+- Build #422 remains the last successful CI run. Build #414 remains the last user-confirmed physical J7 Prime runtime baseline.
+
+**Next verification**
+- Re-fetch and inspect the complete diff at current HEAD, then run the existing manual CI once when authorized to execute a meaningful verification. Review the JVM test reports and any compile failures before considering a Release APK.
+- Do not claim SQLite Android runtime recovery is validated until an actual Android SQLite test is executed in a suitable remote environment.
