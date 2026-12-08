@@ -781,3 +781,39 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Official branch HEAD after the two commits: `3fe43ad4201999a3c5fa3b18c4c7cf381e150241`.
 - APK workflow remains manual-only. The connected GitHub tool surface has no workflow-dispatch operation; do not rerun #417 because it tests the pre-fix commit. A new manual dispatch on the current HEAD with `run_knowledge_instrumentation=true` is required to validate unit tests and the intended instrumentation suite. This consumes Actions minutes; it skips Release APK packaging/signing.
 - Release decision remains **HOLD** until the new run passes the unit tests and the selected Android instrumentation checks. No APK has been built in this continuation.
+
+## 2026-12-08 continuation — ARMv7a compatibility workflow #418 / SQLite instrumentation diagnostic gap
+
+**Workflow evidence**
+- Manual workflow #418: run ID `47975063989`, URL https://github.com/mafadzanharitz-max/rikkahub/actions/runs/47975063989.
+- Branch: `hardening/rootfs-transactional-install`; tested commit: `b877198a6b060dd6ef3aed46abbb93e4537f9af4`.
+- All host-side checks, native ARMv7 build, SQLite source/integrity checks, and the full JVM unit-test step passed.
+- API 30 x86_64 emulator booted and reported ABI list `x86_64,x86,arm64-v8a,armeabi-v7a,armeabi`.
+- Instrumentation APK compilation/packaging completed. The task `:sqlite-android:connectedDebugAndroidTest` then failed; the subsequent app Knowledge instrumentation and Release APK packaging were skipped.
+- Job ID: `147170333612`. Artifact `armv7a-unit-test-diagnostics`, ID `16129478752`, SHA-256 `973de4b5b17c30f5890a1cc74da79d3814fe55c99bf56e29c224e0454794cfc1`, expires 2026-12-15T03:04:59Z.
+- The artifact upload path included JVM test reports/results but omitted Android instrumentation reports and emulator logcat. The job log therefore reports only “There were failing tests” and does not expose the failed assertion or exception. The early ADB offline message was transient; emulator boot completed and the test task was reached.
+
+**Source-level inspection**
+- The failing instrumentation class is `third_party/sqlite-android/src/androidTest/java/io/requery/android/database/sqlite/SQLiteExtensionSecurityTest.java`.
+- Its single test `customExtensionLoadsWithoutExposingSqlLoadExtension()`:
+  1. expects `libsimple.so` in the instrumentation APK's `nativeLibraryDir`;
+  2. opens a database with `SQLiteCustomExtension`;
+  3. creates/inserts/queries an FTS5 table using tokenizer `simple`;
+  4. expects SQL `load_extension()` to remain unavailable; and
+  5. verifies the extension still works afterward.
+- The Android test source set explicitly packages `$rootDir/app/src/main/jniLibs`. The pinned native build overlay creates `app/src/main/jniLibs/armeabi-v7a/libsimple.so` from the checksum-locked `simple` source. The emulator ABI list alone does not prove that the library was extracted/loaded successfully through the emulator's ARM compatibility layer.
+- The native loader currently enables `SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION`, calls `sqlite3_load_extension()`, and disables the setting again. This code path is relevant to the assertion, but no exact failing assertion has been obtained. Do not patch native loader or test semantics speculatively.
+
+**Diagnostic workflow change**
+- Commit `4ac7748589dc9d06595b9189bf9f0f7930a82c39`: `ci: capture Android instrumentation failure diagnostics`.
+- Only `.github/workflows/armv7a-ci.yml` changed.
+- On SQLite instrumentation failure, the emulator script now captures filtered logcat before emulator shutdown and prints available instrumentation report paths.
+- Artifact upload now includes Android instrumentation reports/results for both SQLite and app tests, plus the captured SQLite diagnostics directory.
+- Workflow trigger remains `workflow_dispatch` only. No APK build is triggered by this commit.
+- The workflow change has been committed and its live file content/diff inspected. It has **not yet been executed**; YAML/action runtime validity and diagnostic collection remain unverified until a new manual run.
+
+**Decision and next action**
+- SQLite instrumentation root cause remains **UNKNOWN**; Release remains **HOLD**.
+- Do not rerun #418; it tested the prior workflow and omitted the needed diagnostics.
+- Next validation requires a new manual dispatch on the latest official branch HEAD with `run_knowledge_instrumentation=true`. Inspect the resulting instrumentation XML and filtered logcat before changing application/native code.
+- No app source, native source, ABI, dependency, signing, secrets, or package identity changed in this investigation. No APK was produced by #418.
