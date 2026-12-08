@@ -143,9 +143,9 @@ class MessageFtsManager(private val database: AppDatabase) : ConversationMessage
 
     suspend fun search(
         keyword: String,
-        sort: MessageSearchSort = MessageSearchSort.RELEVANCE,
+        sort: MessageSearchSort,
         // 只搜这些助手的对话，null 表示不限
-        assistantIds: Collection<String>? = null,
+        assistantIds: Collection<String>?,
     ): List<MessageSearchResult> = withContext(Dispatchers.IO) {
         val results = mutableListOf<MessageSearchResult>()
         if (assistantIds != null && assistantIds.isEmpty()) return@withContext results
