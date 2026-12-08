@@ -659,3 +659,35 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No application source, build configuration, workflow, signing, secrets, package identity, ABI, or dependency changes.
 - No test/build/workflow execution.
 - Decision remains **HOLD**.
+
+
+
+## 2026-12-08 continuation — Workspace Knowledge mutation-path audit
+
+**Repository verification**
+- Official branch endpoint confirms `hardening/rootfs-transactional-install` HEAD is `15506e861ba21b25a4d85df4c6ef85be8d7f2490`.
+- HEAD is the documentation checkpoint whose parent is `5421a2cacdca75d09da7e5077b474dba2d489a30`.
+- Current recent branch run list still ends at #416 (failure, `bd9637d0ab6bdd3df90e13dacde52e619c6cae5b`), #415 (failure, `8bb3ca8d8f3c41079a702d585e2c6ba44bc5c933`), and #414 (success on older source commit `4e89d9ce3d263726739ed2c1cdbc0efb2d26d311`). No run exists for the SQLite verifier fix commit `1b65213922405470864184a7cc84e6f8e3ff32b9` or later documentation commits.
+- Workflow `420376046` remains active. Manual-only dispatch is still the intended instrumentation validation route; no dispatch action is exposed by the connected GitHub tools.
+
+**Workspace mutation paths verified**
+- `WorkspaceDetailVM.indexFile()` explicitly indexes a selected file through `KnowledgeLifecycleCoordinator.indexWorkspaceFile()`.
+- `WorkspaceDetailVM.importFile()` imports through `WorkspaceRepository.importFile()` and then indexes supported knowledge file types through the coordinator.
+- `WorkspaceDetailVM.delete()` calls `KnowledgeLifecycleCoordinator.deleteWorkspaceFile()`, which deletes the backend file and its matching Knowledge path under the per-workspace mutex.
+- `KnowledgeLifecycleCoordinatorImpl.deleteWorkspaceFile()` coordinates the file deletion and Knowledge cleanup. `indexWorkspaceFile()` and `reindexSource()` use the same workspace mutex.
+- `WorkspaceRepository.writeText()`, `importFile()`, and `deleteFile()` are lower-level backend operations; the repository methods themselves do not update Knowledge. The current UI import/delete paths above add coordinator behavior at the caller.
+- `WorkspaceDocumentsProvider` is a separate Android SAF surface over the local workspace `filesDir`. Its `createDocument`, `deleteDocument`, `renameDocument`, `copyDocument`, and `moveDocument` methods mutate files directly and only notify the DocumentsProvider observers. They do not call the Knowledge lifecycle coordinator.
+- `openDocument()` returns a writable ParcelFileDescriptor according to the requested mode, so edits performed through an external SAF client can also bypass Knowledge coordination.
+- `WorkspaceDetailVM.executeTerminalCommand()` delegates arbitrary shell commands to `WorkspaceRepository.executeCommand()`; shell commands can modify workspace files outside the Knowledge coordinator. Workspace SSH editor only manages SSH connection configuration; remote workspace mutation is also possible through backend/shell tooling.
+
+**What is and is not established**
+- Confirmed: the SAF DocumentsProvider mutation routes and shell-command route can change workspace files without updating or deleting the corresponding Knowledge index.
+- Confirmed: Workspace Knowledge is explicitly user-indexed/re-indexed from the Workspace UI; the existing unit test `KnowledgeWorkspaceLifecycleTest` covers owner/scope/URI parsing and supported file extensions, not mutation synchronization semantics.
+- Not established: whether product semantics promise a live index or intentionally preserve an explicit point-in-time snapshot until the user re-indexes. No automatic content watcher or version contract was established in this audit.
+- Therefore, do not add automatic reindex/delete hooks yet. In particular, never delete a source merely because a remote SSH backend is unreachable. A correct design needs a documented snapshot-vs-live contract and must distinguish confirmed deletion from unavailable storage.
+
+**Next bounded work**
+1. Inspect UI strings, product docs, and Knowledge source presentation/actions for an explicit snapshot/live-index contract.
+2. If no contract exists, propose the smallest product-level rule before changing behavior: either explicitly label Knowledge as a manually refreshed snapshot, or coordinate mutations for all supported write surfaces (including SAF writable descriptors and shell/remote paths, which may require invalidation rather than synchronous reindex).
+3. Keep SQLite verifier execution **NOT EXECUTED** and release decision **HOLD** until the existing remote instrumentation/unit validation runs successfully.
+4. No app source, workflow, signing, secrets, package identity, ABI, or dependency configuration changed in this audit. No tests, instrumentation, Gradle tasks, emulator, or APK build were run.
