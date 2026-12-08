@@ -3,7 +3,7 @@
 **Versi:** 1.2  
 **Proyek:** RikkaHub ARMv7  
 **Repository:** `mafadzanharitz-max/rikkahub`  
-**Target:** Android ARMv7 (`armeabi-v7a`), minimum Android 8.1 / API 27  
+**Target permanen:** Samsung Galaxy J7 Prime, Android 8.1.0 / API 27, ARMv7 (`armeabi-v7a`)  
 **Pedoman metode:** [obra/superpowers](https://github.com/obra/superpowers)  
 **Status:** Adaptasi metode kerja; bukan instalasi plugin Superpowers.
 
@@ -303,3 +303,21 @@ Aturan komunikasi ini WAJIB dan berlaku pada seluruh percakapan, checkpoint, lap
 - Perlindungan perangkat CHIEF 😎 tetap mutlak: seluruh build, compile, instalasi dependensi, dan pengujian berat dilakukan di lingkungan remote; jangan membebani Samsung Android 8.1/Termux.
 
 **Keputusan CHIEF 😎:** instruksi lama yang mewajibkan seluruh roadmap diselesaikan dalam satu sesi atau satu paket/rilis dicabut. Pedoman kerja yang berlaku adalah pengerjaan bertahap, satu unit tugas per giliran, dengan checkpoint sebelum melanjutkan.
+
+
+## 17. Kunci target perangkat tunggal — keputusan permanen CHIEF 😎
+
+RikkaHub dikembangkan khusus untuk satu perangkat target:
+
+- **Perangkat:** Samsung Galaxy J7 Prime.
+- **Android:** 8.1.0 Oreo / API 27.
+- **ABI:** 32-bit ARMv7 / `armeabi-v7a`.
+- **Batas penerimaan produk:** hanya perangkat tersebut; tidak ada target arm64-v8a, x86, x86_64, atau perangkat Android lain.
+- **Validasi jarak jauh:** GitHub Actions diperbolehkan untuk pemeriksaan host, JVM unit tests, kompilasi native ARMv7, packaging, ELF, dan signing.
+- **Larangan pengujian:** jangan menjalankan emulator Android, virtual device, atau pengujian pada perangkat fisik lain. Instrumentation yang memerlukan Android runtime hanya boleh dijalankan pada J7 Prime dengan metode yang disetujui dan aman.
+- **Perlindungan perangkat:** jangan meminta CHIEF 😎 menjalankan build, compile, instalasi dependency, atau tes berat di HP/Termux.
+
+Konfigurasi ABI harus dikunci pada sumber Gradle, bukan hanya mengandalkan overlay CI. Periksa konfigurasi aplikasi, convention plugin seluruh Android library, modul native, SQLite/ndk-build, serta native libraries hasil packaging. Overlay ARMv7 yang dipin boleh tetap digunakan selama tidak memperluas ABI dan hasil akhirnya diverifikasi.
+
+Perubahan ini tidak mengizinkan perubahan application ID, signing, keystore, secrets, minSdk, atau data pengguna. Jangan menghapus dependency atau source native hanya karena dependency tersebut menyediakan binary untuk ABI lain; batasi ABI yang dibangun/dikemas tanpa merusak dependency ARMv7.
+
