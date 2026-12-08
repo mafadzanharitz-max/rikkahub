@@ -1140,3 +1140,39 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 
 **Next action**
 - Design the smallest isolated test seam for the `updateConversation()` transaction that can run in remote CI without an emulator and without loading production-only native extensions. First verify whether the test can use Room with a standard test SQLite driver while preserving the transaction and DAO behavior under test; do not add dependencies or trigger another workflow until the design and cost are justified.
+
+
+## 2026-12-09 continuation — Add Room repository integration tests for unreadable nodes
+
+**Implementation**
+- Added `ConversationMessageIndexer` as a narrow abstraction for the FTS side effects invoked by `ConversationRepository`. Production Koin wiring still resolves this interface to the existing singleton `MessageFtsManager`; no production indexing behavior was intentionally changed.
+- Added Robolectric 4.18 to app JVM test dependencies and enabled Android resources plus the Java 17 module-open flags documented by Robolectric.
+- Added `ConversationRepositoryRoomTest`, using an in-memory instance of the actual generated `AppDatabase` at simulated API 27. The test does not call `AppDatabaseFactory`, load `libsimple`, or create the production FTS tables; it injects a no-op indexer so the test isolates the repository/Room transaction path.
+- Test cases:
+  - An ordinary conversation metadata update retains the unreadable node's raw JSON, node ID, and select index, and confirms the row is still queryable after replacement.
+  - A forced SQLite delete failure aborts the Room transaction and leaves both conversation metadata and the original node row unchanged.
+
+**Scope and limitations**
+- This exercises Room-generated DAOs, the actual `ConversationRepository.updateConversation()`, SQLite table operations, and Room transaction rollback in the host JVM test process.
+- It does not exercise the production `RequerySQLiteOpenHelperFactory`, `libsimple` extension, custom FTS callbacks, Android 8.1 device SQLite implementation, or physical J7 Prime behavior.
+- Android's current Room testing guidance says Robolectric local unit tests are not recommended and points to Room KMP for host-JVM database tests. This repository's app module is currently Android-only and does not declare a Room KMP desktop test target. Robolectric is therefore a scoped interim test harness, not a claim of parity with the production Android database stack. See https://developer.android.com/training/data-storage/room/testing-db.
+- The current CI workflow remains manual-only (`workflow_dispatch`). No workflow dispatch capability is available through the connected GitHub actions in this session, so the new test has **not** been executed yet. No APK build has been requested or started.
+
+**Repository changes**
+- Commits:
+  - `3254635681eaac03f4125a3c80a43809be797846` — `test: cover conversation updates with Room on JVM`
+  - `8043e81d46d5074bb329cf5698495d559bd31d43` — `fix: inherit message indexer search defaults`
+  - `cbf24ba04e6d7ac25dc5878d192e10b9de21925c` — `fix: correct message indexer interface override`
+- Combined change from previous HEAD `e57a9e1f261121373ae4b9ccc184a8203ff46d6c`: six files changed; five modified and one new JVM test file.
+- No application ID, minSdk, ABI, native library, signing material, secrets, release workflow trigger, or APK artifact was changed.
+
+**Validation status**
+- GitHub branch and commit refs verified at `cbf24ba04e6d7ac25dc5878d192e10b9de21925c`.
+- Static source review completed for the interface, Koin binding, repository constructor, test setup, and Gradle test configuration.
+- Robolectric/Room tests: added, **not run**.
+- Full JVM suite: not run on this commit.
+- Release APK / CI: not run.
+- Physical J7 Prime: no additional action required; #425 remains the latest user-confirmed installed build.
+
+**Next action**
+- Run only the focused `:app:testGithubDebugUnitTest --tests me.rerere.rikkahub.data.repository.ConversationRepositoryRoomTest` task first in the manual remote CI, inspect the complete logs and XML report, then run the configured full JVM suite only if the focused task passes. Do not assemble an APK for this test-only change.
