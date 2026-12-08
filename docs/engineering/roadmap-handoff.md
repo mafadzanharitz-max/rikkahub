@@ -849,5 +849,5 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 **Validation and next action**
 - Commit diff and live workflow content were inspected. The workflow correction has **NOT YET BEEN EXECUTED**; shell/action runtime behavior and diagnostic capture remain unverified.
 - No application source, native source, ABI, dependency, signing, secrets, package identity, or APK workflow policy changed.
-- Next action: CHIEF 😎 manually dispatch the official branch HEAD `c573a8d6bbf6a0d1eb9b5d5ea1f3c54684550922` with `run_knowledge_instrumentation=true`. Then inspect whether the SQLite test actually runs; if it fails, read the newly uploaded instrumentation XML and filtered logcat before making any SQLite/native patch.
+- Next action: CHIEF 😎 manually dispatch the latest official branch HEAD at dispatch time with `run_knowledge_instrumentation=true`; the workflow correction is committed as `c573a8d6bbf6a0d1eb9b5d5ea1f3c54684550922`. Then inspect whether the SQLite test actually runs; if it fails, read the newly uploaded instrumentation XML and filtered logcat before making any SQLite/native patch.
 - Release decision remains **HOLD** until the selected instrumentation checks pass. Build #414 remains the latest user-confirmed device baseline.
