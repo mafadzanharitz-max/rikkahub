@@ -46,41 +46,41 @@ internal class ChatCompletionsStreamDecoder : StreamChunkDecoder {
             ?: return DecodeResult()
 
         val chunks = buildList {
-                payload["error"]?.let { throw it.parseErrorDetail() }
-                responseId = payload["id"]?.jsonPrimitive?.contentOrNull ?: responseId
-                responseModel = payload["model"]?.jsonPrimitive?.contentOrNull ?: responseModel
+            payload["error"]?.let { throw it.parseErrorDetail() }
+            responseId = payload["id"]?.jsonPrimitive?.contentOrNull ?: responseId
+            responseModel = payload["model"]?.jsonPrimitive?.contentOrNull ?: responseModel
 
-                payload["choices"]?.jsonArrayOrNull?.firstOrNull()?.jsonObjectOrNull?.let { choice ->
-                    (choice["delta"]?.jsonObjectOrNull ?: choice["message"]?.jsonObjectOrNull)?.let { message ->
-                        val messageWithoutTools = JsonObject(message.filterKeys { it != "tool_calls" })
-                        addAll(streamState.append(parseMessage(messageWithoutTools), responseId))
+            payload["choices"]?.jsonArrayOrNull?.firstOrNull()?.jsonObjectOrNull?.let { choice ->
+                (choice["delta"]?.jsonObjectOrNull ?: choice["message"]?.jsonObjectOrNull)?.let { message ->
+                    val messageWithoutTools = JsonObject(message.filterKeys { it != "tool_calls" })
+                    addAll(streamState.append(parseMessage(messageWithoutTools), responseId))
 
-                        message["tool_calls"]?.jsonArrayOrNull?.forEachIndexed { fallbackIndex, element ->
-                            val toolCall = element.jsonObjectOrNull ?: return@forEachIndexed
-                            val index = toolCall["index"]?.jsonPrimitive?.intOrNull ?: fallbackIndex
-                            val toolId = toolCall["id"]?.jsonPrimitive?.contentOrNull
-                                ?.also { toolIdsByIndex[index] = it }
-                                ?: toolIdsByIndex.getOrPut(index) {
-                                    "${responseId ?: "response"}:tool-$index"
-                                }
-                            val function = toolCall["function"]?.jsonObjectOrNull
-                            addAll(streamState.append(
-                                UIMessage(
-                                    role = MessageRole.ASSISTANT,
-                                    parts = listOf(UIMessagePart.Tool(
-                                        toolCallId = toolId,
-                                        toolName = function?.get("name")?.jsonPrimitive?.contentOrNull ?: "",
-                                        input = function?.get("arguments")?.jsonPrimitive?.contentOrNull ?: "",
-                                        output = emptyList(),
-                                    )),
-                                ),
-                                responseId,
-                            ))
-                        }
+                    message["tool_calls"]?.jsonArrayOrNull?.forEachIndexed { fallbackIndex, element ->
+                        val toolCall = element.jsonObjectOrNull ?: return@forEachIndexed
+                        val index = toolCall["index"]?.jsonPrimitive?.intOrNull ?: fallbackIndex
+                        val toolId = toolCall["id"]?.jsonPrimitive?.contentOrNull
+                            ?.also { toolIdsByIndex[index] = it }
+                            ?: toolIdsByIndex.getOrPut(index) {
+                                "${responseId ?: "response"}:tool-$index"
+                            }
+                        val function = toolCall["function"]?.jsonObjectOrNull
+                        addAll(streamState.append(
+                            UIMessage(
+                                role = MessageRole.ASSISTANT,
+                                parts = listOf(UIMessagePart.Tool(
+                                    toolCallId = toolId,
+                                    toolName = function?.get("name")?.jsonPrimitive?.contentOrNull ?: "",
+                                    input = function?.get("arguments")?.jsonPrimitive?.contentOrNull ?: "",
+                                    output = emptyList(),
+                                )),
+                            ),
+                            responseId,
+                        ))
                     }
-                    choice["finish_reason"]?.jsonPrimitive?.contentOrNull?.let { finishReason = it }
                 }
-                parseUsage(payload["usage"] as? JsonObject)?.let { add(StreamChunk.Usage(it)) }
+                choice["finish_reason"]?.jsonPrimitive?.contentOrNull?.let { finishReason = it }
+            }
+            parseUsage(payload["usage"] as? JsonObject)?.let { add(StreamChunk.Usage(it)) }
         }
         return DecodeResult(chunks)
     }
