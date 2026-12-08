@@ -851,3 +851,32 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No application source, native source, ABI, dependency, signing, secrets, package identity, or APK workflow policy changed.
 - Next action: CHIEF 😎 manually dispatch the latest official branch HEAD at dispatch time with `run_knowledge_instrumentation=true`; the workflow correction is committed as `c573a8d6bbf6a0d1eb9b5d5ea1f3c54684550922`. Then inspect whether the SQLite test actually runs; if it fails, read the newly uploaded instrumentation XML and filtered logcat before making any SQLite/native patch.
 - Release decision remains **HOLD** until the selected instrumentation checks pass. Build #414 remains the latest user-confirmed device baseline.
+
+
+## 2026-12-08 continuation — J7 Prime single-target CI and ABI lock
+
+**Repository state**
+- Official branch: `hardening/rootfs-transactional-install`.
+- HEAD at the start of this continuation: `098d6e712fe189aa5b7a7465fbb328e9ff202022`.
+- Repository API reports `fork=false`, `network_count=0`, and `forks_count=0`.
+- The workflow was changed to manual-only Release and the Android emulator/instrumentation execution path was removed in commit `098d6e712fe189aa5b7a7465fbb328e9ff202022`.
+
+**ABI findings and changes**
+- Before the change, `app/build.gradle.kts` declared `arm64-v8a` and `x86_64` in `defaultConfig.ndk.abiFilters` and the ABI split include list.
+- Commit `73fcb06d29b6bc1205b19487b0c3859d41326cff` restricts the app ABI filter to `armeabi-v7a` and removes the multi-ABI split block.
+- Commit `a0fb32b00ee63051c2b9251258a3dc4b0211ed6c` applies the same ABI filter in `AndroidLibraryConventionPlugin`, covering convention-based Android library modules including CMake-backed `:terminal` and `:workspace`.
+- The SQLite Android module already declares `abiFilters "armeabi-v7a"`; its `Application.mk` already declares `APP_ABI := armeabi-v7a`.
+- Commit `7b7144f6bc4e4113ed9e287bca66d19bb81ba9a0` removes an obsolete commented-out `arm64-v8a`/`x86_64` ABI example from `ai/build.gradle.kts`.
+- The pinned ARMv7 overlay remains in place. Its app/library scripts clear and reapply `armeabi-v7a`; no overlay or native dependency was removed.
+- Official Android documentation confirms `defaultConfig.ndk.abiFilters` controls which ABIs Gradle builds and packages. Source: https://developer.android.com/studio/projects/gradle-external-native-builds.
+
+**Validation state**
+- Static review confirms the app Gradle config, shared Android library convention, and SQLite ndk-build configuration now specify ARMv7 only.
+- The CMake modules `:terminal` and `:workspace` inherit the library convention plugin; no separate ABI override was needed in their module build files.
+- The emulator execution path is absent from the current workflow. JVM unit tests and compile-only Android test source compilation remain; no Android runtime instrumentation is run by CI.
+- No Gradle build, JVM tests, native compilation, APK packaging, emulator, or device test was run after these changes.
+- No APK was produced. Build #414 remains the latest confirmed physical J7 Prime baseline; release status remains **HOLD** until a Release workflow on the new HEAD passes and any required J7-only runtime validation is completed.
+- Application ID, minSdk, signing configuration, secrets, NDK pin, native source, and dependency versions were not changed.
+
+**Next action**
+- Perform a final focused static audit of all remaining active ABI declarations and packaging inputs, then inspect the complete diff. Do not start CI solely for this static configuration checkpoint. A Release workflow run is needed only when the next release validation is explicitly approved.
