@@ -1,9 +1,9 @@
 # RikkaHub Roadmap — Durable Engineering Handoff
 
-**Updated:** 2026-12-04  
+**Updated:** 2026-12-08  
 **Repository:** `mafadzanharitz-max/rikkahub`  
 **Official ARMv7 branch:** `hardening/rootfs-transactional-install`  
-**Verified starting HEAD:** `d97e86ccc4699124e521618e71394b957e8f824a`  
+**Verified starting HEAD:** `2e676e2c50b2f53bf74e061ce0500430b0baf4bb`  
 **Target:** `armeabi-v7a`, minimum Android API 27
 
 This file is a recovery checkpoint for continued engineering if a ChatGPT session hangs or ends. It is not a claim that the roadmap is complete.
@@ -14,7 +14,7 @@ This file is a recovery checkpoint for continued engineering if a ChatGPT sessio
 - The commit changes only `docs/engineering/skill.md` (+55 lines); it does not contain application implementation changes.
 - Branch protection is disabled (`protected: false`).
 - Repository `README.md` states that the project does not accept pull requests. Do not assume PR-based integration is appropriate; use the established official ARMv7 branch and inspect each direct commit carefully.
-- `.github/workflows/armv7a-ci.yml` runs on pushes to the official branch except Markdown and `docs/**` changes, or via manual dispatch.
+- `.github/workflows/armv7a-ci.yml` is manual-only (`workflow_dispatch`); commits and pushes do not automatically trigger APK builds.
 - The workflow runs Python CI validators, applies the pinned native overlay and RootFS patches, runs module JVM unit tests, builds the GitHub Release APK, validates ARMv7 ELF entries, and verifies APK v2 signing against the permanent certificate fingerprint.
 - Build #339 was previously verified successful on source commit `945388dc59270a53a250383746c774777af94bb3`; it is not a validation of application code after that commit.
 - No application source change or new CI run was created during the 2026-12-04 audit checkpoint.
@@ -914,3 +914,45 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Remaining unknowns: resolved external AAR contents before packaging, actual generated ARMv7 ELF outputs on current HEAD, and actual Release APK contents. These require the approved remote Release workflow; no claim is made that they have been validated.
 - Release remains **HOLD**. Build #414 remains the latest confirmed J7 Prime device baseline.
 - Next step: when release validation is authorized, manually dispatch the current branch's Release workflow, then inspect the run, APK native inventory/ELF report, package ID, signing certificate, and artifact checksum before deciding whether a J7 Prime install is warranted.
+
+
+## 2026-12-08 — Maven Central HTTP 429 resilience checkpoint
+
+**Verified branch:** `hardening/rootfs-transactional-install`  
+**Starting HEAD:** `b71422f00727cc7328c3438e0070e4d9c1a850ee`  
+**Implementation commit:** `2e676e2c50b2f53bf74e061ce0500430b0baf4bb`
+
+### Failure evidence — Run #421
+
+- Workflow run: [#421](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/47993844279), run ID `47993844279`.
+- Source commit: `b71422f00727cc7328c3438e0070e4d9c1a850ee`.
+- The Python/host checks, ARMv7 native build, and preceding unit-test step completed; the Release APK task failed during Android lint tool dependency resolution.
+- Maven Central returned HTTP 429 for `org.apache.groovy:groovy:4.0.29`, `org.jetbrains.kotlin:kotlin-reflect:2.2.10`, and `org.apache.httpcomponents:httpclient:4.5.6`.
+- The Gradle setup action cache was enabled. Logs report 9 cache entries restored (about 1,031 MB) and 7 saved (about 938 MB). The cache was not disabled; the missing Release lint dependencies still required remote resolution.
+- No APK or Release artifact was produced. This is an external dependency-resolution failure, not evidence of an ARMv7 source or ELF regression.
+
+### Research and decision
+
+- Sonatype's current 429 guidance says blocks are temporary and recommends reducing unnecessary Maven Central traffic through caching/repository managers; it explicitly warns that simply retrying harder can worsen overconsumption.
+- Google Cloud documentation describes a Cloud Storage mirror of Maven Central and provides a Gradle repository example. The mirror is periodically synchronized and is not an officially supported Google product; it has no SLA.
+- Gradle repository order and fallback behavior were reviewed. The implementation routes Maven Central URLs to the mirror first and retains canonical Maven Central as the last fallback for artifacts not yet present in the periodic mirror.
+- The init script is used instead of changing application dependencies, plugin versions, package identity, ABI, signing, or secrets.
+
+### Changes committed
+
+- Added `.github/gradle/maven_central_mirror.gradle`.
+  - Applies before settings evaluation for root and included builds.
+  - Covers settings buildscript, plugin management, dependency resolution management, project buildscript, and project repositories.
+  - Rewrites `repo.maven.apache.org` / `repo1.maven.org` Maven Central endpoints to the documented Google Cloud mirror.
+  - Adds canonical Maven Central as a final fallback and preserves the other repository ordering.
+- Updated `.github/workflows/armv7a-ci.yml` to install the init script into `GRADLE_USER_HOME/init.d` after Gradle cache setup and before the first Gradle invocation.
+- The workflow remains manual-only (`workflow_dispatch`); no APK build was triggered by this commit.
+- Implementation commit: `2e676e2c50b2f53bf74e061ce0500430b0baf4bb`.
+- The branch head was verified to match this commit after the update.
+- No Gradle build, JVM test, Release APK build, signing validation, or device test has run after this patch. The mirror routing is therefore implemented but not yet CI-verified.
+
+### Risks and next verification
+
+- The mirror is a periodically synchronized third-party distribution endpoint with no SLA. Canonical Maven Central remains available as fallback; the mirror is not treated as a new dependency publisher.
+- If the mirror has not synchronized a newly published artifact, the canonical fallback should resolve it. If the mirror or fallback returns an error, inspect the full Gradle log and repository resolution order before changing configuration.
+- Next step: validate the new init script through the existing manual Release workflow, then inspect its logs for mirror routing and verify the Release APK's ARMv7 ELF inventory and permanent signing certificate. Do not claim the fix is validated until that run completes.
