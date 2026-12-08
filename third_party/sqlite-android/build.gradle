@@ -53,6 +53,12 @@ ext {
     sqliteSourceSha3_256 = "9145255e83da6529e70121ee4d7a4c88fe83ca4511da0c9ed13d10842df36782"
 }
 
+// Capture immutable configuration values before task execution. Task actions must not access Project.
+def sqliteDistributionUrl = ext.sqliteDistributionUrl
+def sqliteArchiveFile = file("src/main/jni/sqlite.zip")
+def sqliteSourcePathInArchive = ext.sqliteSourcePathInArchive
+def sqliteSourceSha3_256 = ext.sqliteSourceSha3_256
+
 def verifySqliteArchive = { File archiveFile, String expectedSha3 ->
     if (!archiveFile.isFile()) {
         throw new GradleException("SQLite source archive not found: ${archiveFile}")
@@ -64,14 +70,14 @@ def verifySqliteArchive = { File archiveFile, String expectedSha3 ->
         def entries = archive.entries()
         while (entries.hasMoreElements()) {
             def entry = entries.nextElement()
-            if (!entry.isDirectory() && entry.name == project.sqliteSourcePathInArchive) {
+            if (!entry.isDirectory() && entry.name == sqliteSourcePathInArchive) {
                 sourceEntries.add(entry)
             }
         }
 
         if (sourceEntries.size() != 1) {
             throw new GradleException(
-                "Expected exactly one ${project.sqliteSourcePathInArchive} entry, found ${sourceEntries.size()}."
+                "Expected exactly one ${sqliteSourcePathInArchive} entry, found ${sourceEntries.size()}."
             )
         }
 
@@ -96,8 +102,8 @@ def verifySqliteArchive = { File archiveFile, String expectedSha3 ->
 }
 
 tasks.register("downloadSqlite", Download) {
-    src project.sqliteDistributionUrl
-    dest "src/main/jni/sqlite.zip"
+    src sqliteDistributionUrl
+    dest sqliteArchiveFile
 }
 
 def downloadSqliteTask = tasks.named("downloadSqlite", Download)
@@ -105,8 +111,7 @@ def downloadSqliteTask = tasks.named("downloadSqlite", Download)
 tasks.register("verifySqliteSource") {
     dependsOn downloadSqliteTask
     doLast {
-        def archiveFile = downloadSqliteTask.get().dest
-        def actualSha3 = verifySqliteArchive(archiveFile, project.sqliteSourceSha3_256)
+        def actualSha3 = verifySqliteArchive(sqliteArchiveFile, sqliteSourceSha3_256)
         logger.lifecycle("Verified SQLite 3.50.4 sqlite3.c SHA3-256: ${actualSha3}")
     }
 }
@@ -142,10 +147,10 @@ tasks.register("testSqliteIntegrityVerifier") {
         byte[] fixtureSource = "SQLite integrity verifier fixture".getBytes("UTF-8")
         def fixtureHash = java.security.MessageDigest.getInstance("SHA3-256")
             .digest(fixtureSource).collect { String.format("%02x", it & 0xff) }.join()
-        def validArchive = createArchive("valid.zip", [[project.sqliteSourcePathInArchive, fixtureSource]])
+        def validArchive = createArchive("valid.zip", [[sqliteSourcePathInArchive, fixtureSource]])
         assert verifySqliteArchive(validArchive, fixtureHash) == fixtureHash
 
-        def mismatchArchive = createArchive("mismatch.zip", [[project.sqliteSourcePathInArchive, fixtureSource]])
+        def mismatchArchive = createArchive("mismatch.zip", [[sqliteSourcePathInArchive, fixtureSource]])
         expectRejected(mismatchArchive, "0" * 64, "SHA3-256 mismatch")
 
         def missingEntryArchive = createArchive("missing-entry.zip", [["unexpected/sqlite3.c", fixtureSource]])
@@ -158,7 +163,7 @@ tasks.register("testSqliteIntegrityVerifier") {
 
 tasks.register("installSqlite", Copy) {
     dependsOn verifySqliteSource
-    from zipTree(downloadSqlite.dest).matching {
+    from zipTree(sqliteArchiveFile).matching {
         include "*/sqlite3.*"
         eachFile { it.setPath(it.getName()) }
     }
