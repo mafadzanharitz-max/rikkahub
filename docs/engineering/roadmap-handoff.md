@@ -549,3 +549,32 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 **Next decision required before a broader patch**
 - Define whether an indexed Workspace source is a retained snapshot that remains available after an external shell/tool deletion, or whether confirmed deletion of its backing file must invalidate the Knowledge source.
 - Once that contract is explicit, design the remote-safe reconciliation/deletion protocol and add process-interruption plus unavailable-SSH regression tests before implementation.
+
+
+## 2026-12-08 continuation — SQLite verifier configuration-cache failure
+
+**Workflow failure evidence**
+- Run `47808386984` (commit `8bb3ca8`): `:sqlite-android:verifySqliteSource` failed because the task action tried to resolve `downloadSqlite` as a task property (`Could not get unknown property 'downloadSqlite'`).
+- Run `47809038660` (commit `bd9637d`): the same task failed because it accessed `Task.project` at execution time, which Gradle rejects with the configuration cache enabled.
+- In both runs, the preceding host-side Python checks, SDK/NDK setup, native ARMv7 compilation, and signing-key validation steps completed successfully. Unit tests did not complete; instrumentation and Release packaging were skipped.
+- The failures are independent of the Kotlin Knowledge/citation changes. The failing task is the SQLite source-integrity verifier in `third_party/sqlite-android/build.gradle`.
+
+**Correction committed**
+- Commit: `d69d41ec88e53da3d3f67986d63f4a16689b24ca` — `fix(sqlite): make source verification configuration-cache safe`.
+- Captured the distribution URL, archive File, source path and expected SHA3-256 as configuration-time values.
+- Removed execution-time `Project` access from the verifier helper and synthetic-fixture test task.
+- Removed execution-time resolution of the Download task's `dest`; download, verification and extraction now share the same captured archive File.
+- Existing SQLite version, official source-file SHA3-256, NDK, ABI, JNI build flags and dependencies were not changed.
+
+**Verification and limits**
+- Live branch: `hardening/rootfs-transactional-install`.
+- Latest HEAD at this documentation update: `d69d41ec88e53da3d3f67986d63f4a16689b24ca`.
+- Changed source file: `third_party/sqlite-android/build.gradle`; blob SHA: `bebf63acbc3a72d1c7c68ad7f4a53b7c527668d2`.
+- GitHub reports no push-triggered or workflow-dispatch runs for the fix commit. No test, Gradle task, instrumentation run, emulator, or APK build has been executed after the correction.
+- The existing ARMv7 workflow already includes `:sqlite-android:testSqliteIntegrityVerifier` in its unit-test task list. A future manual validation should exercise the existing workflow path; do not trigger a Release APK build solely to test this fix.
+- The fix is source-reviewed but remains **NOT EXECUTED** until the existing remote workflow runs successfully.
+
+**Next bounded actions**
+1. Run the existing instrumentation-only `workflow_dispatch` path when an authorized GitHub Actions dispatch mechanism is available; it skips Release signing, APK packaging, ELF/signature validation and Release artifact upload.
+2. Inspect the complete log and verify `verifySqliteSource`, `testSqliteIntegrityVerifier`, all unit tests, and both Android instrumentation suites complete.
+3. Keep the Workspace Knowledge stale-index contract and imported-document URI-grant ownership review open; do not make a broad lifecycle patch without resolving those semantics.
