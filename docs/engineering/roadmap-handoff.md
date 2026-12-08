@@ -749,3 +749,35 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No application source, Gradle build logic, workflow, signing, or secrets were changed in this review.
 - No CI run was started, no APK was built, and no local device/Termux work was requested.
 - Next action: restore a supported, explicit workflow-dispatch path for the current branch/commit, or have CHIEF 😎 initiate the manual `workflow_dispatch` with `run_knowledge_instrumentation=true`; then inspect the full new run log before making any further build-logic patch. If the new run reports script-object capture, replace the helper closure with a static helper/dedicated task implementation and add the regression check before another execution.
+
+
+## 2026-12-08 continuation — ARMv7a compatibility workflow #417 / OpenAI SSE parser failure
+
+**Workflow evidence**
+- Manual workflow #417: run ID `47969042408`, URL https://github.com/mafadzanharitz-max/rikkahub/actions/runs/47969042408.
+- Branch: `hardening/rootfs-transactional-install`; tested HEAD: `025c5ef054494be81200dae0fed594dc16322fb9`.
+- Job `build-armv7a` failed at step `Run unit tests (Debug variants)`; 333/335 tests in module `ai` passed. All prior host-side validation, native ARMv7 build, and SQLite integrity steps passed.
+- `downloadSqlite`, `verifySqliteSource`, `installSqlite`, and `testSqliteIntegrityVerifier` completed successfully. The previous Configuration Cache failures were not reproduced in this run.
+- Knowledge/SQLite Android instrumentation and Release APK packaging were skipped because the unit-test step failed. No APK artifact was produced.
+- Diagnostic artifact: `armv7a-unit-test-diagnostics`, artifact ID `16126994093`, SHA-256 `f78777438a35e51ab8f6ff3a7d4399cb8ebc191db21f21811c76c60d5a7d6ebd`, expires 2026-12-15T02:16:17Z.
+
+**Exact failure and root cause**
+- Both failures are in `ChatCompletionsStreamDecoderNullTest`:
+  - `explicit null fields from compatible relays do not break decoding`
+  - `unsupported and malformed annotations are ignored while valid citations retain offsets`
+- XML stack traces identify `ChatCompletionsStreamDecoder.accept()` at the JSON parsing line. The exception says `Expected end of the object '}', but had 'EOF' instead`, with input `{`.
+- The decoder split `SseEvent.data` by every newline and attempted to parse each line separately. The tests supplied pretty-printed JSON event payloads, so the first fragment was only `{`.
+- This is inconsistent with the repository SSE reader: `ServerSentEventReader` appends newline characters between multiple `data:` fields and sends the complete joined string in one `SseEvent`. Newlines inside a JSON event payload are valid JSON whitespace and must not be treated as separate JSON documents.
+- The earlier hypothesis that explicit null fields or malformed citation shapes caused these failures was incorrect; the XML pinpoints the failure before field decoding.
+
+**Patch applied**
+- Commit `f70a27f7e5048dc6c2dc9020511003737ac3ea78`: `ChatCompletionsStreamDecoder.accept()` now parses the complete trimmed `event.data` once, returns an empty result for blank or non-object payloads (including standalone `null`), and preserves the existing `[DONE]` handling.
+- Follow-up formatting commit `3fe43ad4201999a3c5fa3b18c4c7cf381e150241` normalizes the `buildList` block indentation.
+- The existing two regression tests already contain pretty-printed multi-line payloads and a standalone `null` event, so they directly cover the behavior fixed. No test source was changed.
+- Static diff review confirms the patch is confined to the OpenAI Chat Completions stream decoder. No package identity, signing, ABI, dependency, SQLite version/checksum, or workflow configuration was changed.
+
+**Validation state and next action**
+- The patch has **NOT BEEN EXECUTED** in unit tests or CI yet. Passing the pre-patch SQLite checks does not validate this parser fix.
+- Official branch HEAD after the two commits: `3fe43ad4201999a3c5fa3b18c4c7cf381e150241`.
+- APK workflow remains manual-only. The connected GitHub tool surface has no workflow-dispatch operation; do not rerun #417 because it tests the pre-fix commit. A new manual dispatch on the current HEAD with `run_knowledge_instrumentation=true` is required to validate unit tests and the intended instrumentation suite. This consumes Actions minutes; it skips Release APK packaging/signing.
+- Release decision remains **HOLD** until the new run passes the unit tests and the selected Android instrumentation checks. No APK has been built in this continuation.
