@@ -721,3 +721,31 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No application source change is justified by this audit alone. Do not patch automatic invalidation/reindexing without a product decision and tests for all mutation surfaces.
 - SQLite verifier fix remains **NOT EXECUTED**; release decision remains **HOLD** pending remote validation.
 - No tests, instrumentation, Gradle tasks, emulator, or APK build were run in this review.
+
+
+
+## 2026-12-08 continuation — SQLite verifier post-fix review
+
+**Live repository and workflow**
+- Official branch: `hardening/rootfs-transactional-install`.
+- HEAD at review start: `ce160fd603313b865aa21038da59cdf1b224daf6`.
+- Current workflow `.github/workflows/armv7a-ci.yml` declares `workflow_dispatch` only. The optional `run_knowledge_instrumentation` input enables SQLite + Knowledge instrumentation and skips permanent signing and Release APK packaging; the common unit-test step still runs first.
+- The connected GitHub tool surface exposes workflow-run reads and reruns, but no workflow-dispatch action. Browser connector remains read-only in this context. Do not use an old run as a substitute for dispatching the current commit.
+- Latest run remains #416 (run ID `47809038660`), failed on old commit `bd9637d0ab6bdd3df90e13dacde52e619c6cae5b`. Its job log confirms the old defects: execution-time `Task.project` access at line 109 and a captured `Download` task object in configuration-cache state. The run completed host-side Python checks, native build, and signing setup, but unit tests failed before instrumentation and Release packaging.
+- Current HEAD is five commits ahead of SQLite fix `1b65213922405470864184a7cc84e6f8e3ff32b9`, with the compare showing only `docs/engineering/roadmap-handoff.md` changed in those five commits. Thus the SQLite source fix is present and was not subsequently modified.
+
+**Current static review of `third_party/sqlite-android/build.gradle`**
+- The current verifier captures URL, archive File, source entry path, and expected SHA3-256 before task execution.
+- `verifySqliteSource` uses `dependsOn "downloadSqlite"`; no provider/task instance is dereferenced from another task action.
+- `testSqliteIntegrityVerifier` exercises the same production verifier against valid archive, hash mismatch, missing entry, and missing archive fixtures.
+- No SQLite version, source checksum, NDK version, ABI filter, JNI flags, dependency, signing, package identity, or workflow trigger change was made by the verifier fixes.
+- **Unverified configuration-cache risk:** the verifier helper is currently a top-level Groovy closure referenced from task actions, and it itself references a script-level source-path variable. Gradle's Configuration Cache requirements warn that task actions must not capture script/Project state; the official troubleshooting guide specifically identifies Groovy/Kotlin closures that capture script-level references. The present source shape may therefore produce a further serialization problem even after the two previously observed defects are removed. This is a static risk, not a reproduced failure. Do not label it a confirmed blocker without a new report.
+- A possible robust design is a static, self-contained verifier helper (or a dedicated task type) with explicit File/String arguments, while each task captures only immutable values in its task configuration block. Do not implement this speculatively before deciding how to validate it; the existing CI execution path is currently unavailable from the connected tool surface.
+
+**Decision**
+- SQLite verifier remains **NOT EXECUTED** on the current fixed source.
+- Unit tests, Android instrumentation, and Release packaging remain **NOT VERIFIED** for the current HEAD.
+- Overall Release decision remains **HOLD**.
+- No application source, Gradle build logic, workflow, signing, or secrets were changed in this review.
+- No CI run was started, no APK was built, and no local device/Termux work was requested.
+- Next action: restore a supported, explicit workflow-dispatch path for the current branch/commit, or have CHIEF 😎 initiate the manual `workflow_dispatch` with `run_knowledge_instrumentation=true`; then inspect the full new run log before making any further build-logic patch. If the new run reports script-object capture, replace the helper closure with a static helper/dedicated task implementation and add the regression check before another execution.
