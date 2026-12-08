@@ -965,7 +965,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Starting HEAD: `ccd257fc166f7a65c2d3c86c5d11b0d86e5384b9` (Build #422).
 - Implementation commit: `f53e9d5572bf495c9a85e1e479fd0282c865ad2e`.
 - Follow-up cleanup commit: `9f75bfbc3c777b5fb65744bb0cc9f17115037955`.
-- Current intended HEAD after cleanup: `9f75bfbc3c777b5fb65744bb0cc9f17115037955`.
+- Source-code cleanup commit before the handoff update: `9f75bfbc3c777b5fb65744bb0cc9f17115037955`.
 
 **Changes**
 - Added `SurrogateUtils.kt` to replace unpaired UTF-16 surrogate code units before persisting JSON text in SQLite.
