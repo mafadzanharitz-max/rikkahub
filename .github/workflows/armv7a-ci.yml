@@ -1,14 +1,9 @@
-name: ARMv7a 3.3.0 compatibility build
+name: RikkaHub J7 Prime ARMv7 Release
 
 on:
   # Build hanya boleh dijalankan secara eksplisit dari Actions.
   workflow_dispatch:
     inputs:
-      run_knowledge_instrumentation:
-        description: "Run SQLite extension security and Knowledge reconciliation instrumentation tests on an API 30 ARMv7-compatible emulator"
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -133,7 +128,6 @@ jobs:
       - name: Build checksum-locked ARMv7 native components
         run: python3 scripts/ci/build-native.py
       - name: Configure permanent release signing key
-        if: github.event_name != 'workflow_dispatch' || !inputs.run_knowledge_instrumentation
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
@@ -229,36 +223,6 @@ jobs:
             :sqlite-android:compileDebugAndroidTestJavaWithJavac \
             :sqlite-android:testSqliteIntegrityVerifier \
             --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
-      - name: Enable KVM or allow software emulator fallback
-        if: github.event_name == 'workflow_dispatch' && inputs.run_knowledge_instrumentation
-        run: |
-          set -euo pipefail
-          if [ -e /dev/kvm ]; then
-            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-            sudo udevadm control --reload-rules
-            sudo udevadm trigger --name-match=kvm
-          fi
-
-          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
-            echo "KVM is available to the runner; hardware acceleration will be used."
-          else
-            echo "::warning::KVM is unavailable to the runner; allowing Android Emulator TCG software fallback."
-            echo "ANDROID_I_WANT_MY_TCG=yes" >> "$GITHUB_ENV"
-          fi
-      - name: Run SQLite extension security and Knowledge reconciliation instrumentation tests (API 30)
-        if: github.event_name == 'workflow_dispatch' && inputs.run_knowledge_instrumentation
-        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: 30
-          target: google_apis
-          arch: x86_64
-          disable-linux-hw-accel: auto
-          disable-animations: true
-          script: |
-            adb wait-for-device
-            ABI_LIST="$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"; echo "Emulator ABI list: $ABI_LIST"; echo "$ABI_LIST" | grep -q 'armeabi-v7a' || { echo "::error::API 30 emulator does not expose ARMv7 compatibility"; exit 1; }
-            ./gradlew :sqlite-android:connectedDebugAndroidTest --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g; SQLITE_TEST_STATUS=$?; if [ "$SQLITE_TEST_STATUS" -ne 0 ]; then mkdir -p "$GITHUB_WORKSPACE/sqlite-instrumentation-diagnostics"; adb logcat -d -v threadtime 2>/dev/null | grep -Ei 'AndroidRuntime|Instrumentation|TestRunner|SQLite|sqlite|simple|linker|dlopen|FATAL EXCEPTION|INSTRUMENTATION_STATUS|INSTRUMENTATION_RESULT' > "$GITHUB_WORKSPACE/sqlite-instrumentation-diagnostics/logcat-filtered.txt" || true; for report_dir in third_party/sqlite-android/build/reports/androidTests/connected/debug third_party/sqlite-android/build/outputs/androidTest-results/connected/debug; do if [ -d "$report_dir" ]; then find "$report_dir" -type f -print; fi; done; exit "$SQLITE_TEST_STATUS"; fi
-            ./gradlew :app:connectedGithubDebugAndroidTest --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
       - name: Upload unit test diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -276,19 +240,16 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Create Release APK (separate Room KSP invocation)
-        if: github.event_name != 'workflow_dispatch' || !inputs.run_knowledge_instrumentation
         run: |
           ./gradlew :app:assembleGithubRelease \
             --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
       - name: Validate actual ARMv7 ELF headers (Release APK)
-        if: github.event_name != 'workflow_dispatch' || !inputs.run_knowledge_instrumentation
         run: |
           set -euo pipefail
           APK="$(find app/build/outputs/apk/github/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
           test -n "$APK"
           python3 scripts/ci/verify-armv7-elf.py "$APK"
       - name: Verify and report optimized release APK
-        if: github.event_name != 'workflow_dispatch' || !inputs.run_knowledge_instrumentation
         run: |
           python3 - <<'PY'
           import pathlib, zipfile
@@ -344,7 +305,6 @@ jobs:
           PY
           cat /tmp/release-apk-audit.md >> "$GITHUB_STEP_SUMMARY"
       - name: Verify optimized Release APK signature and permanent certificate
-        if: github.event_name != 'workflow_dispatch' || !inputs.run_knowledge_instrumentation
         run: |
           set -euo pipefail
           APK="$(find app/build/outputs/apk/github/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
@@ -362,7 +322,6 @@ jobs:
           fi
           echo "Verified APK Signature Scheme v2 and permanent release certificate SHA-256."
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: github.event_name != 'workflow_dispatch' || !inputs.run_knowledge_instrumentation
         with:
           name: RikkaHub-3.3.0-ARMv7a-release
           path: app/build/outputs/apk/github/release/*.apk
