@@ -596,7 +596,7 @@ class ResponseAPI(
         val parts = arrayListOf<UIMessagePart>()
         val annotations = arrayListOf<UIMessageAnnotation>()
 
-        outputs.forEachIndexed { outputIndex, outputItem ->
+        outputs.forEach { outputItem ->
             val output = outputItem.jsonObject
             val type = output["type"]?.jsonPrimitive?.content ?: error("output type not found")
             when (type) {
