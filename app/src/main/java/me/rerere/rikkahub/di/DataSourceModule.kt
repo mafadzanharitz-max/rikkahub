@@ -29,6 +29,7 @@ import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.AppDatabaseFactory
 import me.rerere.rikkahub.data.db.fts.MessageFtsManager
+import me.rerere.rikkahub.data.db.fts.ConversationMessageIndexer
 import me.rerere.rikkahub.data.repository.KnowledgeIngestionService
 import me.rerere.rikkahub.data.repository.KnowledgeEmbeddingService
 import me.rerere.rikkahub.data.repository.KnowledgeLifecycleCoordinator
@@ -142,6 +143,8 @@ val dataSourceModule = module {
     single {
         MessageFtsManager(get())
     }
+
+    single<ConversationMessageIndexer> { get<MessageFtsManager>() }
 
     single { KnowledgeEmbeddingService(providerManager = get(), settingsStore = get()) }
 
