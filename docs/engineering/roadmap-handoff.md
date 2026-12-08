@@ -622,3 +622,40 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No application source code, workflow, signing, secrets, package identity, ABI, or dependency configuration changed in this continuation.
 - No Gradle task, unit test, instrumentation test, emulator run, APK build, or physical-device test was executed.
 - Decision remains **HOLD** pending successful remote execution of the SQLite verifier, unit tests, and the selected instrumentation suites.
+
+
+## 2026-12-08 continuation — imported SAF URI grant lifecycle
+
+**Verified call path**
+- KnowledgePage.documentPicker uses ActivityResultContracts.OpenDocument().
+- On every non-null returned URI, it calls takePersistableUriPermission(uri, FLAG_GRANT_READ_URI_PERMISSION) inside runCatching; any grant error is swallowed and import continues.
+- The import then runs through KnowledgeVM.importDocument() to KnowledgeIngestionService.importDocument().
+- importDocument() reads provider metadata, validates supported file extension, copies content to a temporary cache file (64 MiB limit), hashes it, extracts text, embeds chunks, and publishes the indexed revision.
+- If an existing indexed revision has the same hash and current embeddings, it returns the existing row early. Otherwise failures after source metadata construction are recorded with recordGlobalIndexFailure(); this preserves an existing revision or records an initial FAILED row so retry/reindex remains possible.
+- KnowledgeVM.deleteSource() deletes the Knowledge source and manual backing file only. It does not release a SAF grant.
+- KnowledgeSourceDAO exposes getBySourceUri(sourceUri) and the table unique index is (scope_key, source_uri), so URI uniqueness is not globally enforced across all possible scopes.
+
+**Newly established lifecycle gap**
+- The persisted read grant is acquired before validation and indexing.
+- Failures before a Knowledge row can be created (for example unsupported extension, metadata/provider read failure, or failure while copying the selected content) leave no source row for the user to delete, but the newly acquired persisted grant may remain.
+- Deleting an indexed or FAILED document source also leaves its persisted grant behind.
+- The runCatching around takePersistableUriPermission hides grant acquisition failure; this can make the user believe the source was durably imported even though later reindex may no longer be able to reopen it after the transient picker grant expires.
+- Existing FAILED rows must retain their grant if retry/reindex is expected. Therefore unconditional release in a catch block would be incorrect.
+- The previous attempted release helper was correctly reverted before it could be trusted: safe cleanup must account for pre-existing rows, concurrent imports/reindexes, all scopes, and any other consumers of the same persisted URI.
+
+**Decision**
+- No source patch was made. The lifecycle is not yet proven safe enough for a release-blocking change.
+- Next implementation design should track whether this import newly acquired the grant, serialize operations for a URI or otherwise protect concurrent users, and release only when no retained Knowledge revision or other feature still owns that grant. On failure, preserve the grant if a source row already exists and needs retry.
+- Add tests around: unsupported document after grant acquisition, failed first import, failed refresh of an existing indexed revision, duplicate/concurrent imports of the same URI, deleting the final source, and retaining the grant while another owner still references it. Platform URI grant behavior itself needs Android instrumentation; pure unit tests alone cannot prove ContentResolver semantics.
+
+**CI dispatch availability**
+- Rechecked every installed GitHub action tool name: available Actions operations are read/log/artifact and rerun; no workflow-dispatch operation is exposed.
+- The connected Browser surface in this session is Chat-mode read-only (list_tabs, get_tab_context); no Work-mode browser-control tool is exposed.
+- Therefore CIPHER cannot trigger the required manual-only workflow from the current connected tool surface. Do not rerun #416 because it targets the old failing commit; do not use a Release build as a substitute.
+- Latest branch run list remains #416 failure at bd9637d0ab6bdd3df90e13dacde52e619c6cae5b, #415 failure at 8bb3ca8d8f3c41079a702d585e2c6ba44bc5c933, and #414 success at older source commit 4e89d9ce3d263726739ed2c1cdbc0efb2d26d311.
+
+**Status**
+- Branch HEAD before this documentation update: 5421a2cacdca75d09da7e5077b474dba2d489a30.
+- No application source, build configuration, workflow, signing, secrets, package identity, ABI, or dependency changes.
+- No test/build/workflow execution.
+- Decision remains **HOLD**.
