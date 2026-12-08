@@ -691,3 +691,33 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 2. If no contract exists, propose the smallest product-level rule before changing behavior: either explicitly label Knowledge as a manually refreshed snapshot, or coordinate mutations for all supported write surfaces (including SAF writable descriptors and shell/remote paths, which may require invalidation rather than synchronous reindex).
 3. Keep SQLite verifier execution **NOT EXECUTED** and release decision **HOLD** until the existing remote instrumentation/unit validation runs successfully.
 4. No app source, workflow, signing, secrets, package identity, ABI, or dependency configuration changed in this audit. No tests, instrumentation, Gradle tasks, emulator, or APK build were run.
+
+
+
+## 2026-12-08 continuation — Workspace Knowledge freshness contract review
+
+**UI/product evidence**
+- `app/src/main/res/values/strings.xml` describes Knowledge as "Manage indexed documents used for AI knowledge search"; the empty-state copy says a supported document is imported "to index it for AI search".
+- `KnowledgePage.kt` exposes a per-source `Re-index` action. Its success/failure messages explicitly describe re-indexing a source, and the failure message asks the user to check whether the original file still exists.
+- The Workspace detail UI imports a file and then explicitly calls `KnowledgeLifecycleCoordinator.indexWorkspaceFile()` for supported types. The Knowledge page separately exposes re-indexing for workspace sources.
+- No UI copy or product documentation found in the inspected paths promises automatic/live synchronization of Workspace Knowledge with every file mutation.
+- `KnowledgeWorkspaceLifecycleTest` tests workspace ownership, URI parsing, and supported file extensions; it does not define freshness or mutation synchronization semantics.
+
+**Engineering interpretation (not a proven formal product specification)**
+- The strongest evidence supports treating Workspace Knowledge as an explicitly indexed snapshot that remains searchable until the user re-indexes or deletes that Knowledge source. It is not safe to assume a live index.
+- Existing UI supports manual re-index, which gives a recovery path for changed files that still exist.
+- A deleted or renamed file can leave an old indexed snapshot that cannot necessarily be refreshed through the original URI. SAF and shell mutation routes do not currently mark such sources stale. This is a known consistency limitation, not proof that the product promises live synchronization.
+- Therefore, no automatic reindex/delete behavior should be added to low-level WorkspaceRepository methods or SAF provider callbacks under the current evidence. Such a change would alter semantics and could cause unintended source deletion, expensive re-embedding, or backend-dependent failures.
+
+**Recommended bounded product rule**
+1. Define Workspace Knowledge as a user-managed snapshot, not a live filesystem mirror.
+2. Keep explicit Re-index as the supported refresh action for an existing file.
+3. Do not silently delete Knowledge when a backend is unreachable or a path cannot be resolved.
+4. Consider a later UI clarification that indexed content may become outdated after external edits and can be refreshed with Re-index. If adding stale-state indicators, design a reliable invalidation mechanism for SAF writes, rename/move/delete, shell tools, and remote backends first; do not infer freshness from directory listing failures.
+5. Preserve the existing distinction between deleting a Knowledge source (does not delete the original file) and deleting a Workspace file (coordinated UI path deletes its corresponding Knowledge path).
+
+**Decision**
+- The snapshot interpretation is the best-supported engineering interpretation from current UI and call paths, but remains an inference until product behavior is explicitly documented.
+- No application source change is justified by this audit alone. Do not patch automatic invalidation/reindexing without a product decision and tests for all mutation surfaces.
+- SQLite verifier fix remains **NOT EXECUTED**; release decision remains **HOLD** pending remote validation.
+- No tests, instrumentation, Gradle tasks, emulator, or APK build were run in this review.
