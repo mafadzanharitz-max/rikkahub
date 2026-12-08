@@ -11,7 +11,7 @@ fun String.replaceLoneSurrogates(): String {
             i += 2
             continue
         }
-        if (c.isSurrogate()) {
+        if (c in '\uD800'..'\uDFFF') {
             if (builder == null) builder = StringBuilder(length).append(this, 0, i)
             builder.append('\uFFFD')
         } else {

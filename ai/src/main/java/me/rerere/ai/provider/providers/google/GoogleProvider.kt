@@ -932,7 +932,6 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
     }
 }
 
-
 internal fun JsonObject.supportedGenerationMethodsOrNull(): List<String>? =
     (this["supportedGenerationMethods"] as? JsonArray)
         ?.mapNotNull { method ->
