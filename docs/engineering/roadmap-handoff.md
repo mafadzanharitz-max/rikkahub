@@ -880,3 +880,37 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 
 **Next action**
 - Perform a final focused static audit of all remaining active ABI declarations and packaging inputs, then inspect the complete diff. Do not start CI solely for this static configuration checkpoint. A Release workflow run is needed only when the next release validation is explicitly approved.
+
+
+## 2026-12-08 continuation — final static audit of native packaging inputs
+
+**Repository and workflow state**
+- Official branch HEAD verified: `b425ec04af14fb434f1f43d4037da30cf441c956`.
+- Latest listed Actions run remains #420 (run ID `47985813853`), failed on older commit `a7ba3c6fee79b715fe3bbb5375ddc099ec9bfed1`; no run is associated with the current HEAD.
+- The current workflow is manual-only (`workflow_dispatch`) and builds the GitHub Release APK. It does not invoke an emulator or Android runtime instrumentation.
+- No build, tests, native compilation, APK packaging, or device test was run in this audit.
+
+**Native input findings**
+- The repository still tracks non-target native assets:
+  - `app/src/main/jniLibs/arm64-v8a/libsimple.so`
+  - `app/src/main/jniLibs/x86_64/libsimple.so`
+  - `workspace/src/main/jniLibs/arm64-v8a/libproot_exec.so`
+  - `workspace/src/main/jniLibs/arm64-v8a/libproot_loader.so`
+  - `workspace/src/main/jniLibs/x86_64/libproot_exec.so`
+  - `workspace/src/main/jniLibs/x86_64/libproot_loader.so`
+- These are source-tree leftovers, not proof of inclusion in the product APK. The app Gradle configuration and shared Android-library convention select only `armeabi-v7a`; the pinned overlay's app/library Gradle scripts also clear and set only `armeabi-v7a`.
+- The native build script compiles `libproot_exec.so`, `libproot_loader.so`, and `libsimple.so` for `armeabi-v7a` and writes them into the corresponding ARMv7 `jniLibs` directories. SQLite separately pins `APP_ABI := armeabi-v7a`.
+- Android library modules including CMake-backed `:terminal` and `:workspace` inherit the shared convention plugin. External AAR native payloads were not individually resolved/inspected in this static audit; final APK inspection remains authoritative for them.
+
+**Packaging gate review**
+- `scripts/ci/verify-armv7-elf.py` inspects every APK entry ending in `.so` and requires the exact canonical path shape `lib/armeabi-v7a/<name>`; it rejects any other ABI path, nested/noncanonical path, duplicate path, or missing required native library.
+- It checks ELF32, little-endian, EM_ARM, `Tag_CPU_arch=10`, expected ELF type (`ET_DYN`, except the intentionally executable `libproot_loader.so`), and required exported SQLite symbols.
+- `scripts/ci/test_verify_armv7_elf.py` contains regression cases for wrong ABI paths, nested and noncanonical paths, duplicates, missing libraries, wrong machine/architecture, and ELF type/symbol validation. These tests were inspected but not executed in this audit.
+- The later workflow ZIP audit repeats an ABI-path and required-library check; it is less strict by itself, but it runs after the strict ELF validator, so the combined gate is appropriately fail-closed for packaged native libraries.
+
+**Decision**
+- No source or workflow patch is justified by the current evidence. Removing tracked non-target binaries is deferred: the existing filters prevent their selection for this target, while the strict APK gate will reject any accidental non-ARMv7 packaging. Avoid an unnecessary binary deletion.
+- Static audit is complete for active app/library ABI filters, native overlay generation, tracked JNI inputs, SQLite ABI, and APK native-library validation.
+- Remaining unknowns: resolved external AAR contents before packaging, actual generated ARMv7 ELF outputs on current HEAD, and actual Release APK contents. These require the approved remote Release workflow; no claim is made that they have been validated.
+- Release remains **HOLD**. Build #414 remains the latest confirmed J7 Prime device baseline.
+- Next step: when release validation is authorized, manually dispatch the current branch's Release workflow, then inspect the run, APK native inventory/ELF report, package ID, signing certificate, and artifact checksum before deciding whether a J7 Prime install is warranted.
