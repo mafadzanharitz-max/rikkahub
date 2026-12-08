@@ -988,3 +988,32 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 **Next verification**
 - Re-fetch and inspect the complete diff at current HEAD, then run the existing manual CI once when authorized to execute a meaningful verification. Review the JVM test reports and any compile failures before considering a Release APK.
 - Do not claim SQLite Android runtime recovery is validated until an actual Android SQLite test is executed in a suitable remote environment.
+
+
+## 2026-12-08 continuation — Build #423 and removal of unsafe SQLite surrogate repair
+
+**Workflow evidence**
+- Build #423: run ID `48001986269`, tested commit `b5b270584b54b0fc4300914ba1f8852ae59fd8db`.
+- The host/native prechecks completed; the JVM test task failed with 694 tests completed, 1 failed, and 1 skipped.
+- The failing test was `SurrogateUtilsTest > ambiguousEmojiCandidatesAreNotModified` at line 55. Release packaging and APK validation were skipped.
+
+**Root cause and design review**
+- The fixture contained 👜, whose valid UTF-16 low surrogate has low 10 bits equal to the backslash marker, plus 😢, which does not create a second marker candidate. The test therefore exercised the single-candidate path rather than the ambiguous path.
+- More importantly, the heuristic cannot distinguish a valid Unicode supplementary character from a malformed surrogate pair reconstructed by SQLite using only the resulting UTF-16 code units. A single valid emoji can be misidentified and modified.
+- The failure exposed an unsafe recovery assumption, not just a bad test fixture.
+
+**Correction**
+- Removed `splitSqliteMergedSurrogates()` and its automatic invocation from the conversation node decoder.
+- Kept `replaceLoneSurrogates()` for new writes; it replaces only unpaired UTF-16 surrogate code units and preserves valid pairs.
+- Malformed legacy message-node JSON is now skipped in memory after normal decoding fails. The stored database row is not deleted, rewritten, or heuristically modified.
+- Replaced the heuristic-recovery tests with a regression test that verifies 👜 remains unchanged even though its low-surrogate bits resemble the former backslash marker.
+- No package ID, minSdk, ABI, native dependencies, signing, secrets, or workflow trigger was changed.
+
+**Validation status**
+- This correction has not yet been run through CI. No new tests or APK build are claimed as passing.
+- The change deliberately favors data integrity over speculative automatic recovery: a legacy malformed node may remain unavailable until a deterministic recovery method is established.
+- Android SQLite runtime behavior remains unverified by this JVM-only test suite.
+- Build #422 remains the last successful Release CI run; Build #414 remains the last user-confirmed physical J7 Prime runtime baseline.
+
+**Next action**
+- Review the resulting commit diff, then perform one meaningful manual workflow validation when available. If JVM tests pass, inspect the remaining Release, ARMv7 ELF, and signing gates. Do not repeat a workflow without a new diagnostic reason.

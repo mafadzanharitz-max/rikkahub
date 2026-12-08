@@ -27,7 +27,6 @@ import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.MessageNode
 import me.rerere.rikkahub.utils.JsonInstant
 import me.rerere.rikkahub.utils.replaceLoneSurrogates
-import me.rerere.rikkahub.utils.splitSqliteMergedSurrogates
 import java.time.Instant
 import kotlin.uuid.Uuid
 
@@ -556,22 +555,12 @@ class ConversationRepository(
     }
 
     private fun decodeNodeMessages(entity: MessageNodeEntity): List<UIMessage>? {
-        try {
-            return JsonInstant.decodeFromString<List<UIMessage>>(entity.messages)
+        return try {
+            JsonInstant.decodeFromString<List<UIMessage>>(entity.messages)
         } catch (e: SerializationException) {
-            // Repair only an unambiguous SQLite surrogate merge; never rewrite the stored row here.
-            val repaired = entity.messages.splitSqliteMergedSurrogates()
-            if (repaired != entity.messages) {
-                try {
-                    return JsonInstant.decodeFromString<List<UIMessage>>(repaired).also {
-                        Log.w(TAG, "Repaired malformed conversation node (" + e.javaClass.simpleName + ")")
-                    }
-                } catch (_: SerializationException) {
-                    // Keep the original database content untouched and skip only this unreadable node.
-                }
-            }
+            // Never guess how malformed UTF-16 should be reconstructed; preserve the stored row.
             Log.w(TAG, "Skipping malformed conversation node (" + e.javaClass.simpleName + ")")
-            return null
+            null
         }
     }
 
