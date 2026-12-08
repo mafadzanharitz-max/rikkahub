@@ -817,3 +817,37 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Do not rerun #418; it tested the prior workflow and omitted the needed diagnostics.
 - Next validation requires a new manual dispatch on the latest official branch HEAD with `run_knowledge_instrumentation=true`. Inspect the resulting instrumentation XML and filtered logcat before changing application/native code.
 - No app source, native source, ABI, dependency, signing, secrets, or package identity changed in this investigation. No APK was produced by #418.
+
+
+
+## 2026-12-08 continuation — workflow #419 failure / emulator script parser correction
+
+**Workflow evidence**
+- Manual workflow #419: run ID `47983652448`, URL https://github.com/mafadzanharitz-max/rikkahub/actions/runs/47983652448.
+- Branch: `hardening/rootfs-transactional-install`; tested commit: `c633c57cb5b13fcb9c129f497d1cfa6677de4707`.
+- Host checks, native ARMv7 build, SQLite source/integrity checks, and the full JVM unit-test step all passed.
+- Emulator startup completed successfully; the action reported `Emulator booted.`
+- The instrumentation step failed before running any Android instrumentation test. Release packaging/signing were skipped because this was the instrumentation mode.
+- Diagnostic artifact uploaded: `armv7a-unit-test-diagnostics`, ID `16134147043`, SHA-256 `90617d237573ebfcd3af230010b60703efb158e49d22825effbd30889c44bef2`, expires 2026-12-15T04:07:19Z.
+
+**Confirmed root cause**
+- Job log fails at `while [ "$attempt" -lt 60 ]; do` with `/usr/bin/sh: Syntax error: end of file unexpected (expecting "done")`.
+- The pinned action is `ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d`.
+- Its pinned `src/script-parser.ts` calls `trim().split(/\\r\\n|\\n|\\r/)`, then its main implementation invokes `sh -c` separately for every resulting line. Multi-line shell control structures therefore cannot span lines in the action's `script:` input.
+- The emulator action itself already waits for `sys.boot_completed` before executing the custom script; the additional multi-line boot polling loop was redundant and incompatible with the action's line parser.
+- This is a CI workflow-script defect introduced in the diagnostics patch, not evidence of a SQLite/native-extension failure. SQLite instrumentation was never reached, so the original #418 SQLite failure remains undiagnosed.
+
+**Correction applied**
+- Commit `c573a8d6bbf6a0d1eb9b5d5ea1f3c54684550922`: `ci: fix emulator diagnostics script execution`.
+- Changed only `.github/workflows/armv7a-ci.yml`.
+- Removed the redundant custom boot loop and retained the emulator action's built-in boot wait.
+- Kept ABI verification as one shell command.
+- Combined SQLite test status capture, failure logcat/report collection, and conditional exit into one shell line so the action executes the compound statement in a single `sh -c` invocation.
+- Preserved the follow-on app Knowledge instrumentation command and artifact upload paths.
+- Workflow trigger remains manual-only; no APK was built by #419 or by this correction.
+
+**Validation and next action**
+- Commit diff and live workflow content were inspected. The workflow correction has **NOT YET BEEN EXECUTED**; shell/action runtime behavior and diagnostic capture remain unverified.
+- No application source, native source, ABI, dependency, signing, secrets, package identity, or APK workflow policy changed.
+- Next action: CHIEF 😎 manually dispatch the official branch HEAD `c573a8d6bbf6a0d1eb9b5d5ea1f3c54684550922` with `run_knowledge_instrumentation=true`. Then inspect whether the SQLite test actually runs; if it fails, read the newly uploaded instrumentation XML and filtered logcat before making any SQLite/native patch.
+- Release decision remains **HOLD** until the selected instrumentation checks pass. Build #414 remains the latest user-confirmed device baseline.
