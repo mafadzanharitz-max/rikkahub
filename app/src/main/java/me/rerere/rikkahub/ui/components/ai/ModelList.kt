@@ -117,7 +117,7 @@ class ModelListState internal constructor(
         private set
 
     val currentModel: Model?
-        get() = modelId?.let { providers.findModelById(it) }
+        get() = modelId?.let { id -> providers.findModelById(id)?.takeIf { it.type == type } }
 
     val filteredProviders: List<ProviderSetting>
         get() = providers.fastFilter { provider ->
