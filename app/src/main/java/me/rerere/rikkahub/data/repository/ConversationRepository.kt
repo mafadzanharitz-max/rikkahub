@@ -666,24 +666,33 @@ internal fun preserveUnreadableMessageNodeOrder(
     }
 
     val result = readableNodes.toMutableList()
+    val lastInsertedAfterPredecessor = mutableMapOf<String, String>()
     previousNodes.forEachIndexed { oldIndex, unreadable ->
         if (unreadable.id !in unreadableNodeIds) return@forEachIndexed
 
-        // Prefer the nearest surviving successor, then the predecessor. If both
-        // disappeared, retain the old relative position as a bounded fallback.
-        // Processing in original order keeps adjacent unreadable rows ordered.
-        val nextIndex = nextAnchorIds[oldIndex]?.let { id ->
-            result.indexOfFirst { it.id == id }
-        } ?: -1
-        val previousIndex = previousAnchorIds[oldIndex]?.let { id ->
-            result.indexOfFirst { it.id == id }
-        } ?: -1
+        // Prefer the nearest surviving successor. When only a predecessor survives,
+        // chain subsequent unreadable rows after the prior preserved row so a run
+        // at the end of the conversation does not get reversed by repeated inserts.
+        // If neither anchor survives, use the bounded old position.
+        val nextId = nextAnchorIds[oldIndex]
+        val previousId = previousAnchorIds[oldIndex]
+        val nextIndex = nextId?.let { id -> result.indexOfFirst { it.id == id } } ?: -1
+        val previousIndex = previousId?.let { id -> result.indexOfFirst { it.id == id } } ?: -1
+        val lastInsertedIndex = previousId
+            ?.let(lastInsertedAfterPredecessor::get)
+            ?.let { id -> result.indexOfFirst { it.id == id } }
+            ?: -1
+
         val insertionIndex = when {
             nextIndex >= 0 -> nextIndex
+            lastInsertedIndex >= 0 -> lastInsertedIndex + 1
             previousIndex >= 0 -> previousIndex + 1
             else -> oldIndex.coerceIn(0, result.size)
         }
         result.add(insertionIndex, unreadable)
+        if (nextIndex < 0 && previousId != null) {
+            lastInsertedAfterPredecessor[previousId] = unreadable.id
+        }
     }
 
     return result.mapIndexed { index, node -> node.copy(nodeIndex = index) }
