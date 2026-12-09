@@ -109,4 +109,27 @@ class FileEncoderExifTransformTest {
         }
     }
 
+    @Test
+    fun `video and audio encoders reject files larger than 50 MiB`() {
+        val oversizedVideo = File.createTempFile("rikkahub-video-large", ".bin")
+        val oversizedAudio = File.createTempFile("rikkahub-audio-large", ".bin")
+        try {
+            val oversizedLength = 50L * 1024 * 1024 + 1
+            java.io.RandomAccessFile(oversizedVideo, "rw").use { it.setLength(oversizedLength) }
+            java.io.RandomAccessFile(oversizedAudio, "rw").use { it.setLength(oversizedLength) }
+
+            assertTrue(
+                UIMessagePart.Video("file://${oversizedVideo.absolutePath}", mime = "video/webm")
+                    .encodeBase64(withPrefix = false).isFailure
+            )
+            assertTrue(
+                UIMessagePart.Audio("file://${oversizedAudio.absolutePath}", mime = "audio/wav")
+                    .encodeBase64(withPrefix = false).isFailure
+            )
+        } finally {
+            oversizedVideo.delete()
+            oversizedAudio.delete()
+        }
+    }
+
 }

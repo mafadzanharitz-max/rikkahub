@@ -124,7 +124,7 @@ fun UIMessagePart.Audio.encodeBase64(withPrefix: Boolean = true): Result<Encoded
             val filePath = url.toUri().path ?: throw IllegalArgumentException("Invalid file URI: $url")
             val file = File(filePath)
             if (!file.exists()) throw IllegalArgumentException("File does not exist: $url")
-            file.encodeToBase64Streaming()
+            file.encodeMediaToBase64Streaming()
         }
         else -> throw IllegalArgumentException("Unsupported URL format: $url")
     }
