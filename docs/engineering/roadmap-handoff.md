@@ -1785,3 +1785,20 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Repository source and tests were inspected remotely. No tests were run, no CI workflow was dispatched, and no Release APK was produced.
 - No Samsung/Termux activity occurred.
 - R6 remains **IN PROGRESS**.
+
+
+## 2026-12-10 R6 decision — Google embedding discovery
+
+**Owner decision**
+- Hide Google models that expose only `embedContent` until the Google adapter and Knowledge workflow support embedding generation end to end.
+- Do not expand Knowledge to Google or change embedding storage/dimensions as part of this fix.
+
+**Source change**
+- Commit `be5d79de04e3e1564a5c8965b2796ff02b5661b1` limits Google model discovery to entries whose supported methods include `generateContent`.
+- Models supporting both `generateContent` and `embedContent` remain discoverable as CHAT models; embedding-only models are omitted.
+- Added focused model-listing tests for embedding-only exclusion, chat inclusion, and mixed-method chat inclusion.
+
+**Validation**
+- Source and test files were re-fetched from the live branch after commit and their expected changes verified.
+- Tests have not been executed. No workflow was dispatched and no Release APK was produced.
+- No Samsung/Termux activity occurred. R6 remains IN PROGRESS.
