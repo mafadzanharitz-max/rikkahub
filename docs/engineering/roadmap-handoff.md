@@ -1268,7 +1268,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 **Evidence and validation boundary**
 - Source commit: \`d15383f5093d81658aceee5ba371caa40094393c\` — \`fix: use app SQLite stack for backup credential rewrites\`.
 - Relevant upstream references: [Requery sqlite-android README](https://github.com/requery/sqlite-android#readme) and [Android source note on bundled SQLite/FTS5](https://android.googlesource.com/platform/frameworks/support/+/835b2a85be93812f792a3ac2e9860a6f83c7174e).
-- Build #426 is 26 commits before this source revision. No workflow run exists for this source revision.
+- Build #426 is 28 commits before this source revision. No workflow run exists for this source revision.
 - \`BackupManagerTest\` is an Android instrumentation test and is not run by the current workflow. The new fixture assertion is added but **not executed**. No Release APK or device test was started.
 
 **Current status**
