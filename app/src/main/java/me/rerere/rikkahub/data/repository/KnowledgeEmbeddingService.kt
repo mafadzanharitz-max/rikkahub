@@ -7,8 +7,8 @@ import kotlinx.coroutines.ensureActive
 import me.rerere.ai.provider.EmbeddingGenerationParams
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelType
-import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderCapability
+import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.findProvider
