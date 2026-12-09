@@ -340,6 +340,11 @@ class ResponseAPI(
         messages: List<UIMessage>,
         includeEncryptedReasoning: Boolean = true,
     ) = buildJsonArray {
+        require(messages.none { message ->
+            message.parts.any { it is UIMessagePart.Video || it is UIMessagePart.Audio }
+        }) {
+            "OpenAI Responses API does not support video or audio message parts."
+        }
         messages
             .filter { message ->
                 message.role != MessageRole.SYSTEM && (
