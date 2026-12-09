@@ -1458,5 +1458,5 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 
 **Validation boundary**
 - No source patch or regression test was added in this audit. No tests, workflow, or Release APK were run.
-- For source/test HEAD `ea54f33d68937f516eda0671ef5b034f33b71f89`, workflow queries for `push` and `workflow_dispatch` returned no runs and combined status was empty. The three commits after that source/test HEAD are documentation-only; the latest docs HEAD has no build evidence either.
+- For source/test HEAD `ea54f33d68937f516eda0671ef5b034f33b71f89`, workflow queries for `push` and `workflow_dispatch` returned no runs and combined status was empty. All five commits after that source/test HEAD are documentation-only; the latest docs HEAD has no build evidence either.
 - R6 remains **IN PROGRESS**. Automatic cross-provider fallback remains disabled pending full caller inventory and proven request compatibility, pre-output safety, tool/stream behavior, cancellation/error classification, and actual-provider usage attribution.
