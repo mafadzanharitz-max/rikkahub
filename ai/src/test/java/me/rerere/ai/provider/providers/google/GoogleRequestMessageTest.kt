@@ -415,6 +415,19 @@ class GoogleRequestMessageTest {
             response?.get("result")?.jsonPrimitive?.content?.contains("Expected output value") == true)
     }
 
+    @Test
+    fun `video and audio encoding failures are surfaced instead of silently omitted`() {
+        listOf<UIMessagePart>(
+            UIMessagePart.Video("https://example.com/clip.mp4"),
+            UIMessagePart.Audio("https://example.com/voice.mp3"),
+        ).forEach { part ->
+            val error = runCatching {
+                invokeBuildContents(listOf(UIMessage(role = MessageRole.USER, parts = listOf(part))))
+            }.exceptionOrNull()
+            assertTrue("Expected an explicit media encoding failure for $part", error?.cause is IllegalArgumentException)
+        }
+    }
+
     // ==================== Helper Functions ====================
 
     private fun createExecutedTool(
