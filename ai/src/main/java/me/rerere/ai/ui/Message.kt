@@ -571,14 +571,17 @@ fun <T> List<T>.migrateToolNodes(
             }
             result[result.lastIndex] = setMessages(checkNotNull(lastNode), updatedMessages)
 
-            // Remove only the results that were actually merged. Preserve unmatched results
-            // and any other TOOL-node messages in their original node.
+            // Consume only the first result for each call ID that was merged. Preserve
+            // unmatched results and duplicate results in their original TOOL node.
+            val consumedResultIds = mutableSetOf<String>()
             val remainingMessages = messages.mapNotNull { message ->
                 if (message.role != MessageRole.TOOL) {
                     message
                 } else {
                     val remainingParts = message.parts.filterNot { part ->
-                        part is UIMessagePart.ToolResult && part.toolCallId in matchedToolCallIds
+                        part is UIMessagePart.ToolResult &&
+                            part.toolCallId in matchedToolCallIds &&
+                            consumedResultIds.add(part.toolCallId)
                     }
                     if (remainingParts.isEmpty()) null else message.copy(parts = remainingParts)
                 }

@@ -641,5 +641,43 @@ class MessageToolMigrationTest {
         assertEquals("unmatched-call", retainedResult.toolCallId)
     }
 
+    @Test
+    @Suppress("DEPRECATION")
+    fun migrateToolNodesPreservesDuplicateResultsAfterMergingOne() {
+        val assistant = TestNode(
+            id = "assistant",
+            messages = listOf(
+                UIMessage(
+                    role = MessageRole.ASSISTANT,
+                    parts = listOf(UIMessagePart.ToolCall("duplicate-call", "tool", "{}"))
+                )
+            )
+        )
+        val toolNode = TestNode(
+            id = "tool-node",
+            messages = listOf(
+                UIMessage(
+                    role = MessageRole.TOOL,
+                    parts = listOf(
+                        UIMessagePart.ToolResult("duplicate-call", "tool", JsonPrimitive("first"), JsonPrimitive("{}")),
+                        UIMessagePart.ToolResult("duplicate-call", "tool", JsonPrimitive("duplicate"), JsonPrimitive("{}"))
+                    )
+                )
+            )
+        )
+
+        val result = listOf(assistant, toolNode).migrateToolNodes(
+            getMessages = { it.messages },
+            setMessages = { node, messages -> node.copy(messages = messages) }
+        )
+
+        val merged = result.first().messages.single().parts.single() as UIMessagePart.Tool
+        assertTrue(merged.isExecuted)
+        assertEquals("\"first\"", (merged.output.single() as UIMessagePart.Text).text)
+        val retained = result.last().messages.single().parts.single() as UIMessagePart.ToolResult
+        assertEquals("duplicate-call", retained.toolCallId)
+        assertEquals(JsonPrimitive("duplicate"), retained.content)
+    }
+
 }
 
