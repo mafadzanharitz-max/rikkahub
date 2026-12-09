@@ -1535,3 +1535,13 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - The two typed lookup tests and four image model selection tests are **added, not executed**.
 - No workflow, JVM test, lint, or Release APK was run. The repository workflow remains manual-only; no workflow dispatch action is available in the connected GitHub tools.
 - R6 remains **IN PROGRESS**. Adapter capability is not model/endpoint capability; complete repository-wide caller inventory, routing policy, safe cross-provider fallback, and actual-provider usage attribution remain unaccepted.
+
+
+## 2026-12-09 follow-up — R6 model selector stale-state guard
+
+- `ModelListState.currentModel` previously displayed a selected model by ID without checking that its current `ModelType` still matched the selector's requested type.
+- After editing a selected model from IMAGE to CHAT/EMBEDDING (or vice versa), the selector could continue displaying a model that was no longer eligible in its own filtered list.
+- The getter now returns the selected model only when `model.type == type`. It does not mutate persisted settings or silently choose a replacement.
+- Added `ModelListStateTest` for matching and mismatching model types.
+- Commit `f11b9a3ae63a5204ed0cfb748ca7028f2786c23d` contains the guard; `d057c46aea08a65439f6c0c5015c74ea00377eda` adds the two UI-state regression tests; `ff8b78ee9f05b2967befcdddb9bf75d4e4ae7040` updates the authoritative R6 roadmap.
+- These two tests are **added, not executed**. No workflow or Release APK was run. R6 remains **IN PROGRESS**.
