@@ -291,14 +291,18 @@ private fun List<Batch>.withinTranscriptBudget(): List<Batch> {
 }
 
 // 依次用记忆整理模型、快速模型，推理强度跟着用上的那个；整理要调用工具，都不支持时退回对话模型
-private fun Settings.consolidationModel(
+internal fun Settings.consolidationModel(
     conversation: Conversation?,
     assistant: Assistant,
 ): Pair<Model, ReasoningLevel>? {
-    fun toolModel(id: Uuid?) = id?.let { findModelById(it) }?.takeIf { ModelAbility.TOOL in it.abilities }
-    val (model, reasoningLevel) = toolModel(memoryModelId)?.let { it to memoryModelReasoningLevel }
-        ?: toolModel(fastModelId)?.let { it to fastModelReasoningLevel }
+    fun availableToolModel(id: Uuid?) = id?.let { findModelById(it) }?.takeIf { model ->
+        ModelAbility.TOOL in model.abilities && model.findProvider(providers) != null
+    }
+
+    val (model, reasoningLevel) = availableToolModel(memoryModelId)?.let { it to memoryModelReasoningLevel }
+        ?: availableToolModel(fastModelId)?.let { it to fastModelReasoningLevel }
         ?: (conversation?.let { getChatModelOf(it) } ?: findModelById(assistant.chatModelId ?: chatModelId))
+            ?.takeIf { it.findProvider(providers) != null }
             ?.let { it to fastModelReasoningLevel }
         ?: return null
     return model.copy(tools = emptySet()) to reasoningLevel
