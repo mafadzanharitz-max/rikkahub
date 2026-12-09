@@ -1683,3 +1683,35 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Extend model input modality metadata and model editor/catalog parsing without changing defaults for old serialized models.
 - Add adapter input modality declarations and validate after input transformations (preserving OCR behavior). Google support must be model/endpoint-aware, not inferred from adapter serializer presence.
 - Add request-body tests for real local Video/Audio MIME values and compatibility tests for historical messages. Then request remote CI validation before further expansion.
+
+ 
+## 2026-12-10 R6 continuation — MIME propagation, modality metadata, and post-transform preflight
+
+**Verified starting state**
+- Official branch: `armv7/mainline`; starting HEAD: `dc174c358bc33b8b5b366d98e9eaf617c7717c4a`. Live ref was re-read before writing; no unexpected branch movement occurred.
+- Canonical engineering documents were re-read. `ROADMAP.md` remains the sole authority for the eight-track scope; R6 remains **IN PROGRESS**.
+- Default branch remains `master`. No work was moved to master.
+- `.github/workflows/armv7a-ci.yml` remains `workflow_dispatch` only. No dispatch action is exposed by the connected GitHub tools in this session.
+- Latest visible Actions run #428 failed on `hardening/rootfs-transactional-install` at `5de48e70c833f0a7958da5ef33a815e7ae428408`; it is not evidence of a failure on `armv7/mainline`.
+
+**Source/test changes**
+- `dfe62758dc90161439a19f95ba741429b7682614` — introduced the multimodal input contract, source MIME propagation, model catalog/UI support, provider adapter modality declarations, and post-transform Chat/compression validation.
+- `14a9e33381aded9fc14f5ab27145fb9c4aa8baa3` — finalized nullable-source MIME handling, added a 50 MiB media encoder guard using the concrete MIME type, and added request-body coverage for Google GenerateContent and Interactions.
+- `Model.Modality` now includes AUDIO and VIDEO. Models.dev MIME-specific values (for example `image/jpeg`, `audio/mp3`, and `video/mp4`) normalize to the corresponding broad modality; PDF remains outside this enum because the document transformer handles extracted text.
+- `Provider.inputModalities` is independent of generation-operation `ProviderCapability`. Google declares TEXT/IMAGE/AUDIO/VIDEO serialization support; Claude, OpenAI, ChatGPT, and Grok declare TEXT/IMAGE. These declarations do not prove that a particular model or custom endpoint accepts a modality.
+- `ChatRequestFactory.buildStep()` performs model and adapter preflight after input transformations and notice expansion. It checks USER/TOOL input and recursively checks media nested in `UIMessagePart.Tool.output`; it does not misclassify assistant-generated media as user input. This preflight currently covers Chat/compression only, not every direct provider callsite.
+- `FilesManager` captures source MIME before copying and returns it synchronously with the managed URI. `ChatInputState` carries it into `UIMessagePart.Video/Audio`.
+- Video/Audio MIME fields default to legacy `video/mp4` / `audio/mp3` so older persisted messages still decode with their previous assumed types. New picker attachments with missing source MIME carry an empty value and fail validation rather than being mislabeled. Google request serializers now use the actual encoded MIME. Claude and OpenAI Responses continue to reject unsupported Video/Audio explicitly.
+- Media encoding keeps the existing 50 MiB file bound. The Base64 payload is still materialized for JSON request construction; transient peak memory remains a resource risk that has not been measured on target hardware.
+
+**Tests and CI evidence**
+- Added/updated tests for old-message MIME defaults, MIME round-trip, MIME-specific models.dev modality parsing, model-versus-adapter validation, nested Tool media, assistant-generated media exclusion, media MIME/Base64 encoding, Google GenerateContent request bodies, Google Interactions request bodies, and ChatInputState MIME propagation.
+- These tests are **added, not executed**. No CI run or Release APK was produced for source/test HEAD `14a9e33381aded9fc14f5ab27145fb9c4aa8baa3`.
+- No Samsung/Termux activity was requested or performed. No signing, package identity, secrets, or release configuration was changed.
+
+**Remaining R6 work**
+- Trace and classify all remaining direct provider callsites; do not imply the new ChatRequestFactory preflight covers OCR, translation, title/suggestion, memory, or every tool path.
+- Verify model- and endpoint-specific Google audio/video support before enabling it for any model; adapter serialization capability alone is insufficient.
+- Obtain remote test and Release validation when a supported workflow-dispatch route is available. Keep routine builds Release-only.
+- Keep automatic cross-provider fallback disabled until pre-output safety, streaming/tool compatibility, cancellation, auth/rate-limit/invalid-request classification, message identity, and actual-provider usage attribution are proven.
+- R6 remains **IN PROGRESS**; no acceptance status was changed.
