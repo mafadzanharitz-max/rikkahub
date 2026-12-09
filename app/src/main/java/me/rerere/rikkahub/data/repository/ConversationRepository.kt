@@ -627,37 +627,46 @@ internal fun preserveUnreadableMessageNodeOrder(
         "Every unreadable node must exist in the previous persisted rows"
     }
 
-    val readableIds = readableNodes.mapTo(HashSet()) { it.id }
-    require(unreadableNodeIds.none { it in readableIds }) {
+    val currentReadableIds = readableNodes.mapTo(HashSet()) { it.id }
+    require(unreadableNodeIds.none { it in currentReadableIds }) {
         "An unreadable persisted node conflicts with a readable node ID"
     }
 
+    // Precompute nearest surviving readable anchors in linear time.
+    val previousAnchorIds = arrayOfNulls<String>(previousNodes.size)
+    var anchor: String? = null
+    previousNodes.indices.forEach { index ->
+        previousAnchorIds[index] = anchor
+        val id = previousNodes[index].id
+        if (id !in unreadableNodeIds && id in currentReadableIds) anchor = id
+    }
+
+    val nextAnchorIds = arrayOfNulls<String>(previousNodes.size)
+    anchor = null
+    for (index in previousNodes.indices.reversed()) {
+        nextAnchorIds[index] = anchor
+        val id = previousNodes[index].id
+        if (id !in unreadableNodeIds && id in currentReadableIds) anchor = id
+    }
+
     val result = readableNodes.toMutableList()
-    val currentReadableIds = readableIds
     previousNodes.forEachIndexed { oldIndex, unreadable ->
         if (unreadable.id !in unreadableNodeIds) return@forEachIndexed
 
-        // Anchor to the nearest surviving readable successor. If it was deleted,
-        // use the nearest surviving predecessor; if both disappeared, retain the
-        // old position as a bounded fallback. Processing old rows in order keeps
-        // adjacent unreadable rows in their original relative order.
-        val nextId = previousNodes.asSequence()
-            .drop(oldIndex + 1)
-            .firstOrNull { it.id !in unreadableNodeIds && it.id in currentReadableIds }
-            ?.id
-        val previousId = previousNodes.asSequence()
-            .take(oldIndex)
-            .toList()
-            .asReversed()
-            .firstOrNull { it.id !in unreadableNodeIds && it.id in currentReadableIds }
-            ?.id
-
-        val insertionIndex = nextId?.let { id -> result.indexOfFirst { it.id == id } }
-            ?.takeIf { it >= 0 }
-            ?: previousId?.let { id -> result.indexOfFirst { it.id == id } + 1 }
-                ?.takeIf { it > 0 }
-            ?: oldIndex.coerceIn(0, result.size)
-
+        // Prefer the nearest surviving successor, then the predecessor. If both
+        // disappeared, retain the old relative position as a bounded fallback.
+        // Processing in original order keeps adjacent unreadable rows ordered.
+        val nextIndex = nextAnchorIds[oldIndex]?.let { id ->
+            result.indexOfFirst { it.id == id }
+        } ?: -1
+        val previousIndex = previousAnchorIds[oldIndex]?.let { id ->
+            result.indexOfFirst { it.id == id }
+        } ?: -1
+        val insertionIndex = when {
+            nextIndex >= 0 -> nextIndex
+            previousIndex >= 0 -> previousIndex + 1
+            else -> oldIndex.coerceIn(0, result.size)
+        }
         result.add(insertionIndex, unreadable)
     }
 
