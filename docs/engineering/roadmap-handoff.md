@@ -1438,7 +1438,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-09 continuation — R6 direct request contract mapping
 
 **Repository state**
-- Comparing `armv7/mainline` with `49dacaf5f3a4c3c0a822118364753d3e07ec8466` reports identical refs; current official branch HEAD is therefore verified as `49dacaf5f3a4c3c0a822118364753d3e07ec8466`.
+- Pre-audit baseline: comparing `armv7/mainline` with `49dacaf5f3a4c3c0a822118364753d3e07ec8466` reported identical refs before this documentation checkpoint was committed.
 - The application source files below were fetched from `armv7/mainline`. No source changes were made in this audit.
 
 **Caller contracts verified**
