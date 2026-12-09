@@ -1545,3 +1545,42 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Added `ModelListStateTest` for matching and mismatching model types.
 - Commit `f11b9a3ae63a5204ed0cfb748ca7028f2786c23d` contains the guard; `d057c46aea08a65439f6c0c5015c74ea00377eda` adds the two UI-state regression tests; `ff8b78ee9f05b2967befcdddb9bf75d4e4ae7040` updates the authoritative R6 roadmap.
 - These two tests are **added, not executed**. No workflow or Release APK was run. R6 remains **IN PROGRESS**.
+
+
+
+## 2026-12-09 continuation — R6 multimodal input contract audit
+
+**Repository state**
+- Official branch: `armv7/mainline`.
+- Source and documentation baseline before this handoff update: `882d9ae92e50011901e6a339c26b0616bd8eabed`.
+- Repository metadata confirms the default branch remains `master`; this work is confined to the official ARMv7 branch.
+- `.github/workflows/armv7a-ci.yml` remains `workflow_dispatch` only. No workflow, test, or Release APK was run in this audit.
+
+**Confirmed request path**
+- `ChatAttachmentPicker` accepts image, video, audio, and document files. `ChatInputState` stores them as `UIMessagePart.Image/Video/Audio/Document`; `ChatVM.handleMessageSend()` forwards the parts to `ChatService.sendMessage()`.
+- `ChatRequestFactory.buildStep()` applies the input transformer chain in this order: document extraction, OCR, template and other prompt transformations, then sends the transformed messages to the selected provider. No provider/model media preflight exists in this path.
+- `DocumentAsPromptTransformer` adds extracted text for documents but retains the original `Document` part. Current text/image serializers ignore that part; the extracted text is the content that reaches the model.
+- `OcrTransformer` only transforms local `file:` image parts when the selected model does not declare IMAGE input. Remote/data image parts are not OCR-transformed.
+
+**Confirmed adapter behavior**
+- Google `GenerateContent` serialization has branches for Image, Video, and Audio. Its separate Interactions API serializer also has branches for all three, but the actual Google request mode depends on provider settings.
+- Claude `toContentBlock()` serializes Text, Image, and Reasoning; other part types return null. Therefore Video/Audio are silently omitted from the serialized request.
+- OpenAI `ResponseAPI` constructs user content from Text and Image only; Video/Audio fall through and are omitted. ChatGPT and Grok both delegate to this ResponseAPI implementation.
+- The shared `Model.Modality` enum contains only TEXT and IMAGE. The model editor exposes only those two choices. `ModelsDevCatalog` explicitly filters input/output modalities to text/image and aggregates only image support.
+- Google Video/Audio serialization hardcodes `video/mp4` and `audio/mp3`; `FileEncoder` accepts local file URIs and reads the complete media stream into a Base64 string. The picker accepts arbitrary `video/*` and `audio/*` types. MIME mismatch and memory/request-size behavior require a separate bounded encoding review before claiming those paths are production-safe.
+
+**External API reference check**
+- Current Google Gemini documentation demonstrates audio/video input through the Interactions API and describes inline media size limits and supported video formats: https://ai.google.dev/gemini-api/docs/audio and https://ai.google.dev/gemini-api/docs/video-understanding.
+- Anthropic Messages vision documentation supports image blocks with base64, URL, or Files API sources: https://platform.claude.com/docs/en/build-with-claude/vision.
+- OpenAI Responses image documentation accepts image URLs or base64 data URLs: https://developers.openai.com/api/docs/guides/images-vision.
+- These docs support provider-specific protocol handling; they do not establish that every model or custom endpoint accepts every modality.
+
+**R6 assessment**
+- Confirmed defect: chat accepts Video/Audio attachments, but Claude and OpenAI Responses serializers omit them without an explicit error or user-visible warning. This is silent input loss, not merely a missing test.
+- Confirmed contract gap: model metadata and provider adapter metadata cannot represent Audio/Video support. Existing `ProviderCapability` describes generation operations (text/embedding/image generation/editing), not input modalities.
+- Do not add a blanket rejection or claim all Google models support audio/video based solely on adapter serialization. A safe fix must validate both model-declared input modality and adapter-supported input modality after input transformations, while preserving local-image OCR behavior and handling historical/tool-output media deliberately.
+- A separate issue exists for remote image URLs: `FileEncoder` returns the raw URL in its encoded-image value; OpenAI Responses can use an image URL, but Claude currently labels the value as base64 data and Google places it in `inlineData.data`. Actual callsites producing remote image parts have not yet been exhaustively mapped, so this remains a protocol-path risk pending caller tracing.
+- No application source or test was changed in this audit. No tests were executed. R6 remains **IN PROGRESS**; no roadmap status changed.
+
+**Next action**
+- Complete the R6 patch design for typed input modalities and adapter input support. Include model catalog parsing, model editor metadata, post-transform validation, accurate media MIME handling and bounded media encoding. Add focused regression tests for supported and unsupported media on each adapter. Do not merge this with unrelated provider routing or automatic fallback work.
