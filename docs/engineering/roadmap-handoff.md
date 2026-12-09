@@ -1274,3 +1274,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 **Current status**
 - R2 remains **IN PROGRESS**. The SQLite-stack mismatch is corrected in source, but backup/restore runtime validation, all new migration tests, and the latest-source Release gate remain unverified.
 - Keep the distinction between the historical migration path and the owner's current schema-38 database. Do not claim current user data was damaged.
+
+
+## 2026-12-09 follow-up — duplicate TOOL results and Unicode migration chunks
+
+- \`migrateToolNodes\` now consumes only the first ToolResult for each matched call ID. Additional duplicate results remain in their original TOOL node instead of being silently removed.
+- Added an AI unit regression test for duplicate ToolResult IDs.
+- The Migration 11→12 Robolectric large-payload fixture now uses mixed Unicode (\`🙂x\`) at roughly 3 MiB encoded size. This checks that SQLite \`length()/substr()\` character offsets do not skip or duplicate supplementary Unicode characters across chunk boundaries.
+- Audited source/test revision: \`50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334\`.
+- Build #426 is 31 commits before this revision. No workflow run exists for it; these tests remain unexecuted.
+- R2 remains **IN PROGRESS** pending remote test evidence and Release-gate validation.
+
