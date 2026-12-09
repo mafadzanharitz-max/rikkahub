@@ -34,7 +34,6 @@ fun List<ProviderSetting>.findModelById(uuid: Uuid): Model? {
     return null
 }
 
-
 /**
  * Resolve the configured image-generation model and reject stale settings that now point to
  * a chat or embedding model (for example, after changing a model's type in provider settings).
