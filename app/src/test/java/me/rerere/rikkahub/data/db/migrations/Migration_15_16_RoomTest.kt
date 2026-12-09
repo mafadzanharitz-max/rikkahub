@@ -2,6 +2,7 @@ package me.rerere.rikkahub.data.db.migrations
 
 import android.app.Application
 import androidx.room.Room
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.ui.UIMessage
@@ -19,7 +20,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import kotlin.uuid.Uuid
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [27], application = Application::class)
@@ -41,7 +41,7 @@ class Migration_15_16_RoomTest {
 
     @Test
     @Suppress("DEPRECATION")
-    fun preservesUnreadableRowsWhenToolNodesAreMerged() {
+    fun preservesUnreadableRowsWhenToolNodesAreMerged() = runTest {
         val conversationId = "11111111-1111-4111-8111-111111111111"
         val assistantId = "22222222-2222-4222-8222-222222222222"
         database.conversationDao().insert(
@@ -103,7 +103,7 @@ class Migration_15_16_RoomTest {
             ),
         )
 
-        database.messageNodeDao().insert(
+        database.messageNodeDao().insertAll(
             listOf(assistantBeforeRaw, toolBeforeRaw, unreadable, assistantAfterRaw, toolAfterRaw),
         )
 
