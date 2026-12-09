@@ -1460,3 +1460,43 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No source patch or regression test was added in this audit. No tests, workflow, or Release APK were run.
 - For source/test HEAD `ea54f33d68937f516eda0671ef5b034f33b71f89`, workflow queries for `push` and `workflow_dispatch` returned no runs and combined status was empty. The commits after that source/test HEAD change only `docs/engineering/ROADMAP.md` and `docs/engineering/roadmap-handoff.md`; the latest docs HEAD has no build evidence either.
 - R6 remains **IN PROGRESS**. Automatic cross-provider fallback remains disabled pending full caller inventory and proven request compatibility, pre-output safety, tool/stream behavior, cancellation/error classification, and actual-provider usage attribution.
+
+
+## 2026-12-09 continuation — R6 stale image model selection guard
+
+**Repository state**
+- Official branch: `armv7/mainline`.
+- Pre-handoff documentation HEAD: `716bbeddfc11e0c509109fb27bfa768c8c97e349`.
+- Recursive tree at the preceding audited source baseline was complete (`truncated=false`, 1,019 Kotlin files). Direct-call inventory is still not claimed exhaustive because GitHub code search did not provide usable results.
+
+**Confirmed defect**
+- `SettingProviderDetailPage` allows an existing model's `ModelType` to be changed.
+- `Settings.withoutInvalidReferences()` removes stale favorite model IDs, but does not clear or revalidate `imageGenerationModelId`.
+- Both `ImgGenVM.generateImage()` and `editImage()` previously resolved that ID with `findModelById()` and sent the returned model without checking `ModelType.IMAGE`.
+- Therefore, changing a previously selected image model to CHAT or EMBEDDING leaves a stale but resolvable ID; the image request can reach provider capability/request handling with the wrong model category. This is a concrete model-level validation gap, not a provider fallback finding.
+
+**Source and regression test changes**
+- Added `Settings.getImageGenerationModel()`: fails clearly when the selected ID is missing and requires `ModelType.IMAGE`.
+- Both image generation and image editing now resolve through this helper before selecting the provider or constructing the request.
+- Added `ImageGenerationModelSelectionTest` for a valid IMAGE model, stale CHAT model, stale EMBEDDING model, and missing model.
+- No settings migration or silent reassignment is performed; the invalid selection is surfaced rather than selecting another model without user intent.
+
+**Commits**
+- `46feb3c2d2618d7e4d7e6dd7d5d14773d182b938` — add image model type validation.
+- `85ba7782c3de87ab28cb3132ec3c0f8d2645939b` — apply validation to generate/edit entry points.
+- `e4fe0c992221b301347365a302a243df2751bbad` — add four focused regression cases.
+- `7bff59453019d83a4e32a3f6c90b0b28fb4c9600` and `872eed9b54fe61ef313938e8dfe4e5de948ac7e5` — import ordering and whitespace cleanup.
+- `716bbeddfc11e0c509109fb27bfa768c8c97e349` — update the authoritative R6 roadmap evidence and correct the translation callsite status.
+
+**Additional R6 inventory**
+- Confirmed translation as a direct text callsite: regular translation streams; Qwen MT uses non-streaming generation and a custom `translation_options` body. Both use `UsageRecorder` and the VM propagates cancellation.
+- Confirmed image generation/editing call through `ImgGenVM` and adapter capability preflight.
+- Confirmed three Knowledge embedding call paths in `KnowledgeEmbeddingService`; they validate selected model type EMBEDDING, enabled provider resolution, adapter embedding capability, response vector count/dimension/finite values, and cancellation.
+- The separate `mediagen` module has its own `MediaGenerationManager` and provider contract; it is not one of the five adapters in the current `ProviderManager` routing contract. Do not merge these distinct abstractions without an explicit product/architecture requirement.
+- The inspected text callers now include chat/compression, title/suggestions, memory consolidation, OCR, and translation. This remains a mapping of inspected callsites, not a proven complete repository-wide call graph.
+
+**Validation boundary**
+- Four focused regression tests are **added, not executed**. No test command was run.
+- For source/test checkpoint `872eed9b54fe61ef313938e8dfe4e5de948ac7e5` and roadmap docs commit `716bbeddfc11e0c509109fb27bfa768c8c97e349`, `push` and `workflow_dispatch` queries returned no runs; combined status was empty.
+- No Release APK was built. No Samsung/Termux action was requested or performed.
+- R6 remains **IN PROGRESS**. The generic router, full direct-call inventory, model/custom-endpoint guarantees, safe fallback boundary, and actual-provider usage attribution remain unaccepted.
