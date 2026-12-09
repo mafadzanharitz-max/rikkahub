@@ -11,8 +11,7 @@ class OcrTransformerCancellationTest {
         val cancellation = CancellationException("OCR cancelled")
 
         val thrown = try {
-            Result.failure<String>(cancellation).getOrElse {
-                if (it is CancellationException) throw it
+            Result.failure<String>(cancellation).getOrElseRethrowCancellation {
                 "[ERROR, OCR failed: $it]"
             }
             null
@@ -26,7 +25,7 @@ class OcrTransformerCancellationTest {
     @Test
     fun `ordinary OCR failures still become an error result`() {
         val result = Result.failure<String>(IllegalStateException("network unavailable"))
-            .getOrElse { "[ERROR, OCR failed: $it]" }
+            .getOrElseRethrowCancellation { "[ERROR, OCR failed: $it]" }
 
         assertEquals("[ERROR, OCR failed: java.lang.IllegalStateException: network unavailable]", result)
     }
