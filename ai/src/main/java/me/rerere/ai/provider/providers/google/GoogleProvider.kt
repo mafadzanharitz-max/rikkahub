@@ -166,7 +166,9 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                     // 忽略非chat/embedding模型
                     val supportedGenerationMethods = modelObject.supportedGenerationMethodsOrNull()
                         ?: return@mapNotNull null
-                    if ("generateContent" !in supportedGenerationMethods && "embedContent" !in supportedGenerationMethods) {
+                    // Knowledge currently supports embeddings only through OpenAI-compatible providers.
+                    // Keep Google discovery limited to models that can serve chat generation.
+                    if (!supportedGenerationMethods.supportsGoogleChatGeneration()) {
                         return@mapNotNull null
                     }
                     val modelId = modelObject.googleModelIdOrNull() ?: return@mapNotNull null
@@ -174,7 +176,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                     Model(
                         modelId = modelId,
                         displayName = modelObject.googleDisplayNameOrFallback(modelId),
-                        type = if ("generateContent" in supportedGenerationMethods) ModelType.CHAT else ModelType.EMBEDDING,
+                        type = ModelType.CHAT,
                     )
                 }
             }
@@ -935,6 +937,9 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
         )
     }
 }
+
+internal fun List<String>.supportsGoogleChatGeneration(): Boolean =
+    "generateContent" in this
 
 internal fun JsonObject.supportedGenerationMethodsOrNull(): List<String>? =
     (this["supportedGenerationMethods"] as? JsonArray)

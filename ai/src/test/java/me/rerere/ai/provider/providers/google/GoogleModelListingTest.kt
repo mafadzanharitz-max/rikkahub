@@ -8,6 +8,21 @@ import org.junit.Test
 
 class GoogleModelListingTest {
     @Test
+    fun embeddingOnlyModelsAreNotDiscoveredAsGoogleChatModels() {
+        assertEquals(false, listOf("embedContent").supportsGoogleChatGeneration())
+    }
+
+    @Test
+    fun chatModelsAreDiscovered() {
+        assertEquals(true, listOf("generateContent").supportsGoogleChatGeneration())
+    }
+
+    @Test
+    fun modelsSupportingChatAndEmbeddingRemainDiscoverableAsChatModels() {
+        assertEquals(true, listOf("generateContent", "embedContent").supportsGoogleChatGeneration())
+    }
+
+    @Test
     fun missingSupportedMethodsSkipsModel() {
         val model = Json.parseToJsonElement("""{"name":"models/gemini-test"}""").jsonObject
         assertNull(model.supportedGenerationMethodsOrNull())
