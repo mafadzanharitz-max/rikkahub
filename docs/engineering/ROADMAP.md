@@ -81,9 +81,17 @@ Jangan membuat persentase berdasarkan perkiraan. Persentase tingkat jalur dihitu
 
 ### R6 — Provider Routing dan AI Control Plane
 
-**Bukti selesai:** ProviderManager mendaftarkan provider; Model memiliki `providerOverwrite`; ChatRequestFactory menyelesaikan provider/model untuk chat; title, suggestions, translation, dan jalur yang diperiksa menggunakan UsageRecorder untuk atribusi penggunaan.
+**Bukti implementasi yang telah diperiksa pada source terbaru:**
+- `ProviderManager` mendaftarkan lima adapter: OpenAI, Google, Claude, ChatGPT, dan Grok. `Model.findProvider()` menghormati status enabled pada provider pemilik model; override yang enabled diprioritaskan, sedangkan override disabled jatuh kembali ke provider pemilik yang masih enabled.
+- Kontrak `ProviderCapability` kini mendeklarasikan dukungan adapter-level untuk text generation, embedding, image generation, dan image editing. OpenAI mendeklarasikan keempat operasi; Google, Claude, ChatGPT, dan Grok hanya text generation pada source yang diperiksa. Ini bukan jaminan dukungan model tertentu atau custom endpoint.
+- `ProviderManager.getProviderByType(setting, capability)` menolak operasi yang tidak didukung adapter. Image generation/editing dan tiga jalur Knowledge embedding telah menggunakan preflight capability.
+- Pemilihan model memory consolidation memeriksa provider aktif dan TOOL ability untuk kandidat memory/fast; model chat fallback harus memiliki provider aktif. Regression tests untuk fallback provider disabled telah ditambahkan.
+- `UsageRecorder` membungkus provider text request dan mencatat provider/model yang benar-benar dipakai; stream usage digabungkan dan dicatat di `finally`, termasuk ketika stream dibatalkan setelah usage diterima.
+- Callsite text yang diperiksa langsung mencakup chat/compression, title/suggestions, memory consolidation, dan OCR. OCR menggunakan UsageRecorder. Perbaikan lanjutan meneruskan `CancellationException` dari OCR alih-alih mengubahnya menjadi teks error.
 
-**Belum diterima:** belum ditemukan bukti router generik terpusat yang menyatukan capability matching dan kebijakan fallback lintas seluruh callsite. Pemilihan provider yang sudah berjalan bukan bukti bahwa fallback lintas provider telah diimplementasikan. Jalur ini belum selesai.
+**Belum diterima:** belum ada router generik yang menyatukan resolusi model/provider, model-level capability/modality validation, mode request, fallback policy, dan usage attribution untuk seluruh callsite. Capability saat ini berada pada level adapter; dukungan model dan custom endpoint tetap harus divalidasi. Pemetaan seluruh pemanggil text-generation termasuk translation belum selesai. Fallback lintas provider otomatis belum diimplementasikan dan tidak boleh ditambahkan sebelum batas aman pre-output, kompatibilitas stream/tools, cancellation, auth/rate-limit/invalid request, message identity, serta atribusi provider aktual dibuktikan. R6 tetap **IN PROGRESS**.
+
+**Validasi:** regression tests provider capability, memory fallback, dan OCR cancellation telah ditambahkan tetapi belum dieksekusi. Tidak ada workflow run untuk source HEAD terbaru; workflow Release tetap manual dan tidak ada aksi dispatch pada konektor GitHub yang tersedia di sesi ini. Tidak ada Release APK yang dibangun.
 
 ### R7 — MCP dan A2A
 
