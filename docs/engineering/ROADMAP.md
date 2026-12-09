@@ -4,7 +4,7 @@
 **Branch resmi:** `hardening/rootfs-transactional-install`  
 **Target:** Android minimum API 27, ARMv7 `armeabi-v7a`  
 **Audit repository:** 2026-12-09  
-**Source HEAD yang diaudit:** `78bfc0a404d943ad655492b95c0d4e2b06317571`
+**Source HEAD yang diaudit:** `d15383f5093d81658aceee5ba371caa40094393c`
 
 Dokumen ini adalah satu-satunya daftar ruang lingkup RikkaHub ARMv7. **Jumlah jalur resmi selalu tepat delapan.** Tidak ada sub-jalur, child task, pecahan milestone, atau backlog teknis paralel. Temuan teknis menjadi bukti untuk status jalur induknya, bukan pekerjaan baru yang ditambahkan ke daftar.
 
@@ -41,14 +41,17 @@ Jangan membuat persentase berdasarkan perkiraan. Persentase tingkat jalur dihitu
 
 ### R2 — Database dan Portabilitas Data
 
-**Bukti selesai:** repository memiliki Room/SQLite database, rangkaian migrasi, DAO, backup/import/export. Build #426 lulus pada source SHA `3e6027fd30436a0fb0a66d81782f5ca16dd1e1e3`, tetapi bukan validasi source HEAD sekarang.
+**Bukti selesai:** repository memiliki Room/SQLite database, rangkaian migrasi, DAO, backup/import/export. Build #426 lulus pada source SHA `3e6027fd30436a0fb0a66d81782f5ca16dd1e1e3`, tetapi bukan validasi source HEAD yang diaudit sekarang.
 
-**Perbaikan source pada HEAD `78bfc0a404d943ad655492b95c0d4e2b06317571`:**
+**Perbaikan source pada revision `d15383f5093d81658aceee5ba371caa40094393c`:**
 - `Migration_11_12` membaca payload legacy melalui potongan `substr()` berukuran terbatas agar satu nilai besar tidak harus masuk ke satu CursorWindow. ID node dan `selectIndex` dipertahankan. JSON root yang rusak, elemen non-object, `messages` yang bukan array, ID/index invalid, atau kegagalan SQL membatalkan transaksi; kolom sumber hanya dikosongkan setelah seluruh node berhasil disalin.
-- Tes Robolectric baru mencakup preservasi ID/branch, rollback untuk JSON rusak dan node invalid, serta payload 3 MiB.
+- Tes JVM/Robolectric mencakup preservasi ID/branch, rollback untuk JSON rusak dan node invalid, serta payload 3 MiB. Tes Android instrumentation lama juga diperketat agar semua 5.000 node pada fixture besar wajib termigrasi.
 - `migrateToolNodes` tidak lagi membuang node TOOL orphan atau hasil yang tidak cocok. Hasil yang tidak dapat dipasangkan, termasuk yang terpisah oleh node raw yang tidak terbaca, tetap dipertahankan. Tes unit AI dan regression test Room untuk batas migrasi 15→16 ditambahkan.
+- `BackupManager` tidak lagi membuka snapshot dengan `android.database.sqlite.SQLiteDatabase`. Pembuatan backup dan restore sekarang melakukan rewrite kredensial SSH melalui `SupportSQLiteDatabase` dari `AppDatabaseFactory`, yaitu koneksi Requery SQLite yang sama dengan ekstensi native produksi. Snapshot di-checkpoint dan sidecar dibersihkan sebelum diarsipkan/dipublikasikan. Tes instrumentation menegaskan fixture backup memiliki tabel FTS5.
 
-**Belum diterima:** tidak ada workflow run yang memvalidasi source revision `78bfc0a404d943ad655492b95c0d4e2b06317571`. Build #426 berjarak 20 commit dari source revision yang diaudit dan tidak membuktikan perubahan terbaru. Workflow Release bersifat manual `workflow_dispatch`; aksi dispatch tidak tersedia melalui konektor GitHub pada sesi audit ini. Tes Android instrumentation untuk migrasi/backup juga tidak dijalankan oleh workflow rutin; workflow menjalankan JVM unit-test tasks dan hanya mengompilasi AndroidTest milik `sqlite-android`. Hasil tes baru dan Release gate source terbaru masih harus dibuktikan. R2 tetap **IN PROGRESS**.
+**Belum diterima:** tidak ada workflow run yang memvalidasi source revision ini. Build #426 berjarak 26 commit dari source revision yang diaudit dan tidak membuktikan perubahan terbaru. Workflow Release bersifat manual `workflow_dispatch`; aksi dispatch tidak tersedia melalui konektor GitHub pada sesi audit ini. Workflow rutin menjalankan JVM unit-test tasks dan tidak menjalankan app Android instrumentation; tes AndroidTest migrasi dan backup yang diperbarui belum dieksekusi. Tes Robolectric baru juga belum dijalankan. Hasil tes baru dan Release gate source terbaru masih harus dibuktikan. R2 tetap **IN PROGRESS**.
+
+**Batas risiko:** migrasi 11→12 sekarang fail-closed. Database schema-11 dengan payload rusak mempertahankan data dan membatalkan transaksi, tetapi upgrade tidak dapat selesai sampai payload diperbaiki/dipulihkan. Pembacaan chunk mengurangi batas CursorWindow, tetapi payload tetap dirakit dan diparse di memori; fixture 3 MiB bukan bukti untuk ukuran arbitrer. Tidak ada bukti bahwa database schema-38 milik pemilik proyek terdampak oleh jalur migrasi historis tersebut.
 
 ### R3 — Knowledge dan RAG
 

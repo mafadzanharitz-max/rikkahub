@@ -1251,3 +1251,26 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 **Current status**
 - R2 remains **IN PROGRESS**. Source changes and regression tests are committed; CI validation and the remaining database/backup acceptance evidence are still open.
 - Continue the R2 source audit from the live repository. When an authorized workflow-dispatch interface is available, run the configured JVM suite and inspect all test reports before claiming validation. Do not run a Release build solely to validate these migration tests unless the Release gate is separately required.
+
+
+## 2026-12-09 continuation — Backup snapshot and FTS5 SQLite-stack correction
+
+**Finding**
+- \`BackupManager.rewriteSshCredentials()\` was called for both backup creation and restore and previously opened the staged database through the platform \`android.database.sqlite.SQLiteDatabase\`.
+- The production database is created with \`RequerySQLiteOpenHelperFactory\` and loads the app's \`libsimple\` extension for FTS5/tokenizer support. Requery's upstream README recommends its own SQLite classes for modern SQLite features and explicitly describes FTS5 support; Android's platform SQLite is not compiled with FTS5 according to the AndroidX/Google source note.
+- This was a high-risk compatibility mismatch in a core backup/restore path. No runtime failure is claimed because the Android instrumentation test has not been run.
+
+**Change committed**
+- Backup snapshots are now opened through \`AppDatabaseFactory.create(context, snapshot.absolutePath)\`; SSH credential rewriting receives that Room database's \`SupportSQLiteDatabase\` connection.
+- Restore validates/opens the staged copy through the same Requery-backed Room factory before rewriting SSH credentials. Both paths checkpoint WAL, close Room, and remove sidecars before archiving or publishing.
+- Added an explicit FTS5-table fixture assertion to \`BackupManagerTest.newArchiveContainsStandaloneDatabaseAndNoWalOrShm\`.
+
+**Evidence and validation boundary**
+- Source commit: \`d15383f5093d81658aceee5ba371caa40094393c\` — \`fix: use app SQLite stack for backup credential rewrites\`.
+- Relevant upstream references: [Requery sqlite-android README](https://github.com/requery/sqlite-android#readme) and [Android source note on bundled SQLite/FTS5](https://android.googlesource.com/platform/frameworks/support/+/835b2a85be93812f792a3ac2e9860a6f83c7174e).
+- Build #426 is 26 commits before this source revision. No workflow run exists for this source revision.
+- \`BackupManagerTest\` is an Android instrumentation test and is not run by the current workflow. The new fixture assertion is added but **not executed**. No Release APK or device test was started.
+
+**Current status**
+- R2 remains **IN PROGRESS**. The SQLite-stack mismatch is corrected in source, but backup/restore runtime validation, all new migration tests, and the latest-source Release gate remain unverified.
+- Keep the distinction between the historical migration path and the owner's current schema-38 database. Do not claim current user data was damaged.
