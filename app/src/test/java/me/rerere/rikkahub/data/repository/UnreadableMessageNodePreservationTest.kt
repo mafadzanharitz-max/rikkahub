@@ -29,6 +29,24 @@ class UnreadableMessageNodePreservationTest {
     }
 
     @Test
+    fun `retains all unreadable rows when no readable nodes remain`() {
+        val previous = listOf(
+            node("unknown-1", 4, "raw-one"),
+            node("unknown-2", 9, "raw-two"),
+        )
+
+        val result = preserveUnreadableMessageNodeOrder(
+            readableNodes = emptyList(),
+            previousNodes = previous,
+            unreadableNodeIds = setOf("unknown-1", "unknown-2"),
+        )
+
+        assertEquals(listOf("unknown-1", "unknown-2"), result.map { it.id })
+        assertEquals(listOf(0, 1), result.map { it.nodeIndex })
+        assertEquals(listOf("raw-one", "raw-two"), result.map { it.messages })
+    }
+
+    @Test
     fun `keeps unreadable row in place when a new node is appended`() {
         val previous = listOf(
             node("a", 0, "[]"),
