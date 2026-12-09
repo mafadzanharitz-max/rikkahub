@@ -77,18 +77,19 @@ fun Settings.getSelectedASRProvider(): ASRProviderSetting? {
 /**
  * 查找模型实际使用的提供商配置。
  *
- * 模型设置了 [Model.providerOverwrite] 时返回这份覆盖配置（不带模型列表），它不在 [providers] 里。
+ * 已禁用的所属提供商不可用。模型覆盖配置启用时优先使用；覆盖配置禁用时回退到仍启用的所属提供商。
+ * 覆盖配置是独立副本，不在 [providers] 里，也不携带模型列表。
  *
  * @param checkOverwrite 为 false 时忽略覆盖配置，始终返回模型所属的提供商
- * @return 模型不属于 [providers] 里任何提供商时返回 null，即使它带有覆盖配置
+ * @return 模型没有所属提供商，或所属提供商已禁用时返回 null
  */
 fun Model.findProvider(providers: List<ProviderSetting>, checkOverwrite: Boolean = true): ProviderSetting? {
     val provider = findModelProviderFromList(providers) ?: return null
+    if (!provider.enabled) return null
+
     val providerOverwrite = this.providerOverwrite
-    if (checkOverwrite && providerOverwrite != null) {
-        return providerOverwrite.copyProvider(models = emptyList())
-    }
-    return provider
+        ?.takeIf { checkOverwrite && it.enabled }
+    return providerOverwrite?.copyProvider(models = emptyList()) ?: provider
 }
 
 /** 模型所属的提供商，即模型列表里包含它的那个。 */
