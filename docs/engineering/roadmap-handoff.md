@@ -1333,7 +1333,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 **Repository state**
 - Official branch: `armv7/mainline`.
 - HEAD before this checkpoint: `8132befeeff6d55536c701aa89d76ebfe00a3306`.
-- Latest HEAD after the source and handoff updates: pending final verification.
+- Latest source/test HEAD: `5bd73b0b4ec0d4cb672601997c0ec46813684c98`; latest documentation HEAD: `d0ac55d957715f2bc26312baa483b305952d3470`.
 - The branch list returned by GitHub contains `armv7/mainline` and `master`; repository default branch remains `master`.
 
 **R6 findings and source changes**
