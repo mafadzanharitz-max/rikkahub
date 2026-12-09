@@ -1500,3 +1500,38 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - For source/test checkpoint `872eed9b54fe61ef313938e8dfe4e5de948ac7e5` and roadmap docs commit `716bbeddfc11e0c509109fb27bfa768c8c97e349`, `push` and `workflow_dispatch` queries returned no runs; combined status was empty.
 - No Release APK was built. No Samsung/Termux action was requested or performed.
 - R6 remains **IN PROGRESS**. The generic router, full direct-call inventory, model/custom-endpoint guarantees, safe fallback boundary, and actual-provider usage attribution remain unaccepted.
+
+
+## 2026-12-09 follow-up — R6 typed model resolution across text callers
+
+**Additional confirmed root cause**
+- Provider model type is editable in `SettingProviderDetailPage`, while the selected IDs for chat, fast, memory, translation, and OCR are stored separately.
+- Before this follow-up, those text callsites resolved IDs without checking `ModelType.CHAT`. Changing a selected model to IMAGE or EMBEDDING could therefore leave a valid UUID pointing to a model of the wrong operation category.
+- The first stale-selection guard fixed the image-generation setting only. This follow-up extends the same type invariant to the remaining text-model selectors rather than leaving parallel stale-reference paths.
+
+**Changes**
+- Added typed overload `Settings.findModelById(uuid, expectedType)`, which returns a model only when its persisted `ModelType` matches.
+- Applied `ModelType.CHAT` resolution to:
+  - global/current chat model and assistant/conversation-pinned chat model;
+  - fast model used for title and suggestions;
+  - memory and fast candidates used for memory consolidation, plus the chat fallback;
+  - translation model;
+  - OCR model.
+- A conversation-pinned model that changed away from CHAT is treated like a removed pinned model and falls back to the assistant's valid CHAT model. If no valid chat model remains, the existing no-model error path is retained.
+- Knowledge embedding already checks `ModelType.EMBEDDING`; image generation/editing use `Settings.getImageGenerationModel()` and require `ModelType.IMAGE`.
+- Added `ModelTypeResolutionTest` for matching and mismatching typed lookups. Existing image-selection tests cover IMAGE, CHAT, EMBEDDING, and missing-model cases.
+
+**Commits**
+- `255fe10b89a25427f3a98a91d2b3a4328d4dd950` — typed settings model lookup and current-chat model guard.
+- `d04adbce0607f1a70afed2ea4ba1a818f9325ece` — conversation/assistant chat model type guard.
+- `7f5ced9cac412dbc44c8add1cefaec9fdee24553` — fast model type guard.
+- `e782b4437a55e4ac27c3b73b795ae2ce8ef52438` — memory model type guard.
+- `43e35ec51370b87a062e22d9fea7b161940de1af` — translation model type guard.
+- `9683978ec6f9104add63bab04b7795e0f9d5ea7f` — OCR model type guard.
+- `8d60265f0003df0967b3c3b32f98b123e9bec255` — typed lookup regression tests.
+- `73b98030b25f2c80f58ad53610aa354fa90a941f` — update authoritative R6 roadmap evidence.
+
+**Validation boundary**
+- The two typed lookup tests and four image model selection tests are **added, not executed**.
+- No workflow, JVM test, lint, or Release APK was run. The repository workflow remains manual-only; no workflow dispatch action is available in the connected GitHub tools.
+- R6 remains **IN PROGRESS**. Adapter capability is not model/endpoint capability; complete repository-wide caller inventory, routing policy, safe cross-provider fallback, and actual-provider usage attribution remain unaccepted.
