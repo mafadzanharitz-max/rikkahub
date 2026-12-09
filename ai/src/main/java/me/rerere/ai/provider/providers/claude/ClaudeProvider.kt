@@ -554,6 +554,11 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
         promptCaching: Boolean,
         promptCacheTtl: ClaudePromptCacheTtl
     ) = buildJsonArray {
+        require(messages.none { message ->
+            message.parts.any { it is UIMessagePart.Video || it is UIMessagePart.Audio }
+        }) {
+            "Claude Messages API adapter does not support video or audio message parts."
+        }
         messages
             .filter { it.isValidToUpload() && it.role != MessageRole.SYSTEM }
             .forEach { message ->
