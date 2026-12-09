@@ -150,7 +150,7 @@ private fun readLegacyNodesJson(db: SupportSQLiteDatabase, conversationId: Strin
         val chunkLength = minOf(LEGACY_NODES_READ_CHUNK_SIZE.toLong(), length - start + 1).toInt()
         val chunkCursor = db.query(
             "SELECT substr(nodes, ?, ?) FROM conversationentity WHERE id = ?",
-            arrayOf(start.toInt(), chunkLength, conversationId)
+            arrayOf<Any?>(start.toInt(), chunkLength, conversationId)
         )
         val chunk = try {
             check(chunkCursor.moveToFirst()) {
