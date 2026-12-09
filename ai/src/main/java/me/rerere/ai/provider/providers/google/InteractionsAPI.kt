@@ -414,7 +414,9 @@ internal class InteractionsAPI(
             }
         }
 
-        is UIMessagePart.Video -> encodeBase64(false).getOrNull()?.let { base64Data ->
+        is UIMessagePart.Video -> encodeBase64(false).getOrElse { error ->
+            throw IllegalArgumentException("Failed to encode video input", error)
+        }.let { base64Data ->
             buildJsonObject {
                 put("type", "video")
                 put("mime_type", "video/mp4")
