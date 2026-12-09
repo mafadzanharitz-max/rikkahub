@@ -1433,3 +1433,30 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 **Next direction**
 - Continue tree-guided source inspection of remaining app-layer direct provider calls and request construction sites. Before changing routing, enumerate each caller's request mode, model metadata, provider override, custom headers/body, tools, cancellation, and UsageTag.
 - R6 remains **IN PROGRESS**; automatic cross-provider fallback remains disabled.
+
+
+## 2026-12-09 continuation — R6 direct request contract mapping
+
+**Repository state**
+- Comparing `armv7/mainline` with `49dacaf5f3a4c3c0a822118364753d3e07ec8466` reports identical refs; current official branch HEAD is therefore verified as `49dacaf5f3a4c3c0a822118364753d3e07ec8466`.
+- The application source files below were fetched from `armv7/mainline`. No source changes were made in this audit.
+
+**Caller contracts verified**
+- **Chat:** `ChatRequestFactory.createContext()` resolves the conversation-pinned model and enabled provider once. `createAgent()` supplies the assistant's stream preference, conversation tools, retry policy, and `UsageSource.CHAT`. Request parameters merge assistant and model custom headers/bodies and use the conversation ID as session ID.
+- **Compression:** uses the same resolved provider and `buildStep()` request prefix as chat, but calls non-streaming `generateText()`, clears `maxTokens`, applies retry policy, and records `UsageSource.COMPRESSION`.
+- **Title/suggestions:** `ConversationMetaGenerator` selects the configured fast model, resolves its enabled provider, calls non-streaming `generateText()`, uses only model-level custom headers/bodies through `backgroundTextGenerationParams()`, and records distinct `TITLE` / `SUGGESTION` sources.
+- **Memory consolidation:** `MemoryConsolidator` selects enabled memory/fast candidates that declare TOOL ability, then retains the existing chat-model fallback when no such candidate is available. It runs a non-streaming AgentLoop with memory/conversation tools and `UsageSource.MEMORY`. The chat fallback's tool-capability semantics remain a separate compatibility question; this inspection does not assert a defect.
+- **OCR:** resolves `ocrModelId` through enabled-provider lookup, sends image input through non-streaming `generateText()`, passes model custom headers/bodies, and records `UsageSource.OCR`. Cancellation is explicitly rethrown by the existing helper.
+- **Translation:** the previous checkpoint's mapping is confirmed from the live file: regular prompt translation streams; Qwen MT uses non-streaming generation and a provider-specific `translation_options` custom body. Both record `UsageSource.TRANSLATION`.
+
+**Routing and usage implications**
+- `Model` exposes model ID/type, input/output modalities, abilities, built-in tools, provider override, and context length. These are model-level facts distinct from `ProviderCapability`, which is explicitly adapter-level.
+- `ProviderManager.getProviderByType(setting, capability)` checks only whether the selected adapter declares the requested operation. Its own KDoc says this does not guarantee model-specific or custom-endpoint support.
+- `UsageRecorder` records the supplied `ProviderSetting.id` and `params.model.id/modelId`; stream usage snapshots are merged and persisted in `finally`. Writes are asynchronous and failures are logged without failing generation. A future fallback router must wrap/attribute the provider actually selected, not the originally configured provider.
+- The six inspected caller families differ in streaming mode, tools, custom request body/header composition, session identity, and usage source. A generic router must preserve these distinctions rather than normalize them away.
+- This is a verified mapping of the inspected callers, **not proof of a complete repository-wide call graph**. The connected code-search query returned no usable matches, so no exhaustive call count is claimed.
+
+**Validation boundary**
+- No source patch or regression test was added in this audit. No tests, workflow, or Release APK were run.
+- For source/test HEAD `ea54f33d68937f516eda0671ef5b034f33b71f89`, workflow queries for `push` and `workflow_dispatch` returned no runs and combined status was empty. The three commits after that source/test HEAD are documentation-only; the latest docs HEAD has no build evidence either.
+- R6 remains **IN PROGRESS**. Automatic cross-provider fallback remains disabled pending full caller inventory and proven request compatibility, pre-output safety, tool/stream behavior, cancellation/error classification, and actual-provider usage attribution.
