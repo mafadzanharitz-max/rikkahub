@@ -1,33 +1,11 @@
-# RikkaHub Roadmap — Durable Engineering Handoff
+# RikkaHub — Engineering Handoff & Historical Audit Notes
 
-**Updated:** 2026-12-08  
 **Repository:** `mafadzanharitz-max/rikkahub`  
 **Official ARMv7 branch:** `hardening/rootfs-transactional-install`  
-**Verified starting HEAD:** `2e676e2c50b2f53bf74e061ce0500430b0baf4bb`  
-**Target:** `armeabi-v7a`, minimum Android API 27
+**Target:** Android minimum API 27, ARMv7 `armeabi-v7a`.
 
-This file is a recovery checkpoint for continued engineering if a ChatGPT session hangs or ends. It is not a claim that the roadmap is complete.
+This document is **not the roadmap and not an active backlog**. It contains dated investigation notes preserved for traceability. HEADs, workflow runs, hypotheses, and “next actions” in dated entries describe the time they were recorded; none should be treated as current without checking the live repository.
 
-## Verified repository conditions
-
-- Branch HEAD was verified as `d97e86ccc4699124e521618e71394b957e8f824a`.
-- The commit changes only `docs/engineering/skill.md` (+55 lines); it does not contain application implementation changes.
-- Branch protection is disabled (`protected: false`).
-- Repository `README.md` states that the project does not accept pull requests. Do not assume PR-based integration is appropriate; use the established official ARMv7 branch and inspect each direct commit carefully.
-- `.github/workflows/armv7a-ci.yml` is manual-only (`workflow_dispatch`); commits and pushes do not automatically trigger APK builds.
-- The workflow runs Python CI validators, applies the pinned native overlay and RootFS patches, runs module JVM unit tests, builds the GitHub Release APK, validates ARMv7 ELF entries, and verifies APK v2 signing against the permanent certificate fingerprint.
-- Build #339 was previously verified successful on source commit `945388dc59270a53a250383746c774777af94bb3`; it is not a validation of application code after that commit.
-- No application source change or new CI run was created during the 2026-12-04 audit checkpoint.
-
-## Non-negotiable constraints
-
-- Preserve package identity, release signing, keystore, secrets, and install/upgrade compatibility.
-- Target ARMv7 / API 27.
-- Never ask the owner to build, compile, install dependencies, or run heavy tests on the Samsung phone/Termux. Use remote GitHub Actions.
-- Release-only routine validation; avoid repeated or speculative workflow runs.
-- Inspect current HEAD, callers, dependencies, tests, and full diff before each source change.
-- Do not claim implementation, test, build, signing, or device validation without direct evidence.
-- Keep all previously agreed roadmap tracks in scope; do not narrow work to Knowledge/RAG alone.
 
 ## Roadmap authority
 
