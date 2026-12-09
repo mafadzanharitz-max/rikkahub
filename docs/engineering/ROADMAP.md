@@ -4,7 +4,7 @@
 **Branch resmi:** `hardening/rootfs-transactional-install`  
 **Target:** Android minimum API 27, ARMv7 `armeabi-v7a`  
 **Audit repository:** 2026-12-09  
-**HEAD terverifikasi:** `78bfc0a404d943ad655492b95c0d4e2b06317571`
+**Source HEAD yang diaudit:** `78bfc0a404d943ad655492b95c0d4e2b06317571`
 
 Dokumen ini adalah satu-satunya daftar ruang lingkup RikkaHub ARMv7. **Jumlah jalur resmi selalu tepat delapan.** Tidak ada sub-jalur, child task, pecahan milestone, atau backlog teknis paralel. Temuan teknis menjadi bukti untuk status jalur induknya, bukan pekerjaan baru yang ditambahkan ke daftar.
 
