@@ -532,6 +532,19 @@ class ResponseApiRequestMessageTest {
         assertEquals("user", items.single().jsonObject["role"]?.jsonPrimitive?.content)
     }
 
+    @Test
+    fun `Responses API rejects video and audio instead of silently omitting them`() {
+        listOf<UIMessagePart>(
+            UIMessagePart.Video("file:///tmp/clip.mp4"),
+            UIMessagePart.Audio("file:///tmp/voice.mp3"),
+        ).forEach { part ->
+            val error = runCatching {
+                invokeBuildMessages(listOf(UIMessage(role = MessageRole.USER, parts = listOf(part))))
+            }.exceptionOrNull()
+            assertTrue("Expected explicit unsupported-media error for $part", error is IllegalArgumentException)
+        }
+    }
+
     // ==================== Helper Functions ====================
 
     private fun createToolParams(
