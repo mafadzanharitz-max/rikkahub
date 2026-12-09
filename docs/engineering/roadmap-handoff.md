@@ -1654,7 +1654,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 **Repository state**
 - Official branch: `armv7/mainline`.
 - Live branch HEAD before this patch: `efcc7cfd4be2f6260abc5df3b4991d0da0a7fa4e`.
-- Source/test HEAD before documentation updates: `050fd92fe3b044060e1df08b65840cf402cbfff4`.
+- Source/test HEAD after nested tool-output validation: `7e94f3ac56596c2315c3dc684af53147b7ffdedf`.
 - The branch advanced by nine commits, all on the official ARMv7 branch. No other branch or default-branch changes were made.
 
 **Changes committed**
@@ -1665,6 +1665,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - `19102265212c32b9176641501e5f58c11a09fa32`: Google regression test for explicit Video/Audio encoding failure.
 - `8bcccc50494a16b966fea6d74f0fb2f617f11bde`: OpenAI Responses regression test for unsupported Video/Audio rejection.
 - `050fd92fe3b044060e1df08b65840cf402cbfff4`: Claude regression test for unsupported Video/Audio rejection.
+- `bbbc73d75564aee7366a7f0db3cfeaf8b651316f` and `7e94f3ac56596c2315c3dc684af53147b7ffdedf`: Claude and OpenAI preflight also inspect nested media parts inside client tool outputs.
 
 **Behavioral boundary**
 - Claude and OpenAI Responses still do not support Video/Audio input through these adapters; requests now fail explicitly rather than silently omitting the parts.
