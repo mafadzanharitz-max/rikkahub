@@ -1584,3 +1584,42 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 
 **Next action**
 - Complete the R6 patch design for typed input modalities and adapter input support. Include model catalog parsing, model editor metadata, post-transform validation, accurate media MIME handling and bounded media encoding. Add focused regression tests for supported and unsupported media on each adapter. Do not merge this with unrelated provider routing or automatic fallback work.
+
+
+
+## 2026-12-09 R6 continuation — attachment pipeline correction and protocol edge cases
+
+**Repository state**
+- Live branch: `armv7/mainline`.
+- Current HEAD before this handoff update: `9384fd9ac03e189b4a38c7c41c7103d41f248500` (the prior multimodal audit note commit).
+- The canonical engineering documents and ROADMAP were re-read. R6 remains IN PROGRESS. No accepted/locked work was reopened.
+
+**Correction to the prior audit note**
+- The earlier phrase “without a bound visible on the encoder path” must not be read as unbounded file ingestion. `FilesManager.createChatFilesByContents()` copies selected attachments through `copyToBounded()` with a **50 MiB per-file cap**. Therefore the original file size is bounded before it reaches `FileEncoder`.
+- The remaining memory concern is an **inference/risk**, not a confirmed unbounded-read defect: `FileEncoder` materializes Base64 into a String (and request JSON later materializes another representation); a 50 MiB attachment can therefore produce substantial transient heap pressure. No heap profile, OOM reproduction, or target-device measurement is available. Do not call this an observed crash or claim the cap is absent.
+
+**Additional confirmed protocol facts**
+- `FilesManager.createChatFilesByContents()` preserves the source MIME in the managed-file record and builds a local filename with its extension, but `UIMessagePart.Video` and `UIMessagePart.Audio` contain only a URL. Their encoder discards the stored MIME and hardcodes `video/mp4` / `audio/mp3`.
+- Google GenerateContent and Google Interactions serializers include Video/Audio branches. Both currently use the encoder output with hardcoded MIME; Interactions labels those parts as `video/mp4` / `audio/mp3` too. The adapter does not check the selected model's media support before serialization.
+- Google encoder failures are silently converted to null with `getOrNull()`, so an unsupported URL or file read error can drop the media part without an explicit request error.
+- Claude serializer maps Text, Image and Reasoning; Video/Audio become null. OpenAI Responses serializer filters user content to Text/Image; Video/Audio are omitted. ChatGPT and Grok reuse the Responses API implementation.
+- Claude image serialization always declares `source.type=base64`; however `FileEncoder` returns an HTTP(S) URL unchanged for remote image URLs. Google serializes the same unchanged URL into `inlineData.data`. Those two protocol combinations are invalid for URL-backed images unless upstream transformation guarantees all image parts are local/data URLs. That guarantee has not yet been established. OpenAI Responses uses `image_url`, which accepts URL or data URL per official docs.
+- The chat attachment picker copies selected files into app-managed local files. `FilesManager` preserves MIME in the managed-file database and uses a 50 MiB cap. This means MIME can potentially be resolved at attachment ingestion and carried forward, but changing the serialized `UIMessagePart` schema requires backward-compatible defaults and a migration-free serialization review.
+
+**Official documentation checked**
+- OpenAI Responses image inputs accept a fully qualified URL or base64 data URL: https://developers.openai.com/api/docs/guides/images-vision and https://developers.openai.com/api/reference/resources/responses/methods/create.
+- Anthropic Messages image blocks support base64, URL, and Files API sources; supported image types include JPEG, PNG, GIF and WebP: https://platform.claude.com/docs/en/build-with-claude/vision.
+- Google documentation lists supported audio/video MIME types and endpoint-specific payload constraints. Inline base64 adds roughly 33% overhead; the mobile Firebase guide gives a 20 MB request limit for its specific flow, while current Gemini platform docs describe larger endpoint/model-specific limits. Therefore do not hardcode a universal Google limit from one page; use endpoint and model contract: https://firebase.google.com/docs/ai-logic/analyze-audio, https://firebase.google.com/docs/ai-logic/analyze-video, https://docs.cloud.google.com/gemini/platform/models/capabilities/video-understanding.
+- These docs establish protocol features and endpoint-specific limits, not universal model-level support or custom gateway compatibility.
+
+**Current disposition**
+- Confirmed silent loss remains for Video/Audio on Claude and Responses adapters.
+- Confirmed Google MIME mismatch and silent serialization failure remain.
+- Remote image URL handling on Claude/Google is a confirmed mismatch at the serializer/encoder boundary, but its user-facing reachability depends on whether remote URL image parts can enter chat history; this callsite inventory remains open.
+- The 50 MiB attachment cap is confirmed; excessive transient heap pressure is only an unmeasured risk.
+- No source patch or test was applied in this continuation. No test/build/workflow/Release APK was run. No device or Termux activity occurred.
+
+**Next action**
+- Finish mapping all producers of remote `UIMessagePart.Image` (including MCP/tool results, generated images, imported conversation history, and remote URLs) and determine whether each path normalizes to a local file or remains remote.
+- Then implement one coherent R6 contract: preserve MIME metadata with backward-compatible defaults; validate media after input transformations against both model-declared modalities and adapter serialization support; reject unsupported media explicitly rather than silently dropping it; serialize remote images according to each provider protocol; and enforce bounded encoding without duplicating large Base64 strings unnecessarily.
+- Add focused tests for old serialized messages, all media URI forms, provider-specific request bodies, MIME preservation, unsupported media rejection, and size boundaries. Keep automatic cross-provider fallback out of scope.
