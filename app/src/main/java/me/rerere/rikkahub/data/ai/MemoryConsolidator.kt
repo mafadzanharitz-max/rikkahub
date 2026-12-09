@@ -17,6 +17,7 @@ import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelAbility
+import me.rerere.ai.provider.ModelType
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.ui.UIMessage
 import me.rerere.common.android.Logging
@@ -295,13 +296,13 @@ internal fun Settings.consolidationModel(
     conversation: Conversation?,
     assistant: Assistant,
 ): Pair<Model, ReasoningLevel>? {
-    fun availableToolModel(id: Uuid?) = id?.let { findModelById(it) }?.takeIf { model ->
+    fun availableToolModel(id: Uuid?) = id?.let { findModelById(it, ModelType.CHAT) }?.takeIf { model ->
         ModelAbility.TOOL in model.abilities && model.findProvider(providers) != null
     }
 
     val (model, reasoningLevel) = availableToolModel(memoryModelId)?.let { it to memoryModelReasoningLevel }
         ?: availableToolModel(fastModelId)?.let { it to fastModelReasoningLevel }
-        ?: (conversation?.let { getChatModelOf(it) } ?: findModelById(assistant.chatModelId ?: chatModelId))
+        ?: (conversation?.let { getChatModelOf(it) } ?: findModelById(assistant.chatModelId ?: chatModelId, ModelType.CHAT))
             ?.takeIf { it.findProvider(providers) != null }
             ?.let { it to fastModelReasoningLevel }
         ?: return null
