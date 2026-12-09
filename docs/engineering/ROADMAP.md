@@ -225,11 +225,11 @@ Fitur berikut sudah tercantum di README repository. Pemetaan ini hanya menetapka
 | Media generation | R6 |
 | MCP | R7 |
 | Search providers | R4 |
-| Embedded web access / web server | R1 (platform/service packaging), R5 (pemanggilan sebagai tool bila relevan) |
-| TTS / ASR | R5 (integrasi agent), modul speech tetap implementasi tunggal |
+| Embedded web access / web server | R1 (service/platform dan packaging); jangan membuat server kedua di jalur agent |
+| TTS / ASR | R6 (integrasi capability/provider speech); implementasi modul speech tetap tunggal |
 | QR provider import/export | R6 (konfigurasi provider dan portabilitas) |
 | SillyTavern character-card import | R2 (impor data) |
-| Markdown rendering dan prompt variables | R5 (kontrak konten/agent), UX sebagai kriteria lintas jalur |
+| Markdown rendering dan prompt variables | R5 (kontrak konten/agent); UX sebagai kriteria penerimaan lintas jalur |
 
 Fitur yang tidak disebut pada tabel tetap dimiliki modul sumbernya; tabel ini tidak memberi izin membuat ulang atau memindahkan implementasi.
 
