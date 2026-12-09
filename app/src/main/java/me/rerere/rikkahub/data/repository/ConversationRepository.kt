@@ -346,11 +346,13 @@ class ConversationRepository(
             // Unreadable rows are absent from the in-memory Conversation. Preserve their raw JSON
             // before replacing readable nodes, otherwise an unrelated edit permanently deletes them.
             val previousNodes = loadMessageNodeRows(conversationId)
-            val unreadableNodeIds = previousNodes
-                .filter { decodeNodeMessages(it) == null }
-                .mapTo(HashSet()) { it.id }
             messageNodeDAO.deleteByConversation(conversationId)
-            saveMessageNodes(conversationId, conversation.messageNodes, previousNodes, unreadableNodeIds)
+            saveMessageNodes(
+                conversationId,
+                conversation.messageNodes,
+                previousNodes.rows,
+                previousNodes.unreadableIds,
+            )
         }
         messageFtsManager.indexConversation(conversation)
     }
@@ -569,8 +571,14 @@ class ConversationRepository(
         }
     }
 
-    private suspend fun loadMessageNodeRows(conversationId: String): List<MessageNodeEntity> {
+    private data class PreviousMessageNodeRows(
+        val rows: List<MessageNodeEntity>,
+        val unreadableIds: Set<String>,
+    )
+
+    private suspend fun loadMessageNodeRows(conversationId: String): PreviousMessageNodeRows {
         val rows = mutableListOf<MessageNodeEntity>()
+        val unreadableIds = mutableSetOf<String>()
         var offset = 0
         val pageSize = 64
         while (true) {
@@ -578,10 +586,18 @@ class ConversationRepository(
             // before deleteByConversation can discard the original rows.
             val page = messageNodeDAO.getNodesOfConversationPaged(conversationId, pageSize, offset)
             if (page.isEmpty()) break
-            rows.addAll(page)
+            page.forEach { entity ->
+                if (decodeNodeMessages(entity) == null) {
+                    unreadableIds.add(entity.id)
+                    rows.add(entity)
+                } else {
+                    // Readable rows are needed only as ordering anchors; don't retain their JSON.
+                    rows.add(entity.copy(messages = ""))
+                }
+            }
             offset += page.size
         }
-        return rows
+        return PreviousMessageNodeRows(rows, unreadableIds)
     }
 
     private suspend fun saveMessageNodes(
