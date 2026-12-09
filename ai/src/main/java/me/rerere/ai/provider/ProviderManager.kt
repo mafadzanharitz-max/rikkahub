@@ -72,4 +72,19 @@ class ProviderManager(
             is ProviderSetting.Grok -> getProvider("grok")
         } as Provider<T>
     }
+
+    /**
+     * Resolve the adapter and fail before request construction when it cannot perform [capability].
+     * This does not guarantee that a particular model or custom endpoint supports the operation.
+     */
+    fun <T : ProviderSetting> getProviderByType(
+        setting: T,
+        capability: ProviderCapability,
+    ): Provider<T> {
+        val provider = getProviderByType(setting)
+        check(capability in provider.capabilities) {
+            "${setting.name} does not support ${capability.displayName}"
+        }
+        return provider
+    }
 }
