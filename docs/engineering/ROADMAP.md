@@ -4,7 +4,7 @@
 **Branch resmi:** `hardening/rootfs-transactional-install`  
 **Target:** Android minimum API 27, ARMv7 `armeabi-v7a`  
 **Audit repository:** 2026-12-09  
-**HEAD terverifikasi:** `ddeccd46147fbf1587a38fc88e461eacc69de48a`
+**HEAD terverifikasi:** `78bfc0a404d943ad655492b95c0d4e2b06317571`
 
 Dokumen ini adalah satu-satunya daftar ruang lingkup RikkaHub ARMv7. **Jumlah jalur resmi selalu tepat delapan.** Tidak ada sub-jalur, child task, pecahan milestone, atau backlog teknis paralel. Temuan teknis menjadi bukti untuk status jalur induknya, bukan pekerjaan baru yang ditambahkan ke daftar.
 
@@ -41,9 +41,14 @@ Jangan membuat persentase berdasarkan perkiraan. Persentase tingkat jalur dihitu
 
 ### R2 — Database dan Portabilitas Data
 
-**Bukti selesai:** repository memiliki Room/SQLite database, rangkaian migrasi, DAO, backup/import/export; tes repository Room/Robolectric yang tercatat di Build #426 lulus pada source build tersebut.
+**Bukti selesai:** repository memiliki Room/SQLite database, rangkaian migrasi, DAO, backup/import/export. Build #426 lulus pada source SHA `3e6027fd30436a0fb0a66d81782f5ca16dd1e1e3`, tetapi bukan validasi source HEAD sekarang.
 
-**Belum diterima:** Migration_11_12 masih dapat membuang payload legacy yang gagal diparse atau berisi elemen bukan objek sebelum kolom lama dikosongkan. Migration_15_16 sudah diperkeras untuk mempertahankan raw row yang tidak terbaca dan regression test sudah ditambahkan, tetapi perubahan itu berada sesudah source Build #426 dan belum memiliki hasil CI pascaperubahan. Jalur migrasi data belum memenuhi penerimaan.
+**Perbaikan source pada HEAD `78bfc0a404d943ad655492b95c0d4e2b06317571`:**
+- `Migration_11_12` membaca payload legacy melalui potongan `substr()` berukuran terbatas agar satu nilai besar tidak harus masuk ke satu CursorWindow. ID node dan `selectIndex` dipertahankan. JSON root yang rusak, elemen non-object, `messages` yang bukan array, ID/index invalid, atau kegagalan SQL membatalkan transaksi; kolom sumber hanya dikosongkan setelah seluruh node berhasil disalin.
+- Tes Robolectric baru mencakup preservasi ID/branch, rollback untuk JSON rusak dan node invalid, serta payload 3 MiB.
+- `migrateToolNodes` tidak lagi membuang node TOOL orphan atau hasil yang tidak cocok. Hasil yang tidak dapat dipasangkan, termasuk yang terpisah oleh node raw yang tidak terbaca, tetap dipertahankan. Tes unit AI dan regression test Room untuk batas migrasi 15→16 ditambahkan.
+
+**Belum diterima:** tidak ada workflow run untuk HEAD ini. Build #426 berjarak 20 commit dari HEAD sekarang dan tidak membuktikan perubahan terbaru. Workflow Release bersifat manual `workflow_dispatch`; aksi dispatch tidak tersedia melalui konektor GitHub pada sesi audit ini. Tes Android instrumentation untuk migrasi/backup juga tidak dijalankan oleh workflow rutin; workflow menjalankan JVM unit-test tasks dan hanya mengompilasi AndroidTest milik `sqlite-android`. Hasil tes baru dan Release gate source terbaru masih harus dibuktikan. R2 tetap **IN PROGRESS**.
 
 ### R3 — Knowledge dan RAG
 
