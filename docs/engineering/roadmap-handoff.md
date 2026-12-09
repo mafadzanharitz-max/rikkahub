@@ -1240,3 +1240,30 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Before editing, inspect the exact legacy node/message JSON contracts and existing migration test conventions. Review the complete diff before committing.
 - The connected GitHub tools expose repository reads/writes and workflow-run inspection but no workflow-dispatch action. Do not claim the new tests pass or trigger an APK build; a focused CI run must be explicitly started through an available authorized workflow interface. No Release APK is warranted for a migration-only test change.
 - These are historical upgrade-path risks, not evidence of damage to the current schema-v38 database. Keep that distinction in future reports.
+## 2026-12-09 checkpoint — Migration 15 → 16 unreadable-row preservation
+
+**Implementation committed**
+- Updated `Migration_15_16` to retain the original `messages` JSON for rows that fail `List<UIMessage>` decoding.
+- Unreadable rows now form boundaries between readable segments, so legacy TOOL-node merging cannot jump across unknown message data.
+- If another readable segment requires migration and the conversation is rebuilt, all retained raw rows are reinserted with the same node ID, original JSON string, and `select_index`; row order is preserved and `node_index` is normalized as before.
+- If no readable row requires migration, the migration skips rewriting the conversation, preserving original indexes and serialized values.
+- Migration logs now report the number of unreadable rows encountered and retained.
+
+**Regression test added**
+- Added `app/src/test/java/me/rerere/rikkahub/data/db/migrations/Migration_15_16_RoomTest.kt` using the existing Robolectric SDK 27 / in-memory AppDatabase test pattern.
+- Fixture includes two assistant/TOOL pairs separated by a valid-JSON row with an unknown future role. Assertions cover merged tool outputs, surviving node IDs/order, exact raw JSON retention, and `select_index` retention.
+- The test exercises the actual SQL migration against the Room database's SQLite connection, not only a pure helper.
+- Test has NOT been executed yet. No test/build success is claimed.
+
+**Commits on official branch**
+- `ab1d059cb7bb0948fb9a5399da9df09193e8b259` — preserve unreadable rows in Migration 15 → 16.
+- `8b9f70ee77e5f99242f4e33ae8f92af5662f5df5` — add migration regression test.
+- `15f4549da3964b1f53a23eaeb79d82fa233105fc` — use explicit serializer call.
+- `58363a82dd6265f4c8cf239ca3e33a8a19d28328` — execute Room DAO assertions in coroutine test context.
+- `715b3a4e7841d00ae4c2e530e7284b4ad12e5004` — use valid JSON with an unknown role as unreadable fixture.
+- HEAD verified at `715b3a4e7841d00ae4c2e530e7284b4ad12e5004`; compare against the prior checkpoint contains only the migration source and its new test.
+
+**Validation boundary / next action**
+- Latest observed workflow remains #426 (success on its earlier source SHA); no workflow ran for these commits.
+- The available GitHub tool surface does not expose workflow dispatch. Do not claim the new migration test passes until a CI run executes it.
+- Next unit: audit and harden `Migration_11_12`, including malformed top-level legacy `nodes` JSON and malformed individual node elements. Preserve original payloads rather than clearing them when conversion is incomplete.
