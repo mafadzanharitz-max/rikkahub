@@ -1,10 +1,11 @@
 # RikkaHub — Roadmap Resmi 8 Jalur
 
 **Repository:** `mafadzanharitz-max/rikkahub`  
-**Branch resmi:** `hardening/rootfs-transactional-install`  
+**Branch resmi jangka panjang:** `armv7/mainline`  
 **Target:** Android minimum API 27, ARMv7 `armeabi-v7a`  
 **Audit repository:** 2026-12-09  
-**Source HEAD yang diaudit:** `50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334`
+**Source revision audit historis:** `50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334`  
+**HEAD branch live saat penetapan mainline (2026-12-09):** `5de48e70c833f0a7958da5ef33a815e7ae428408`
 
 Dokumen ini adalah satu-satunya daftar ruang lingkup RikkaHub ARMv7. **Jumlah jalur resmi selalu tepat delapan.** Tidak ada sub-jalur, child task, pecahan milestone, atau backlog teknis paralel. Temuan teknis menjadi bukti untuk status jalur induknya, bukan pekerjaan baru yang ditambahkan ke daftar.
 
