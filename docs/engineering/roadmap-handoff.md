@@ -1261,7 +1261,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - `15f4549da3964b1f53a23eaeb79d82fa233105fc` — use explicit serializer call.
 - `58363a82dd6265f4c8cf239ca3e33a8a19d28328` — execute Room DAO assertions in coroutine test context.
 - `715b3a4e7841d00ae4c2e530e7284b4ad12e5004` — use valid JSON with an unknown role as unreadable fixture.
-- HEAD verified at `715b3a4e7841d00ae4c2e530e7284b4ad12e5004`; compare against the prior checkpoint contains only the migration source and its new test.
+- Source/test HEAD before this documentation checkpoint: `715b3a4e7841d00ae4c2e530e7284b4ad12e5004`; the current branch HEAD after recording this checkpoint is the documentation-only commit.
 
 **Validation boundary / next action**
 - Latest observed workflow remains #426 (success on its earlier source SHA); no workflow ran for these commits.
