@@ -424,7 +424,9 @@ internal class InteractionsAPI(
             }
         }
 
-        is UIMessagePart.Audio -> encodeBase64(false).getOrNull()?.let { base64Data ->
+        is UIMessagePart.Audio -> encodeBase64(false).getOrElse { error ->
+            throw IllegalArgumentException("Failed to encode audio input", error)
+        }.let { base64Data ->
             buildJsonObject {
                 put("type", "audio")
                 put("mime_type", "audio/mp3")
