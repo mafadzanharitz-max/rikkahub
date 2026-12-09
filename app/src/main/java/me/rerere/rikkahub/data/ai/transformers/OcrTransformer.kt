@@ -12,6 +12,7 @@ import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelType
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.TextGenerationParams
+import me.rerere.ai.provider.validateInputModalities
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.common.cache.LruCache
@@ -90,19 +91,26 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
         val settings = get<SettingsStore>().settingsFlow.value
         val model = settings.findModelById(settings.ocrModelId, ModelType.CHAT) ?: return "[Image]"
         val providerSetting = model.findProvider(settings.providers) ?: return "[Image]"
+        val adapter = get<ProviderManager>().getProviderByType(providerSetting)
+        val requestMessages = listOf(
+            UIMessage.system(settings.ocrPrompt),
+            UIMessage(
+                role = MessageRole.USER,
+                parts = listOf(UIMessagePart.Image(part.url))
+            )
+        )
+        validateInputModalities(
+            messages = requestMessages,
+            model = model,
+            adapterInputModalities = adapter.inputModalities,
+        )
         val provider = get<UsageRecorder>().wrap(
-            get<ProviderManager>().getProviderByType(providerSetting),
+            adapter,
             UsageTag(UsageSource.OCR),
         )
         val result = provider.generateText(
             providerSetting = providerSetting,
-            messages = listOf(
-                UIMessage.system(settings.ocrPrompt),
-                UIMessage(
-                    role = MessageRole.USER,
-                    parts = listOf(UIMessagePart.Image(part.url))
-                )
-            ),
+            messages = requestMessages,
             params = TextGenerationParams(
                 model = model,
                 customHeaders = model.customHeaders,
