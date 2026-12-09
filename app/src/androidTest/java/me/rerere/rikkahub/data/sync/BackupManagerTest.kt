@@ -115,6 +115,14 @@ class BackupManagerTest {
     }
 
     @Test fun newArchiveContainsStandaloneDatabaseAndNoWalOrShm() = runBlocking {
+        val ftsTableCount = liveDatabase.openHelper.writableDatabase.query(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND sql LIKE '%fts5%'"
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            cursor.getInt(0)
+        }
+        assertTrue("Fixture must contain FTS5 tables", ftsTableCount > 0)
+
         val password = "test backup passphrase"
         val archive = manager.createBackup(includeDatabase = true, includeFiles = false, password = password)
         val header = ByteArray(8)

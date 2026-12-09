@@ -1,7 +1,7 @@
 package me.rerere.rikkahub.data.sync
 
 import android.content.Context
-import android.content.ContentValues
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -173,7 +173,15 @@ class BackupManager(
                 if (includeDatabase) {
                     val snapshot = File(staging, SQLiteConfiguration.DATABASE_NAME)
                     DatabaseBackup.createSnapshot(database.openHelper.writableDatabase, snapshot)
-                    rewriteSshCredentials(snapshot, forPortableBackup = true, password = password)
+                    val snapshotRoom = AppDatabaseFactory.create(context, snapshot.absolutePath)
+                    try {
+                        val snapshotDatabase = snapshotRoom.openHelper.writableDatabase
+                        rewriteSshCredentials(snapshotDatabase, forPortableBackup = true, password = password)
+                        DatabaseBackup.checkpoint(snapshotDatabase)
+                    } finally {
+                        snapshotRoom.close()
+                    }
+                    DatabaseBackup.removeSidecars(snapshot)
                     addFile(zip, snapshot, DatabaseBackup.ARCHIVE_DATABASE)
                 }
                 if (includeFiles) {
@@ -282,11 +290,14 @@ class BackupManager(
                     require(!stagedWal.exists() || stagedDatabase.exists()) { "Backup WAL has no matching database" }
                     if (stagedDatabase.exists()) {
                         DatabaseBackup.normalize(context, stagedDatabase)
-                        rewriteSshCredentials(stagedDatabase, forPortableBackup = false, password = password)
-                        // Reject unsupported schemas before publishing; run supported old migrations on the copy.
+                        // Open with the same Requery SQLite stack and extensions used by the live database.
+                        // The platform android.database.sqlite implementation does not provide the FTS5
+                        // support required to safely open this database snapshot.
                         val room = AppDatabaseFactory.create(context, stagedDatabase.absolutePath)
                         try {
-                            DatabaseBackup.checkpoint(room.openHelper.writableDatabase)
+                            val stagedDb = room.openHelper.writableDatabase
+                            rewriteSshCredentials(stagedDb, forPortableBackup = false, password = password)
+                            DatabaseBackup.checkpoint(stagedDb)
                         } finally {
                             room.close()
                         }
@@ -359,76 +370,71 @@ class BackupManager(
          * The snapshot uses per-secret encryption derived from the backup passphrase, then
          * restore rebinds those secrets to the destination device's Android Keystore.
          */
-        private fun rewriteSshCredentials(databaseFile: File, forPortableBackup: Boolean, password: String?) {
-            val db = android.database.sqlite.SQLiteDatabase.openDatabase(
-                databaseFile.absolutePath,
-                null,
-                android.database.sqlite.SQLiteDatabase.OPEN_READWRITE,
-            )
+        private fun rewriteSshCredentials(db: SupportSQLiteDatabase, forPortableBackup: Boolean, password: String?) {
+            val hasTable = db.query(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='workspaces'"
+            ).use { it.moveToFirst() }
+            if (!hasTable) return
+
+            val hasColumn = db.query("PRAGMA table_info(workspaces)").use { cursor ->
+                val nameIndex = cursor.getColumnIndexOrThrow("name")
+                var found = false
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(nameIndex) == "ssh_config") found = true
+                }
+                found
+            }
+            if (!hasColumn) return
+
+            val rows = mutableListOf<Pair<String, String>>()
+            db.query("SELECT id, ssh_config FROM workspaces WHERE ssh_config IS NOT NULL").use { cursor ->
+                while (cursor.moveToNext()) rows += cursor.getString(0) to cursor.getString(1)
+            }
+            if (rows.isEmpty()) return
+
+            db.beginTransaction()
             try {
-                val hasTable = db.rawQuery(
-                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='workspaces'",
-                    null,
-                ).use { it.moveToFirst() }
-                if (!hasTable) return
-
-                val hasColumn = db.rawQuery("PRAGMA table_info(workspaces)", null).use { cursor ->
-                    val nameIndex = cursor.getColumnIndexOrThrow("name")
-                    var found = false
-                    while (cursor.moveToNext()) {
-                        if (cursor.getString(nameIndex) == "ssh_config") found = true
-                    }
-                    found
-                }
-                if (!hasColumn) return
-
-                val rows = mutableListOf<Pair<String, String>>()
-                db.rawQuery("SELECT id, ssh_config FROM workspaces WHERE ssh_config IS NOT NULL", null).use { cursor ->
-                    while (cursor.moveToNext()) rows += cursor.getString(0) to cursor.getString(1)
-                }
-                if (rows.isEmpty()) return
-
-                db.beginTransaction()
-                try {
-                    rows.forEach { (id, rawConfig) ->
-                        val settings = JsonInstant.decodeFromString<SshWorkspaceSettings>(rawConfig)
-                        fun transform(secret: String?): String? = secret?.let { value ->
-                            if (forPortableBackup) {
-                                val plaintext = if (value.startsWith("v1:")) SecretCipher.decrypt(value) else value
-                                encryptPortableSshSecret(plaintext, requireNotNull(password))
-                            } else if (value.startsWith(PORTABLE_SSH_PREFIX)) {
-                                SecretCipher.encrypt(decryptPortableSshSecret(value, requireNotNull(password)))
-                            } else {
-                                // Older backups contain device-bound Keystore ciphertext; preserve it
-                                // so same-device legacy restores continue to work.
-                                value
-                            }
-                        }
-                        val portable = settings.copy(
-                            encryptedPassword = transform(settings.encryptedPassword),
-                            encryptedPrivateKey = transform(settings.encryptedPrivateKey),
-                            encryptedPassphrase = transform(settings.encryptedPassphrase),
-                            jumpHost = settings.jumpHost?.let { jump ->
-                                jump.copy(
-                                    encryptedPassword = transform(jump.encryptedPassword),
-                                    encryptedPrivateKey = transform(jump.encryptedPrivateKey),
-                                    encryptedPassphrase = transform(jump.encryptedPassphrase),
-                                )
-                            },
-                        )
-                        val values = ContentValues().apply {
-                            put("ssh_config", JsonInstant.encodeToString(portable))
-                        }
-                        check(db.update("workspaces", values, "id = ?", arrayOf(id)) == 1) {
-                            "Could not prepare SSH credentials for portable backup"
+                rows.forEach { (id, rawConfig) ->
+                    val settings = JsonInstant.decodeFromString<SshWorkspaceSettings>(rawConfig)
+                    fun transform(secret: String?): String? = secret?.let { value ->
+                        if (forPortableBackup) {
+                            val plaintext = if (value.startsWith("v1:")) SecretCipher.decrypt(value) else value
+                            encryptPortableSshSecret(plaintext, requireNotNull(password))
+                        } else if (value.startsWith(PORTABLE_SSH_PREFIX)) {
+                            SecretCipher.encrypt(decryptPortableSshSecret(value, requireNotNull(password)))
+                        } else {
+                            // Older backups contain device-bound Keystore ciphertext; preserve it
+                            // so same-device legacy restores continue to work.
+                            value
                         }
                     }
-                    db.setTransactionSuccessful()
-                } finally {
-                    db.endTransaction()
+                    val portable = settings.copy(
+                        encryptedPassword = transform(settings.encryptedPassword),
+                        encryptedPrivateKey = transform(settings.encryptedPrivateKey),
+                        encryptedPassphrase = transform(settings.encryptedPassphrase),
+                        jumpHost = settings.jumpHost?.let { jump ->
+                            jump.copy(
+                                encryptedPassword = transform(jump.encryptedPassword),
+                                encryptedPrivateKey = transform(jump.encryptedPrivateKey),
+                                encryptedPassphrase = transform(jump.encryptedPassphrase),
+                            )
+                        },
+                    )
+                    db.execSQL(
+                        "UPDATE workspaces SET ssh_config = ? WHERE id = ?",
+                        arrayOf(JsonInstant.encodeToString(portable), id)
+                    )
+                    val updatedRows = db.query("SELECT changes()").use { cursor ->
+                        check(cursor.moveToFirst())
+                        cursor.getInt(0)
+                    }
+                    check(updatedRows == 1) {
+                        "Could not prepare SSH credentials for portable backup"
+                    }
                 }
+                db.setTransactionSuccessful()
             } finally {
-                db.close()
+                db.endTransaction()
             }
         }
 
