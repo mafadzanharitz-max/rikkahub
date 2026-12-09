@@ -1623,3 +1623,27 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Finish mapping all producers of remote `UIMessagePart.Image` (including MCP/tool results, generated images, imported conversation history, and remote URLs) and determine whether each path normalizes to a local file or remains remote.
 - Then implement one coherent R6 contract: preserve MIME metadata with backward-compatible defaults; validate media after input transformations against both model-declared modalities and adapter serialization support; reject unsupported media explicitly rather than silently dropping it; serialize remote images according to each provider protocol; and enforce bounded encoding without duplicating large Base64 strings unnecessarily.
 - Add focused tests for old serialized messages, all media URI forms, provider-specific request bodies, MIME preservation, unsupported media rejection, and size boundaries. Keep automatic cross-provider fallback out of scope.
+
+
+
+## 2026-12-09 R6 continuation — remote-image producer trace
+
+**Producer paths checked**
+- Chat attachment picker copies selected images into the app-managed upload directory via `FilesManager.createChatFilesByContents()`; the resulting `UIMessagePart.Image` uses the local file URI.
+- MCP `ImageContent` is decoded under the existing 20 MiB MCP image limit, written through `FilesManager.saveUploadFromBytes()`, and returned as a local file URI. It does not create an HTTP(S) `UIMessagePart.Image`.
+- Google Interactions and GenerateContent image responses are decoded from inline data into `data:image/...;base64,...` parts. The existing `Base64ImageToLocalFileTransformer` is in the input transformer chain and converts data images into local files before subsequent requests.
+- The ordinary attachment and MCP paths therefore do not establish a normal producer of remote-URL image parts. The remote URL mismatch in Claude/Google remains a real serializer contract defect for any such part, but its reachability from current user-facing producers is **not verified**. Do not describe it as a reproduced normal-chat failure.
+- `RemoteFileStore` intentionally creates HTTPS presigned URLs for S3-backed media-generation/reference workflows. Its existence alone does not prove those URLs are inserted as `UIMessagePart.Image` in chat messages.
+
+**Revised assessment**
+- The highest-confidence user-facing defect remains Video/Audio attachments silently omitted by Claude/OpenAI Responses adapters.
+- Google Video/Audio branches use incorrect hardcoded MIME types and suppress encoder failures with `getOrNull()`. FilesManager has a 50 MiB per-file cap and preserves MIME in the managed-file record, but `UIMessagePart.Video/Audio` do not carry that MIME. The Base64 encoder therefore cannot reliably reconstruct the original media type.
+- The 50 MiB source-file cap is confirmed. Base64 materialization can cause substantial transient memory overhead; this is an unmeasured resource risk, not a confirmed OOM.
+- No source patch was made. No tests, workflow, or Release build were run.
+
+**Implementation boundary**
+- First fix silent loss with a provider/model-aware post-transform input validation contract and explicit errors for unsupported media. Preserve OCR's local-image conversion behavior.
+- Extend modality metadata in a backward-compatible way only if the model catalog and model editor can represent and preserve it. Existing serialized models must continue decoding with their current defaults.
+- Preserve MIME from file ingestion into Video/Audio message parts (or resolve it from managed-file metadata without introducing a DB lookup into the AI SDK layer). Do not assume every Google model supports these modalities merely because the adapter can serialize them.
+- Make Google serialization fail explicitly on encoding errors and emit the actual supported MIME. Handle provider-specific URL image sources only where such sources can actually enter the request; don't add an unsafe generic URL downloader.
+- Add adapter serialization tests and request-preflight tests before considering R6 media capability accepted.
