@@ -6,6 +6,7 @@ import kotlinx.serialization.json.jsonObject
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.provider.AccountCredentialProvider
 import me.rerere.ai.provider.Model
+import me.rerere.ai.provider.Modality
 import me.rerere.ai.provider.ModelAbility
 import me.rerere.ai.provider.Provider
 import me.rerere.ai.provider.ProviderQuota
@@ -44,6 +45,7 @@ class ChatGPTProvider(
 ) : Provider<ProviderSetting.ChatGPT> {
     private val client = client.withAccountAuthenticator(credentials)
     private val responseAPI = ResponseAPI(this.client)
+    override val inputModalities = setOf(Modality.TEXT, Modality.IMAGE)
 
     override suspend fun listModels(providerSetting: ProviderSetting.ChatGPT): List<Model> {
         val request = Request.Builder()

@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import me.rerere.ai.ui.UIMessagePart
+import me.rerere.rikkahub.data.files.ChatFileAttachment
 import kotlin.uuid.Uuid
 
 class ChatInputState {
@@ -135,6 +136,22 @@ class ChatInputState {
         val newMessage = messageContent.toMutableList()
         uris.forEach { uri ->
             newMessage.add(UIMessagePart.Audio(uri.toString()))
+        }
+        messageContent = newMessage
+    }
+
+    fun addVideoAttachments(attachments: List<ChatFileAttachment>) {
+        val newMessage = messageContent.toMutableList()
+        attachments.forEach { attachment ->
+            newMessage.add(UIMessagePart.Video(url = attachment.uri, mime = attachment.mimeType.orEmpty()))
+        }
+        messageContent = newMessage
+    }
+
+    fun addAudioAttachments(attachments: List<ChatFileAttachment>) {
+        val newMessage = messageContent.toMutableList()
+        attachments.forEach { attachment ->
+            newMessage.add(UIMessagePart.Audio(url = attachment.uri.toString(), mime = attachment.mimeType))
         }
         messageContent = newMessage
     }

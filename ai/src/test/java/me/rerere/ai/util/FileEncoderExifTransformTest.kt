@@ -1,6 +1,7 @@
 package me.rerere.ai.util
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FileEncoderExifTransformTest {
@@ -15,6 +16,16 @@ class FileEncoderExifTransformTest {
         assertEquals(ExifTransformType.ROTATE_90, mapExifOrientationToTransform(ORIENTATION_ROTATE_90))
         assertEquals(ExifTransformType.TRANSVERSE, mapExifOrientationToTransform(ORIENTATION_TRANSVERSE))
         assertEquals(ExifTransformType.ROTATE_270, mapExifOrientationToTransform(ORIENTATION_ROTATE_270))
+    }
+
+    @Test
+    fun `media MIME validation preserves concrete source types and rejects unknown types`() {
+        assertEquals("video/webm", requireMediaMimeType("video/webm", "video"))
+        assertEquals("audio/wav", requireMediaMimeType("audio/wav; codecs=pcm", "audio"))
+        assertTrue(runCatching { requireMediaMimeType(null, "video") }.isFailure)
+        assertTrue(runCatching { requireMediaMimeType("", "video") }.isFailure)
+        assertTrue(runCatching { requireMediaMimeType("application/octet-stream", "audio") }.isFailure)
+        assertTrue(runCatching { requireMediaMimeType("video/*", "video") }.isFailure)
     }
 
     @Test

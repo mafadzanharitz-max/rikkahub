@@ -92,14 +92,16 @@ sealed class UIMessagePart {
     @SerialName("video")
     data class Video(
         val url: String,
-        override var metadata: JsonObject? = null
+        override var metadata: JsonObject? = null,
+        val mime: String = "video/mp4",
     ) : UIMessagePart()
 
     @Serializable
     @SerialName("audio")
     data class Audio(
         val url: String,
-        override var metadata: JsonObject? = null
+        override var metadata: JsonObject? = null,
+        val mime: String = "audio/mp3",
     ) : UIMessagePart()
 
     @Serializable

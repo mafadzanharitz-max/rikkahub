@@ -33,6 +33,8 @@ import me.rerere.rikkahub.utils.getActivity
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
+data class ChatFileAttachment(val uri: String, val mimeType: String?)
+
 class FilesManager(
     private val context: Context,
     private val repository: FilesRepository,
@@ -154,8 +156,11 @@ class FilesManager(
     fun getFile(entity: ManagedFileEntity): File =
         File(context.filesDir, entity.relativePath)
 
-    fun createChatFilesByContents(uris: List<Uri>): List<Uri> {
-        val newUris = mutableListOf<Uri>()
+    fun createChatFilesByContents(uris: List<Uri>): List<Uri> =
+        createChatFilesByContentsWithMime(uris).map { it.uri }
+
+    fun createChatFilesByContentsWithMime(uris: List<Uri>): List<ChatFileAttachment> {
+        val newAttachments = mutableListOf<ChatFileAttachment>()
         val dir = context.filesDir.resolve(FileFolders.UPLOAD)
         if (!dir.exists()) {
             dir.mkdirs()
@@ -182,7 +187,7 @@ class FilesManager(
                     displayName = sourceName,
                     mimeType = guessedMime
                 )
-                newUris.add(file.toUri())
+                newAttachments.add(ChatFileAttachment(file.toUri().toString(), sourceMime))
             }.onFailure {
                 partialFile?.delete()
                 it.printStackTrace()
@@ -193,7 +198,7 @@ class FilesManager(
                 )
             }
         }
-        return newUris
+        return newAttachments
     }
 
     fun createChatFilesByByteArrays(

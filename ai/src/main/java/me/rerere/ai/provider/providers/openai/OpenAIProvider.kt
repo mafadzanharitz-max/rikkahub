@@ -22,6 +22,7 @@ import me.rerere.ai.provider.EmbeddingGenerationResult
 import me.rerere.ai.provider.ImageEditParams
 import me.rerere.ai.provider.ImageGenerationParams
 import me.rerere.ai.provider.Model
+import me.rerere.ai.provider.Modality
 import me.rerere.ai.provider.Provider
 import me.rerere.ai.provider.ProviderCapability
 import me.rerere.ai.provider.ProviderQuota
@@ -76,6 +77,7 @@ class OpenAIProvider(
         ProviderCapability.IMAGE_GENERATION,
         ProviderCapability.IMAGE_EDITING,
     )
+    override val inputModalities = setOf(Modality.TEXT, Modality.IMAGE)
 
     private val keyRoulette = if (context != null) KeyRoulette.lru(context) else KeyRoulette.default()
 

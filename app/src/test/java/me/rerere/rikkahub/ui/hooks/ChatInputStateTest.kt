@@ -4,6 +4,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import me.rerere.ai.ui.UIMessagePart
+import me.rerere.rikkahub.data.files.ChatFileAttachment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -67,6 +68,16 @@ class ChatInputStateTest {
         )
 
         assertNull(state.editingReasoning)
+    }
+
+    @Test
+    fun `video and audio attachment MIME metadata is retained in message parts`() {
+        val state = ChatInputState()
+        state.addVideoAttachments(listOf(ChatFileAttachment("file:///clip.webm", "video/webm")))
+        state.addAudioAttachments(listOf(ChatFileAttachment("file:///voice.wav", "audio/wav")))
+
+        assertEquals("video/webm", (state.messageContent[0] as UIMessagePart.Video).mime)
+        assertEquals("audio/wav", (state.messageContent[1] as UIMessagePart.Audio).mime)
     }
 
     @Test

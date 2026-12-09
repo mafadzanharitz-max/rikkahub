@@ -123,7 +123,7 @@ internal fun rememberChatAttachmentPickerActions(
     val videoPickerLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { selectedUris ->
             if (selectedUris.isNotEmpty()) {
-                inputState.addVideos(filesManager.createChatFilesByContents(selectedUris))
+                inputState.addVideoAttachments(filesManager.createChatFilesByContentsWithMime(selectedUris))
                 onAttachmentAdded()
             }
         }
@@ -131,7 +131,7 @@ internal fun rememberChatAttachmentPickerActions(
     val audioPickerLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { selectedUris ->
             if (selectedUris.isNotEmpty()) {
-                inputState.addAudios(filesManager.createChatFilesByContents(selectedUris))
+                inputState.addAudioAttachments(filesManager.createChatFilesByContentsWithMime(selectedUris))
                 onAttachmentAdded()
             }
         }

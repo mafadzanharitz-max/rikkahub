@@ -93,6 +93,7 @@ class GrokProvider(
 ) : Provider<ProviderSetting.Grok> {
     private val client = client.withAccountAuthenticator(credentials)
     private val responseAPI = ResponseAPI(this.client)
+    override val inputModalities = setOf(Modality.TEXT, Modality.IMAGE)
 
     override suspend fun listModels(providerSetting: ProviderSetting.Grok): List<Model> = coroutineScope {
         // 两个目录拿到一个就够用

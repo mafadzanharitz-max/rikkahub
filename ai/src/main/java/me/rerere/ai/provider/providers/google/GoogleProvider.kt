@@ -86,6 +86,8 @@ import kotlin.uuid.Uuid
 private const val TAG = "GoogleProvider"
 
 class GoogleProvider(private val client: OkHttpClient, context: Context? = null) : Provider<ProviderSetting.Google> {
+    override val inputModalities = setOf(Modality.TEXT, Modality.IMAGE, Modality.AUDIO, Modality.VIDEO)
+
     private val keyRoulette = if (context != null) KeyRoulette.lru(context) else KeyRoulette.default()
     private val serviceAccountTokenProvider by lazy {
         ServiceAccountTokenProvider(client)
@@ -791,28 +793,26 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
         }
 
         is UIMessagePart.Video -> {
-            encodeBase64(false).getOrElse { error ->
+            val encoded = encodeBase64(false).getOrElse { error ->
                 throw IllegalArgumentException("Failed to encode video input", error)
-            }.let { base64Data ->
-                buildJsonObject {
-                    put("inlineData", buildJsonObject {
-                        put("mimeType", "video/mp4")
-                        put("data", base64Data)
-                    })
-                }
+            }
+            buildJsonObject {
+                put("inlineData", buildJsonObject {
+                    put("mimeType", encoded.mimeType)
+                    put("data", encoded.base64)
+                })
             }
         }
 
         is UIMessagePart.Audio -> {
-            encodeBase64(false).getOrElse { error ->
+            val encoded = encodeBase64(false).getOrElse { error ->
                 throw IllegalArgumentException("Failed to encode audio input", error)
-            }.let { base64Data ->
-                buildJsonObject {
-                    put("inlineData", buildJsonObject {
-                        put("mimeType", "audio/mp3")
-                        put("data", base64Data)
-                    })
-                }
+            }
+            buildJsonObject {
+                put("inlineData", buildJsonObject {
+                    put("mimeType", encoded.mimeType)
+                    put("data", encoded.base64)
+                })
             }
         }
 

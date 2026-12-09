@@ -1170,12 +1170,12 @@ private fun ModelModalitySelector(
             },
         ) { modality, selected ->
             ConnectedChoiceLabel(
-                text = stringResource(
-                    when (modality) {
-                        Modality.TEXT -> R.string.setting_provider_page_text
-                        Modality.IMAGE -> R.string.setting_provider_page_image
-                    }
-                ),
+                text = when (modality) {
+                    Modality.TEXT -> stringResource(R.string.setting_provider_page_text)
+                    Modality.IMAGE -> stringResource(R.string.setting_provider_page_image)
+                    Modality.AUDIO -> "Audio"
+                    Modality.VIDEO -> "Video"
+                },
                 selected = selected,
                 icon = HugeIcons.Tick01,
             )

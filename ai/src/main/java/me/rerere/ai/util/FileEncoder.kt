@@ -23,6 +23,23 @@ data class EncodedImage(
     val mimeType: String
 )
 
+data class EncodedMedia(
+    val base64: String,
+    val mimeType: String,
+)
+
+internal fun requireMediaMimeType(mime: String?, mediaType: String): String {
+    val value = mime?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+    require(
+        value.startsWith("$mediaType/") &&
+            value.substringAfter('/').isNotBlank() &&
+            !value.endsWith("/*")
+    ) {
+        "Missing or invalid $mediaType MIME type"
+    }
+    return value
+}
+
 internal enum class ExifTransformType {
     NONE,
     FLIP_HORIZONTAL,
@@ -80,38 +97,38 @@ fun UIMessagePart.Image.encodeBase64(withPrefix: Boolean = true): Result<Encoded
     }
 }
 
-fun UIMessagePart.Video.encodeBase64(withPrefix: Boolean = true): Result<String> = runCatching {
-    when {
-        this.url.startsWith("file://") -> {
-            val filePath =
-                this.url.toUri().path ?: throw IllegalArgumentException("Invalid file URI: ${this.url}")
+fun UIMessagePart.Video.encodeBase64(withPrefix: Boolean = true): Result<EncodedMedia> = runCatching {
+    val mimeType = requireMediaMimeType(mime, "video")
+    val encoded = when {
+        url.startsWith("file://") -> {
+            val filePath = url.toUri().path ?: throw IllegalArgumentException("Invalid file URI: $url")
             val file = File(filePath)
-            if (!file.exists()) {
-                throw IllegalArgumentException("File does not exist: ${this.url}")
-            }
-            val encoded = file.encodeToBase64Streaming()
-            if (withPrefix) "data:video/mp4;base64,$encoded" else encoded
+            if (!file.exists()) throw IllegalArgumentException("File does not exist: $url")
+            file.encodeToBase64Streaming()
         }
-
         else -> throw IllegalArgumentException("Unsupported URL format: $url")
     }
+    EncodedMedia(
+        base64 = if (withPrefix) "data:$mimeType;base64,$encoded" else encoded,
+        mimeType = mimeType,
+    )
 }
 
-fun UIMessagePart.Audio.encodeBase64(withPrefix: Boolean = true): Result<String> = runCatching {
-    when {
-        this.url.startsWith("file://") -> {
-            val filePath =
-                this.url.toUri().path ?: throw IllegalArgumentException("Invalid file URI: ${this.url}")
+fun UIMessagePart.Audio.encodeBase64(withPrefix: Boolean = true): Result<EncodedMedia> = runCatching {
+    val mimeType = requireMediaMimeType(mime, "audio")
+    val encoded = when {
+        url.startsWith("file://") -> {
+            val filePath = url.toUri().path ?: throw IllegalArgumentException("Invalid file URI: $url")
             val file = File(filePath)
-            if (!file.exists()) {
-                throw IllegalArgumentException("File does not exist: ${this.url}")
-            }
-            val encoded = file.encodeToBase64Streaming()
-            if (withPrefix) "data:audio/mp3;base64,$encoded" else encoded
+            if (!file.exists()) throw IllegalArgumentException("File does not exist: $url")
+            file.encodeToBase64Streaming()
         }
-
         else -> throw IllegalArgumentException("Unsupported URL format: $url")
     }
+    EncodedMedia(
+        base64 = if (withPrefix) "data:$mimeType;base64,$encoded" else encoded,
+        mimeType = mimeType,
+    )
 }
 
 private fun File.compressAndEncode(

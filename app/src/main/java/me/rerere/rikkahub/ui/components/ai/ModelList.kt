@@ -870,39 +870,33 @@ fun ModelTypeTag(model: Model) {
 }
 
 @Composable
+private fun ModalityGlyph(modality: Modality) {
+    when (modality) {
+        Modality.TEXT -> Icon(
+            imageVector = HugeIcons.Text,
+            contentDescription = null,
+            modifier = Modifier.size(LocalTextStyle.current.lineHeight.toDp()).padding(1.dp),
+        )
+        Modality.IMAGE -> Icon(
+            imageVector = HugeIcons.Image03,
+            contentDescription = null,
+            modifier = Modifier.size(LocalTextStyle.current.lineHeight.toDp()).padding(1.dp),
+        )
+        Modality.AUDIO -> Text("A", style = MaterialTheme.typography.labelSmall)
+        Modality.VIDEO -> Text("V", style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
 fun ModelModalityTag(model: Model) {
-    Tag(
-        type = TagType.SUCCESS
-    ) {
-        model.inputModalities.fastForEach { modality ->
-            Icon(
-                imageVector = when (modality) {
-                    Modality.TEXT -> HugeIcons.Text
-                    Modality.IMAGE -> HugeIcons.Image03
-                },
-                contentDescription = null,
-                modifier = Modifier
-                    .size(LocalTextStyle.current.lineHeight.toDp())
-                    .padding(1.dp)
-            )
-        }
+    Tag(type = TagType.SUCCESS) {
+        model.inputModalities.fastForEach { modality -> ModalityGlyph(modality) }
         Icon(
             imageVector = HugeIcons.ArrowRight01,
             contentDescription = null,
             modifier = Modifier.size(LocalTextStyle.current.lineHeight.toDp())
         )
-        model.outputModalities.fastForEach { modality ->
-            Icon(
-                imageVector = when (modality) {
-                    Modality.TEXT -> HugeIcons.Text
-                    Modality.IMAGE -> HugeIcons.Image03
-                },
-                contentDescription = null,
-                modifier = Modifier
-                    .size(LocalTextStyle.current.lineHeight.toDp())
-                    .padding(1.dp)
-            )
-        }
+        model.outputModalities.fastForEach { modality -> ModalityGlyph(modality) }
     }
 }
 

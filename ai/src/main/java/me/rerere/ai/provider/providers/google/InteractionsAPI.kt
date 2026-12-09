@@ -414,23 +414,25 @@ internal class InteractionsAPI(
             }
         }
 
-        is UIMessagePart.Video -> encodeBase64(false).getOrElse { error ->
-            throw IllegalArgumentException("Failed to encode video input", error)
-        }.let { base64Data ->
+        is UIMessagePart.Video -> {
+            val encoded = encodeBase64(false).getOrElse { error ->
+                throw IllegalArgumentException("Failed to encode video input", error)
+            }
             buildJsonObject {
                 put("type", "video")
-                put("mime_type", "video/mp4")
-                put("data", base64Data)
+                put("mime_type", encoded.mimeType)
+                put("data", encoded.base64)
             }
         }
 
-        is UIMessagePart.Audio -> encodeBase64(false).getOrElse { error ->
-            throw IllegalArgumentException("Failed to encode audio input", error)
-        }.let { base64Data ->
+        is UIMessagePart.Audio -> {
+            val encoded = encodeBase64(false).getOrElse { error ->
+                throw IllegalArgumentException("Failed to encode audio input", error)
+            }
             buildJsonObject {
                 put("type", "audio")
-                put("mime_type", "audio/mp3")
-                put("data", base64Data)
+                put("mime_type", encoded.mimeType)
+                put("data", encoded.base64)
             }
         }
 

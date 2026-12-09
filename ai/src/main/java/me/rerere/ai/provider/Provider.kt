@@ -30,6 +30,10 @@ interface Provider<T : ProviderSetting> {
     val capabilities: Set<ProviderCapability>
         get() = setOf(ProviderCapability.TEXT_GENERATION)
 
+    /** Input modalities this adapter can serialize; this does not imply model or custom-endpoint support. */
+    val inputModalities: Set<Modality>
+        get() = setOf(Modality.TEXT)
+
     suspend fun listModels(providerSetting: T): List<Model>
 
     /** 查询额度，见 [ProviderQuota]。不支持或没有开启时返回 null */
