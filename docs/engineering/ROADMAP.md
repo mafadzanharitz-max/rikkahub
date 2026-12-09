@@ -57,8 +57,8 @@ Jangan membuat persentase berdasarkan perkiraan. Persentase tingkat jalur dihitu
 **Perbaikan lanjutan setelah revision `50b39c7` — preservasi urutan node unreadable:**
 - `ConversationRepository.updateConversation()` kini membaca snapshot urutan node lama di dalam transaksi sebelum penggantian row. Payload JSON hanya dipertahankan penuh untuk row yang gagal decode; row readable menyimpan metadata ID/urutan sebagai anchor agar tidak menggandakan seluruh payload ke memori.
 - Node unreadable ditempatkan kembali sebelum readable successor terdekat yang masih ada; bila successor hilang, dipasang setelah predecessor terdekat; bila keduanya hilang, digunakan posisi lama yang dibatasi ke rentang daftar baru. Urutan relatif beberapa node unreadable tetap dipertahankan dan seluruh `node_index` dinormalisasi.
-- Regression test mencakup beberapa node unreadable di tengah percakapan, append node baru, penghapusan predecessor/successor, reorder readable nodes, fallback tanpa anchor, raw JSON/`select_index`, serta ID duplikat.
-- Source commit `c6c3cd50ddb858ea7cf1c80fca3667b3489355bb`; test commit `37230988f69c697abd460928049e48d37d0685ac`. **Tes belum dijalankan**; tidak ada workflow run untuk commit ini. Workflow tetap manual `workflow_dispatch`, dan dispatch belum tersedia melalui tool GitHub yang terhubung. R2 tetap **IN PROGRESS** sampai validasi remote dan acceptance database lainnya terpenuhi.
+- Delapan regression test mencakup beberapa node unreadable di tengah percakapan, percakapan yang seluruh node-nya unreadable, append node baru, penghapusan predecessor/successor, reorder readable nodes, fallback tanpa anchor, raw JSON/`select_index`, serta ID duplikat.
+- Source commit `c6c3cd50ddb858ea7cf1c80fca3667b3489355bb`; test commits `37230988f69c697abd460928049e48d37d0685ac` and `31cd46f873508dad668b26f16c8435bc6d6c3c39`. **Tes belum dijalankan**; tidak ada workflow run untuk commit ini. Workflow tetap manual `workflow_dispatch`, dan dispatch belum tersedia melalui tool GitHub yang terhubung. R2 tetap **IN PROGRESS** sampai validasi remote dan acceptance database lainnya terpenuhi.
 
 ### R3 — Knowledge dan RAG
 
