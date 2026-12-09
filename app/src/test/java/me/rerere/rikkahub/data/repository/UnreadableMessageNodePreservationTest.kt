@@ -29,6 +29,29 @@ class UnreadableMessageNodePreservationTest {
     }
 
     @Test
+    fun `keeps unreadable row in place when a new node is appended`() {
+        val previous = listOf(
+            node("a", 0, "[]"),
+            node("unknown", 1, "raw-future-payload", selectIndex = 3),
+            node("b", 2, "[]"),
+        )
+
+        val result = preserveUnreadableMessageNodeOrder(
+            readableNodes = listOf(
+                node("a", 0, "new-a"),
+                node("b", 1, "new-b"),
+                node("new", 2, "new-node"),
+            ),
+            previousNodes = previous,
+            unreadableNodeIds = setOf("unknown"),
+        )
+
+        assertEquals(listOf("a", "unknown", "b", "new"), result.map { it.id })
+        assertEquals("raw-future-payload", result[1].messages)
+        assertEquals(3, result[1].selectIndex)
+    }
+
+    @Test
     fun `places unreadable row before surviving successor when predecessor was deleted`() {
         val previous = listOf(node("a", 0, "[]"), node("unknown", 1, "bad"), node("b", 2, "[]"))
 
@@ -96,11 +119,11 @@ class UnreadableMessageNodePreservationTest {
         }
     }
 
-    private fun node(id: String, index: Int, messages: String) = MessageNodeEntity(
+    private fun node(id: String, index: Int, messages: String, selectIndex: Int = 0) = MessageNodeEntity(
         id = id,
         conversationId = "conversation-1",
         nodeIndex = index,
         messages = messages,
-        selectIndex = 0,
+        selectIndex = selectIndex,
     )
 }
