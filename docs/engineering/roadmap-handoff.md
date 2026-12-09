@@ -1407,3 +1407,29 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - R6 remains **IN PROGRESS**. No roadmap status was closed.
 - Continue mapping the remaining direct text-generation callers, especially translation, then define a shared typed routing contract only after the complete call graph and model/endpoint capability semantics are established.
 - Keep automatic cross-provider fallback disabled until request compatibility, pre-output safety, tool/stream behavior, cancellation, error classification, and actual-provider usage attribution are proven.
+
+## 2026-12-09 continuation — R6 translation callsite mapping
+
+**Repository state**
+- Official branch: `armv7/mainline`.
+- Recursive Git tree fetched from the live branch reports HEAD `cc714ae63fdec2eea6cbdf0d7c58b8ad127700c9` and 1,747 blob entries.
+- The previous OCR source/test checkpoint remains `ea54f33d68937f516eda0671ef5b034f33b71f89`; this pass made no application-source change.
+
+**Translation call path verified**
+- Translation UI entry point: `TranslatorVM.translate()`.
+- `TranslatorVM` starts a cancellable coroutine, calls `TranslationHandler.translateText()`, rethrows `CancellationException`, emits other exceptions through `errorFlow`, and persists a successful nonblank result to translation history.
+- `TranslationHandler` resolves the selected translation model from `Settings.providers` using `translateModeId`, then resolves its provider through `Model.findProvider()`. This means the enabled-owner and enabled-override policy is applied before the request.
+- Both translation modes are wrapped by `UsageRecorder` with source `TRANSLATION`: regular prompt-based translation uses `streamText()`; Qwen MT uses `generateText()` with the provider-specific `translation_options` body.
+- The regular streaming branch incrementally updates the output through `StreamChunkHandler`; Qwen MT emits its completed result once. The current code does not use AgentLoop or cross-provider fallback.
+- `UsageRecorder` records the configured provider ID/model ID and merges streaming usage snapshots; its existing tests cover merged usage and cancellation after usage has arrived.
+- No translation-specific regression test was found in the inspected source tree. No defect is asserted from that absence.
+
+**R6 audit conclusion**
+- Translation is now a verified direct text-generation callsite, not an unmapped path. It already uses enabled-provider resolution and usage attribution.
+- The Qwen branch is non-streaming while the regular branch is streaming; a future routing contract must preserve this request-mode distinction and custom body semantics.
+- This pass does not prove the complete repository-wide direct-call graph. GitHub code search did not return usable results, so no exhaustive symbol-reference count is claimed.
+- No source patch, test, or workflow was created/run. No Release APK was built.
+
+**Next direction**
+- Continue tree-guided source inspection of remaining app-layer direct provider calls and request construction sites. Before changing routing, enumerate each caller's request mode, model metadata, provider override, custom headers/body, tools, cancellation, and UsageTag.
+- R6 remains **IN PROGRESS**; automatic cross-provider fallback remains disabled.
