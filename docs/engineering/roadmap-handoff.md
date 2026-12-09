@@ -1226,3 +1226,28 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Latest observed workflow remains #426 (success on its earlier source SHA); no workflow ran for these commits.
 - The available GitHub tool surface does not expose workflow dispatch. Do not claim the new migration test passes until a CI run executes it.
 - Next unit: audit and harden `Migration_11_12`, including malformed top-level legacy `nodes` JSON and malformed individual node elements. Preserve original payloads rather than clearing them when conversion is incomplete.
+
+
+## 2026-12-09 checkpoint — Migration 11→12 and TOOL-result preservation
+
+**Source revision**
+- Source/test revision: \`78bfc0a404d943ad655492b95c0d4e2b06317571\`.
+- Commit \`9aebef5011f91efb9edaa633bee2fc1906b43b69\` contains the source and regression-test changes; \`78bfc0a404d943ad655492b95c0d4e2b06317571\` corrects the added test declarations.
+- The following roadmap/handoff commits are documentation-only and do not change that audited source tree.
+
+**Changes made**
+- \`Migration_11_12\` reads legacy \`nodes\` through bounded SQLite \`substr()\` windows to avoid placing one oversized value into a single CursorWindow.
+- Legacy node UUIDs and \`selectIndex\` are retained. Invalid root JSON, non-object node entries, missing/non-array \`messages\`, invalid IDs/indexes, and SQL failures now abort the migration transaction instead of committing an empty/partial conversation. The old \`nodes\` column is cleared only after all nodes for that conversation have been copied.
+- Added JVM/Robolectric tests for node ID and selected-branch preservation, malformed root rollback, malformed node rollback, missing messages rollback, and a 3 MiB payload.
+- \`migrateToolNodes\` now retains orphan TOOL nodes and unmatched ToolResult parts. It removes only results that were actually merged into a preceding assistant call.
+- Extended AI unit tests and the Migration 15→16 Room regression test to cover orphan, unmatched, partial-match, and unreadable-row boundary behavior.
+
+**Risks and limits**
+- This is a fail-closed migration policy. A schema-11 database with malformed legacy JSON or invalid node metadata will not complete the upgrade; the transaction preserves the original payload, but the app cannot finish startup migration until that data is repaired or recovered. No evidence shows the owner's current schema-38 database is affected by this historical path.
+- Chunked SQLite reads avoid the single-cell CursorWindow limit, but the JSON is still reassembled and parsed in memory. The 3 MiB regression fixture is not proof that arbitrarily large payloads fit every device heap.
+- Added tests have **not been run**. Build #426 remains successful only on its earlier source SHA \`3e6027fd30436a0fb0a66d81782f5ca16dd1e1e3\`, 20 commits before the audited source revision.
+- The official workflow remains manual \`workflow_dispatch\`. The connected GitHub tool surface exposes run inspection/logs but no dispatch action. No APK build or physical-device test was started.
+
+**Current status**
+- R2 remains **IN PROGRESS**. Source changes and regression tests are committed; CI validation and the remaining database/backup acceptance evidence are still open.
+- Continue the R2 source audit from the live repository. When an authorized workflow-dispatch interface is available, run the configured JVM suite and inspect all test reports before claiming validation. Do not run a Release build solely to validate these migration tests unless the Release gate is separately required.
