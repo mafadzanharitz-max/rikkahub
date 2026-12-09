@@ -1715,3 +1715,24 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Obtain remote test and Release validation when a supported workflow-dispatch route is available. Keep routine builds Release-only.
 - Keep automatic cross-provider fallback disabled until pre-output safety, streaming/tool compatibility, cancellation, auth/rate-limit/invalid-request classification, message identity, and actual-provider usage attribution are proven.
 - R6 remains **IN PROGRESS**; no acceptance status was changed.
+
+
+## 2026-12-10 R6 follow-up — enforce media size bound for Audio
+
+**Verified starting state**
+- Official branch: `armv7/mainline`; prior HEAD: `be266392845c35ca0f38f2cdafef701bdbb9da62`.
+- The source/test revision `14a9e33381aded9fc14f5ab27145fb9c4aa8baa3` had introduced a 50 MiB media bound for Video, but source inspection showed Audio still called the unbounded Base64 encoder. This was a concrete asymmetry, not a hypothetical risk.
+
+**Change**
+- `a519ba0b53d04223f168a18944f6c87785c451d8` changes Audio encoding to use the same bounded media encoder as Video.
+- Added a regression test that creates sparse temporary Video and Audio files sized 50 MiB + 1 byte and asserts both encoders reject them before reading/encoding their contents.
+- Verified the live branch ref and both changed blobs after the commit. Current source/test HEAD: `a519ba0b53d04223f168a18944f6c87785c451d8`.
+
+**Validation**
+- The new regression test and all previously added R6 tests are **not executed**. No workflow run is associated with this commit; no Release APK was produced.
+- No Samsung/Termux activity occurred. Signing, package identity, minSdk, ABI, and secrets were untouched.
+
+**Remaining**
+- Continue tracing direct provider callsites and verify model-/endpoint-specific Google audio/video support.
+- Obtain remote test and Release validation when workflow dispatch is available through a supported route.
+- R6 remains **IN PROGRESS**.
