@@ -69,6 +69,13 @@ class OpenAIProvider(
     private val client: OkHttpClient,
     context: Context? = null
 ) : Provider<ProviderSetting.OpenAI> {
+    override val capabilities = setOf(
+        ProviderCapability.TEXT_GENERATION,
+        ProviderCapability.EMBEDDING_GENERATION,
+        ProviderCapability.IMAGE_GENERATION,
+        ProviderCapability.IMAGE_EDITING,
+    )
+
     private val keyRoulette = if (context != null) KeyRoulette.lru(context) else KeyRoulette.default()
 
     private val chatCompletionsAPI = ChatCompletionsAPI(client = client, keyRoulette = keyRoulette)
