@@ -23,6 +23,10 @@ fun Settings.findModelById(uuid: Uuid?, fallback: Uuid? = null): Model? {
 }
 
 /** 在所有提供商的模型里按 ID 查找。 */
+internal fun Settings.findModelById(uuid: Uuid?, expectedType: ModelType): Model? =
+    findModelById(uuid)?.takeIf { it.type == expectedType }
+
+/** 在所有提供商的模型里按 ID 查找。 */
 fun List<ProviderSetting>.findModelById(uuid: Uuid): Model? {
     this.forEach { setting ->
         setting.models.forEach { model ->
@@ -53,7 +57,7 @@ internal fun Settings.getImageGenerationModel(): Model {
  * 已持久化的会话有自己的配置快照，应改用 [me.rerere.rikkahub.data.model.getChatModelOf]。
  */
 fun Settings.getCurrentChatModel(): Model? {
-    return findModelById(this.getCurrentAssistant().chatModelId ?: this.chatModelId)
+    return findModelById(this.getCurrentAssistant().chatModelId ?: this.chatModelId, ModelType.CHAT)
 }
 
 /**
