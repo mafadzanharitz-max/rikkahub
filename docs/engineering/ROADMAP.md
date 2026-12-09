@@ -48,7 +48,7 @@ Jangan membuat persentase berdasarkan perkiraan. Persentase tingkat jalur dihitu
 - Tes Robolectric baru mencakup preservasi ID/branch, rollback untuk JSON rusak dan node invalid, serta payload 3 MiB.
 - `migrateToolNodes` tidak lagi membuang node TOOL orphan atau hasil yang tidak cocok. Hasil yang tidak dapat dipasangkan, termasuk yang terpisah oleh node raw yang tidak terbaca, tetap dipertahankan. Tes unit AI dan regression test Room untuk batas migrasi 15→16 ditambahkan.
 
-**Belum diterima:** tidak ada workflow run untuk HEAD ini. Build #426 berjarak 20 commit dari HEAD sekarang dan tidak membuktikan perubahan terbaru. Workflow Release bersifat manual `workflow_dispatch`; aksi dispatch tidak tersedia melalui konektor GitHub pada sesi audit ini. Tes Android instrumentation untuk migrasi/backup juga tidak dijalankan oleh workflow rutin; workflow menjalankan JVM unit-test tasks dan hanya mengompilasi AndroidTest milik `sqlite-android`. Hasil tes baru dan Release gate source terbaru masih harus dibuktikan. R2 tetap **IN PROGRESS**.
+**Belum diterima:** tidak ada workflow run yang memvalidasi source revision `78bfc0a404d943ad655492b95c0d4e2b06317571`. Build #426 berjarak 20 commit dari source revision yang diaudit dan tidak membuktikan perubahan terbaru. Workflow Release bersifat manual `workflow_dispatch`; aksi dispatch tidak tersedia melalui konektor GitHub pada sesi audit ini. Tes Android instrumentation untuk migrasi/backup juga tidak dijalankan oleh workflow rutin; workflow menjalankan JVM unit-test tasks dan hanya mengompilasi AndroidTest milik `sqlite-android`. Hasil tes baru dan Release gate source terbaru masih harus dibuktikan. R2 tetap **IN PROGRESS**.
 
 ### R3 — Knowledge dan RAG
 
