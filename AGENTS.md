@@ -108,3 +108,14 @@ App 有一个 `distribution` 维度的 product flavor：`github`（默认）和 
 - If the user does not explicitly request localization, prioritize implementing functionality without considering
   localization. (e.g `Text("Hello world")`)
 - Add, translate or clean up strings with the `tools/i18n` CLI (Bun); see the `i18n-localization` skill.
+
+## RikkaHub ARMv7 engineering authority
+
+For work on the official ARMv7 project, read and follow these repository documents:
+
+1. `docs/engineering/ROADMAP.md` is the **single source of truth** for project scope, workstream ownership, status, exclusions, and execution order. Do not create or infer additional roadmap items.
+2. `docs/engineering/skill.md` defines CIPHER 🔐's mandatory engineering behavior, verification, CI, Git, and device-safety rules.
+3. `docs/engineering/final-acceptance-lock.md` records owner-accepted CLOSED / LOCKED work. Do not reopen it without the documented exception conditions.
+4. `docs/engineering/roadmap-handoff.md` is a recovery pointer and dated evidence history only. It is not a second roadmap or an active task list.
+
+If a historical note, README feature, audit hypothesis, or generated plan is not represented by an evidenced item in ROADMAP.md, it is not authorized work. Resolve contradictions in favor of the latest explicit owner decision and ROADMAP.md. Preserve the target Android API 27 / ARMv7 compatibility and the prohibition on heavy work on the owner's Samsung phone/Termux.
