@@ -2,6 +2,9 @@ package me.rerere.ai.util
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import java.io.File
+import java.util.Base64
+import me.rerere.ai.ui.UIMessagePart
 import org.junit.Test
 
 class FileEncoderExifTransformTest {
@@ -82,4 +85,28 @@ class FileEncoderExifTransformTest {
         private const val ORIENTATION_TRANSVERSE = 7
         private const val ORIENTATION_ROTATE_270 = 8
     }
+    @Test
+    fun `video and audio encoders preserve source MIME and base64 bytes`() {
+        val videoBytes = byteArrayOf(1, 2, 3, 4)
+        val audioBytes = byteArrayOf(5, 6, 7, 8)
+        val videoFile = File.createTempFile("rikkahub-video", ".bin")
+        val audioFile = File.createTempFile("rikkahub-audio", ".bin")
+        try {
+            videoFile.writeBytes(videoBytes)
+            audioFile.writeBytes(audioBytes)
+            val video = UIMessagePart.Video("file://${videoFile.absolutePath}", mime = "video/webm")
+                .encodeBase64(withPrefix = false).getOrThrow()
+            val audio = UIMessagePart.Audio("file://${audioFile.absolutePath}", mime = "audio/wav")
+                .encodeBase64(withPrefix = false).getOrThrow()
+
+            assertEquals("video/webm", video.mimeType)
+            assertEquals(Base64.getEncoder().encodeToString(videoBytes), video.base64)
+            assertEquals("audio/wav", audio.mimeType)
+            assertEquals(Base64.getEncoder().encodeToString(audioBytes), audio.base64)
+        } finally {
+            videoFile.delete()
+            audioFile.delete()
+        }
+    }
+
 }

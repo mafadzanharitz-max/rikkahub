@@ -151,7 +151,7 @@ class ChatInputState {
     fun addAudioAttachments(attachments: List<ChatFileAttachment>) {
         val newMessage = messageContent.toMutableList()
         attachments.forEach { attachment ->
-            newMessage.add(UIMessagePart.Audio(url = attachment.uri.toString(), mime = attachment.mimeType))
+            newMessage.add(UIMessagePart.Audio(url = attachment.uri, mime = attachment.mimeType.orEmpty()))
         }
         messageContent = newMessage
     }

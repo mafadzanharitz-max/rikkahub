@@ -40,6 +40,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Clock
+import java.io.File
 
 class InteractionsApiTest {
     private val api = InteractionsAPI(OkHttpClient())
@@ -515,4 +516,33 @@ class InteractionsApiTest {
         description = "Save weather information",
         execute = { emptyList() },
     )
+    @Test
+    fun `Interactions request preserves video and audio MIME values`() {
+        val videoFile = File.createTempFile("rikkahub-video", ".bin")
+        val audioFile = File.createTempFile("rikkahub-audio", ".bin")
+        try {
+            videoFile.writeBytes(byteArrayOf(1, 2, 3))
+            audioFile.writeBytes(byteArrayOf(4, 5, 6))
+            val body = api.buildRequestBody(
+                messages = listOf(
+                    UIMessage(
+                        role = MessageRole.USER,
+                        parts = listOf(
+                            UIMessagePart.Video("file://${videoFile.absolutePath}", mime = "video/webm"),
+                            UIMessagePart.Audio("file://${audioFile.absolutePath}", mime = "audio/wav"),
+                        ),
+                    ),
+                ),
+                params = TextGenerationParams(model = Model(modelId = "gemini-media-test")),
+                stream = false,
+            )
+            val content = body["input"]!!.jsonArray.single().jsonObject["content"]!!.jsonArray
+            assertEquals("video/webm", content[0].jsonObject["mime_type"]!!.jsonPrimitive.content)
+            assertEquals("audio/wav", content[1].jsonObject["mime_type"]!!.jsonPrimitive.content)
+        } finally {
+            videoFile.delete()
+            audioFile.delete()
+        }
+    }
+
 }

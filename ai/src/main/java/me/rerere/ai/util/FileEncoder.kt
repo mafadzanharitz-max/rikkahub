@@ -10,6 +10,7 @@ import androidx.core.net.toUri
 import me.rerere.ai.ui.UIMessagePart
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.URI
 
 private val supportedTypes = setOf(
     "image/jpeg",
@@ -22,6 +23,8 @@ data class EncodedImage(
     val base64: String,
     val mimeType: String
 )
+
+private const val MAX_MEDIA_FILE_BYTES = 50L * 1024 * 1024
 
 data class EncodedMedia(
     val base64: String,
@@ -101,10 +104,10 @@ fun UIMessagePart.Video.encodeBase64(withPrefix: Boolean = true): Result<Encoded
     val mimeType = requireMediaMimeType(mime, "video")
     val encoded = when {
         url.startsWith("file://") -> {
-            val filePath = url.toUri().path ?: throw IllegalArgumentException("Invalid file URI: $url")
+            val filePath = URI(url).path ?: throw IllegalArgumentException("Invalid file URI: $url")
             val file = File(filePath)
             if (!file.exists()) throw IllegalArgumentException("File does not exist: $url")
-            file.encodeToBase64Streaming()
+            file.encodeMediaToBase64Streaming()
         }
         else -> throw IllegalArgumentException("Unsupported URL format: $url")
     }
@@ -129,6 +132,16 @@ fun UIMessagePart.Audio.encodeBase64(withPrefix: Boolean = true): Result<Encoded
         base64 = if (withPrefix) "data:$mimeType;base64,$encoded" else encoded,
         mimeType = mimeType,
     )
+}
+
+private fun File.encodeMediaToBase64Streaming(): String {
+    require(isFile && exists()) { "Media file does not exist: $absolutePath" }
+    require(length() <= MAX_MEDIA_FILE_BYTES) { "Media file exceeds the 50 MiB limit" }
+    val output = ByteArrayOutputStream()
+    java.util.Base64.getEncoder().wrap(output).use { encoded ->
+        inputStream().use { input -> input.copyTo(encoded, bufferSize = 8 * 1024) }
+    }
+    return output.toString(Charsets.US_ASCII.name())
 }
 
 private fun File.compressAndEncode(
