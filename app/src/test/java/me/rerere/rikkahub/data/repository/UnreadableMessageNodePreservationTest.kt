@@ -2,44 +2,97 @@ package me.rerere.rikkahub.data.repository
 
 import me.rerere.rikkahub.data.db.entity.MessageNodeEntity
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class UnreadableMessageNodePreservationTest {
     @Test
-    fun `preserves raw unreadable rows after readable rows with unique ordered indexes`() {
-        val readable = listOf(
-            node(id = "readable-1", index = 9, messages = """[{"text":"new"}]"""),
-            node(id = "readable-2", index = 12, messages = """[{"text":"newer"}]"""),
+    fun `preserves unreadable rows between their surviving neighbors`() {
+        val previous = listOf(
+            node("a", 0, "[]"),
+            node("unknown-1", 1, "not-json"),
+            node("unknown-2", 2, "not-json"),
+            node("b", 3, "[]"),
+            node("c", 4, "[]"),
         )
-        val unreadable = node(id = "legacy-broken", index = 1, messages = """[{"text":"broken\uD800"}]""")
 
-        val result = appendPreservedUnreadableNodes(readable, listOf(unreadable))
+        val result = preserveUnreadableMessageNodeOrder(
+            readableNodes = listOf(node("a", 0, "new-a"), node("b", 1, "new-b"), node("c", 2, "new-c")),
+            previousNodes = previous,
+            unreadableNodeIds = setOf("unknown-1", "unknown-2"),
+        )
 
-        assertEquals(listOf("readable-1", "readable-2", "legacy-broken"), result.map { it.id })
-        assertEquals(listOf(0, 1, 2), result.map { it.nodeIndex })
-        assertEquals(unreadable.messages, result.last().messages)
-        assertEquals(unreadable.selectIndex, result.last().selectIndex)
-        assertNotSame(unreadable, result.last())
+        assertEquals(listOf("a", "unknown-1", "unknown-2", "b", "c"), result.map { it.id })
+        assertEquals(listOf(0, 1, 2, 3, 4), result.map { it.nodeIndex })
+        assertEquals("not-json", result[1].messages)
+        assertEquals("not-json", result[2].messages)
     }
 
     @Test
-    fun `keeps an empty readable conversation's unreadable rows`() {
-        val unreadable = node(id = "legacy-broken", index = 4, messages = "not-json")
+    fun `places unreadable row before surviving successor when predecessor was deleted`() {
+        val previous = listOf(node("a", 0, "[]"), node("unknown", 1, "bad"), node("b", 2, "[]"))
 
-        val result = appendPreservedUnreadableNodes(emptyList(), listOf(unreadable))
+        val result = preserveUnreadableMessageNodeOrder(
+            readableNodes = listOf(node("b", 0, "new-b")),
+            previousNodes = previous,
+            unreadableNodeIds = setOf("unknown"),
+        )
 
-        assertEquals(listOf(unreadable.copy(nodeIndex = 0)), result)
+        assertEquals(listOf("unknown", "b"), result.map { it.id })
     }
 
     @Test
-    fun `rejects duplicate IDs instead of overwriting unreadable data`() {
-        val readable = node(id = "same-id", index = 0, messages = "[]")
-        val unreadable = node(id = "same-id", index = 1, messages = "not-json")
+    fun `places unreadable row after surviving predecessor when successor was deleted`() {
+        val previous = listOf(node("a", 0, "[]"), node("unknown", 1, "bad"), node("b", 2, "[]"))
+
+        val result = preserveUnreadableMessageNodeOrder(
+            readableNodes = listOf(node("a", 0, "new-a"), node("c", 1, "new-c")),
+            previousNodes = previous,
+            unreadableNodeIds = setOf("unknown"),
+        )
+
+        assertEquals(listOf("a", "unknown", "c"), result.map { it.id })
+    }
+
+    @Test
+    fun `uses successor anchor deterministically after readable nodes are reordered`() {
+        val previous = listOf(node("a", 0, "[]"), node("unknown", 1, "bad"), node("b", 2, "[]"))
+
+        val result = preserveUnreadableMessageNodeOrder(
+            readableNodes = listOf(node("b", 0, "new-b"), node("a", 1, "new-a")),
+            previousNodes = previous,
+            unreadableNodeIds = setOf("unknown"),
+        )
+
+        assertEquals(listOf("unknown", "b", "a"), result.map { it.id })
+    }
+
+    @Test
+    fun `falls back to bounded old position when both readable anchors disappeared`() {
+        val previous = listOf(node("a", 0, "[]"), node("unknown", 1, "bad"), node("b", 2, "[]"))
+
+        val result = preserveUnreadableMessageNodeOrder(
+            readableNodes = listOf(node("x", 0, "new-x"), node("y", 1, "new-y")),
+            previousNodes = previous,
+            unreadableNodeIds = setOf("unknown"),
+        )
+
+        assertEquals(listOf("x", "unknown", "y"), result.map { it.id })
+    }
+
+    @Test
+    fun `rejects duplicate persisted IDs and unreadable ID collisions`() {
+        val duplicatePrevious = listOf(node("unknown", 0, "bad"), node("unknown", 1, "bad"))
 
         assertThrows(IllegalArgumentException::class.java) {
-            appendPreservedUnreadableNodes(listOf(readable), listOf(unreadable))
+            preserveUnreadableMessageNodeOrder(emptyList(), duplicatePrevious, setOf("unknown"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            preserveUnreadableMessageNodeOrder(
+                listOf(node("unknown", 0, "[]")),
+                listOf(node("unknown", 1, "bad")),
+                setOf("unknown"),
+            )
         }
     }
 
