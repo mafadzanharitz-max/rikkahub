@@ -8,7 +8,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
-import kotlin.uuid.Uuid
 
 class FindProviderTest {
     @Test
@@ -55,6 +54,7 @@ class FindProviderTest {
         assertNotEquals(provider.id, resolved.id)
         assertNull(providers.find { it.id == resolved.id })
     }
+
     @Test
     fun `findProvider rejects a disabled owning provider even when override is enabled`() {
         val model = Model(modelId = "gpt-4o", displayName = "GPT-4o")
@@ -108,5 +108,4 @@ class FindProviderTest {
         assertEquals(provider.id, resolved?.id)
         assertEquals("Primary", resolved?.name)
     }
-
 }
