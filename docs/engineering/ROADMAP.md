@@ -98,7 +98,7 @@ Lima kelompok pertama dikunci berdasarkan keputusan pemilik proyek 2026-12-02 di
 
 ## Hasil hitung jalur
 
-**0 dari 8 jalur berstatus DONE / CLOSED (0% jalur tertutup).** Ini bukan klaim bahwa 0% kode telah dikerjakan. Seluruh delapan jalur memiliki implementasi atau bukti parsial, tetapi belum ada jalur yang seluruh penerimaannya dapat dinyatakan selesai mutlak berdasarkan bukti yang tersedia pada audit ini.
+**0 dari 8 jalur berstatus DONE / CLOSED (0% jalur tertutup).** Ini bukan klaim bahwa 0% kode telah dikerjakan. Dari delapan jalur, R1–R7 memiliki implementasi atau bukti parsial; R8 belum memiliki bukti implementasi Workflow Engine produk yang dapat diverifikasi. Belum ada jalur yang seluruh penerimaannya dapat dinyatakan selesai mutlak berdasarkan bukti yang tersedia pada audit ini.
 
 Jangan mencoret jalur induk sebelum seluruh kriteria jalur tersebut terpenuhi. Jangan pula mempertahankan pekerjaan yang sudah diterima sebagai backlog aktif.
 
