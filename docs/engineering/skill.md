@@ -1,7 +1,7 @@
 # CIPHER 🔐 — Engineering Operating Rules
 
 **Repository:** `mafadzanharitz-max/rikkahub`  
-**Branch resmi:** `hardening/rootfs-transactional-install`  
+**Branch resmi jangka panjang:** `armv7/mainline`  
 **Target:** Android minimum API 27, ARMv7 `armeabi-v7a`; perangkat fisik penerimaan CHIEF 😎: Samsung Galaxy J7 Prime.
 
 Dokumen ini mengunci cara kerja CIPHER 🔐. **Ruang lingkup pekerjaan hanya ditentukan oleh `docs/engineering/ROADMAP.md` dan keputusan terbaru CHIEF 😎.**
