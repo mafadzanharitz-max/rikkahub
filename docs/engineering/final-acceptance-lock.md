@@ -2,7 +2,7 @@
 
 **Tanggal keputusan:** 2026-12-02  
 **Repository:** `mafadzanharitz-max/rikkahub`  
-**Branch:** `hardening/rootfs-transactional-install`  
+**Branch resmi jangka panjang:** `armv7/mainline`  
 **Baseline perangkat tervalidasi:** Build #285  
 **Baseline commit:** `cc42721513a05d9cdd51679ffe16a678f9efd78c`
 
