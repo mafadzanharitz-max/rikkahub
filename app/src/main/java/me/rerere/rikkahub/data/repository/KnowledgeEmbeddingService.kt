@@ -8,6 +8,7 @@ import me.rerere.ai.provider.EmbeddingGenerationParams
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelType
 import me.rerere.ai.provider.ProviderManager
+import me.rerere.ai.provider.ProviderCapability
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.findProvider
@@ -112,7 +113,7 @@ class KnowledgeEmbeddingService(
         check(selection.modelKey == expectedModelKey) {
             "Knowledge embedding model changed during re-embedding; restart the operation"
         }
-        val provider = providerManager.getProviderByType(selection.provider)
+        val provider = providerManager.getProviderByType(selection.provider, ProviderCapability.EMBEDDING_GENERATION)
         val result = provider.generateEmbedding(
             selection.provider,
             EmbeddingGenerationParams(
@@ -152,7 +153,7 @@ class KnowledgeEmbeddingService(
             return chunks
         } ?: return chunks
         return try {
-            val provider = providerManager.getProviderByType(selection.provider)
+            val provider = providerManager.getProviderByType(selection.provider, ProviderCapability.EMBEDDING_GENERATION)
             val embedded = ArrayList<KnowledgeChunkEntity>(chunks.size)
             for (batch in chunks.chunked(EMBEDDING_BATCH_SIZE)) {
                 currentCoroutineContext().ensureActive()
@@ -191,7 +192,7 @@ class KnowledgeEmbeddingService(
             return null
         } ?: return null
         return try {
-            val result = providerManager.getProviderByType(selection.provider).generateEmbedding(
+            val result = providerManager.getProviderByType(selection.provider, ProviderCapability.EMBEDDING_GENERATION).generateEmbedding(
                 selection.provider,
                 EmbeddingGenerationParams(
                     model = selection.model, input = listOf(text),
