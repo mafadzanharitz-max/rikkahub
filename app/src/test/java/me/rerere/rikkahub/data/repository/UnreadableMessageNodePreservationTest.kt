@@ -47,6 +47,24 @@ class UnreadableMessageNodePreservationTest {
     }
 
     @Test
+    fun `preserves relative order of trailing unreadable rows after predecessor`() {
+        val previous = listOf(
+            node("a", 0, "[]"),
+            node("unknown-1", 1, "raw-one"),
+            node("unknown-2", 2, "raw-two"),
+        )
+
+        val result = preserveUnreadableMessageNodeOrder(
+            readableNodes = listOf(node("a", 0, "new-a")),
+            previousNodes = previous,
+            unreadableNodeIds = setOf("unknown-1", "unknown-2"),
+        )
+
+        assertEquals(listOf("a", "unknown-1", "unknown-2"), result.map { it.id })
+        assertEquals(listOf("raw-one", "raw-two"), result.drop(1).map { it.messages })
+    }
+
+    @Test
     fun `keeps unreadable row in place when a new node is appended`() {
         val previous = listOf(
             node("a", 0, "[]"),
