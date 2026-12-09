@@ -1736,3 +1736,23 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Continue tracing direct provider callsites and verify model-/endpoint-specific Google audio/video support.
 - Obtain remote test and Release validation when workflow dispatch is available through a supported route.
 - R6 remains **IN PROGRESS**.
+
+
+## 2026-12-10 R6 follow-up — OCR image input preflight
+
+**Verified finding**
+- `OcrTransformer.performOcr()` was a direct provider callsite outside `ChatRequestFactory.buildStep()`.
+- It sent a local image to the configured OCR model without checking whether the model declared IMAGE input support. Adapter-level serialization support alone is insufficient.
+
+**Change**
+- Commit `e529a00355fae1663d95e8af593ef6aa876e33cb` now resolves the OCR adapter, validates the OCR request against both `Model.inputModalities` and `Provider.inputModalities`, and only then wraps the adapter with `UsageRecorder` and sends the request.
+- Unsupported OCR model/adapter combinations follow the existing OCR error-result path; cancellation handling remains unchanged.
+- Live branch ref and changed source blob were verified after commit.
+
+**Validation**
+- Existing `InputModalityValidatorTest` covers independent model and adapter rejection, but no OCR integration test was added in this change.
+- No tests, workflow, or Release APK were executed/produced for this commit. No Samsung/Termux activity occurred.
+
+**Remaining**
+- Continue the direct provider callsite classification. Chat/compression and OCR now have model/adapter modality preflight; title/suggestion, memory, translation, and embedding paths are text-only or separate operations and need explicit confirmation from their request construction.
+- R6 remains **IN PROGRESS**.
