@@ -1,7 +1,7 @@
 # RikkaHub — Engineering Handoff & Historical Audit Notes
 
 **Repository:** `mafadzanharitz-max/rikkahub`  
-**Official ARMv7 branch:** `hardening/rootfs-transactional-install`  
+**Official ARMv7 branch:** `armv7/mainline`  
 **Target:** Android minimum API 27, ARMv7 `armeabi-v7a`.
 
 This document is **not the roadmap and not an active backlog**. It contains dated investigation notes preserved for traceability. HEADs, workflow runs, hypotheses, and “next actions” in dated entries describe the time they were recorded; none should be treated as current without checking the live repository.
@@ -1326,3 +1326,42 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Source fix `479a61f239c57beda2ee1f5f930a1ad011dd6ed8` chains subsequent unreadable rows after the previously inserted unreadable row for that predecessor.
 - Regression test `5ef4a76d9f563e8a2516888d3a3743435eca02b4` covers two trailing unreadable rows with the readable successor removed.
 - Nine focused tests now exist; none have been executed. The workflow trigger remains manual-only as required by `docs/engineering/skill.md`. No CI dispatch capability is exposed by the connected GitHub tools.
+
+
+## 2026-12-09 continuation — R6 provider capability preflight
+
+**Repository state**
+- Official branch: `armv7/mainline`.
+- HEAD before this checkpoint: `8132befeeff6d55536c701aa89d76ebfe00a3306`.
+- Latest HEAD after the source and handoff updates: pending final verification.
+- The branch list returned by GitHub contains `armv7/mainline` and `master`; repository default branch remains `master`.
+
+**R6 findings and source changes**
+- `ProviderManager` is a registry for five adapters: OpenAI, Google, Claude, ChatGPT and Grok. It previously resolved only by ProviderSetting subtype and did not expose operation support.
+- The `Provider` interface has text generation methods and default embedding/image methods that throw when not implemented.
+- Source inspection confirms OpenAI implements text, embedding, image generation and image editing. Google, ChatGPT and Grok implement text generation only. Claude implements text generation; its explicit `generateImage` method throws "Claude provider does not support image generation", and image editing uses the unsupported default. **Claude does not support image generation in this source revision.**
+- Added `ProviderCapability` metadata to the provider adapter contract. The default capability is text generation; OpenAI declares text, embedding, image generation and image editing.
+- Added a capability-aware `ProviderManager.getProviderByType(setting, capability)` overload that rejects unsupported adapter operations before request construction. The contract explicitly does not guarantee model-specific or custom-endpoint support.
+- Image generation and image editing now request the corresponding capability before invoking the adapter.
+- All three Knowledge embedding request paths now require embedding capability, in addition to the existing OpenAI-compatible provider selection.
+- The prior R6 fix remains: memory consolidation skips disabled/unavailable model providers and falls through to an enabled fast/chat model. Two regression tests cover those fallback cases.
+- Added `ProviderCapabilityTest` to assert the operation declarations of all five built-in adapters.
+
+**Commits**
+- Memory selection: `1bec79671ab0526ed88302313d798aa5ddff5577`.
+- Memory fallback regression tests: `291f44e3752a370153ede22332fab7cd182e8f48`.
+- Test import cleanup: `8132befeeff6d55536c701aa89d76ebfe00a3306`.
+- Provider capability contract, OpenAI declaration, manager preflight, and image-generation callsite updates: `7899ea45e60388a2992214b8a3df6b68fa950eb1`, `027d8e83a1e8debc95e545f56731f01beaee7a17`, `bcef2a13b2746e5094be0069cea4562b3bcd4697`, `9a5a65074e0a043f5a3bf108685610e442ba7cbc`, `b240416a7c11239032f78058fab8acef745dc056`, `635d4c22e4dcc22aa2dbd38a26add16fc0253f10`, `d1ba9e1ba068a69c8849aee6c4463bf242d4b6f8`.
+- Knowledge embedding preflight and import ordering: `4fdf2473a1a9fe6178585b56234480b0fd6c29d7`, `5bd73b0b4ec0d4cb672601997c0ec46813684c98`.
+
+**Validation boundary**
+- GitHub compare from `e86d4d81d7078173825bc8e5cde43f3f9b68e873` to the latest source revision shows exactly six source/test files changed: `Provider.kt`, `ProviderManager.kt`, `OpenAIProvider.kt`, `ProviderCapabilityTest.kt`, `KnowledgeEmbeddingService.kt`, and `ImgGenVM.kt), plus the prior two memory files.
+- Source/test file contents were fetched again from the live branch after commits.
+- The memory regression tests and provider capability test are added but **not executed**.
+- No workflow run or commit status check exists for the latest HEAD. The connected GitHub tool surface still does not expose workflow dispatch.
+- No Release APK was built; no physical-device action is required for this source-only capability preflight.
+
+**Next R6 direction**
+- Continue mapping direct text-generation callsites and model-selection surfaces before defining a shared request-routing contract.
+- Keep automatic cross-provider fallback disabled until request-mode compatibility, pre-output boundary, tool execution, cancellation, auth/rate-limit/invalid-request handling, message identity, and actual-provider usage attribution are proven.
+- R6 remains **IN PROGRESS**. No roadmap status is changed by this checkpoint.
