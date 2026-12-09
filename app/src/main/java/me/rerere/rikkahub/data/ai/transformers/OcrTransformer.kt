@@ -119,8 +119,13 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
         // Cache the result
         cache.put(part.url, ocrResult)
         return ocrResult
-    }.getOrElse {
-        if (it is CancellationException) throw it
+    }.getOrElseRethrowCancellation {
         "[ERROR, OCR failed: $it]"
     }
 }
+
+internal fun <T> Result<T>.getOrElseRethrowCancellation(onFailure: (Throwable) -> T): T =
+    getOrElse { error ->
+        if (error is CancellationException) throw error
+        onFailure(error)
+    }
