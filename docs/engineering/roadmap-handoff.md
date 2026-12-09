@@ -1305,15 +1305,17 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - `606dc71aeb62476c008d6fe83d4fcfd1f0b9ea2e` — anchor unreadable rows to surviving readable neighbors.
 - `246cce273f9f993d9bf4bfd5a53855f1a4df86f6` — precompute neighbor anchors.
 - `c6c3cd50ddb858ea7cf1c80fca3667b3489355bb` — keep only unreadable JSON payloads in the ordering snapshot.
-- `c3b1d39323faf6632590e886a0203c7f9c563a12` and `37230988f69c697abd460928049e48d37d0685ac` — regression coverage for neighbor retention, append, neighbor deletion, reorder, fallback, duplicate IDs, raw JSON and selected branch index.
-- Latest code/test branch HEAD before this documentation update: `37230988f69c697abd460928049e48d37d0685ac`.
+- `c3b1d39323faf6632590e886a0203c7f9c563a12`, `37230988f69c697abd460928049e48d37d0685ac`, and `31cd46f873508dad668b26f16c8435bc6d6c3c39` — regression coverage for neighbor retention, all-unreadable conversations, append, neighbor deletion, reorder, fallback, duplicate IDs, raw JSON and selected branch index.
+- Latest code/test branch HEAD before this documentation update: `31cd46f873508dad668b26f16c8435bc6d6c3c39`.
 
 **Validation boundary**
 - Source and test diffs were reviewed through GitHub; the branch compare against `50b39c7` showed only `ConversationRepository.kt`, its focused test, and the existing roadmap/handoff documentation changes.
-- No workflow run exists for the test commit under either `push` or `workflow_dispatch`.
-- The repository workflow is manual-only. The connected GitHub tool surface exposes workflow-run inspection but no workflow-dispatch action. Tests are **added, not executed**. No Release APK was built and no device action is required for this source-only persistence fix.
+- No workflow run exists for the latest test commit under either `push` or `workflow_dispatch`.
+- The repository workflow is manual-only. The connected GitHub tool surface exposes workflow-run inspection but no workflow-dispatch action. Eight focused tests are **added, not executed**. No Release APK was built and no device action is required for this source-only persistence fix.
 - No claim is made that JVM tests, Android runtime, backup/restore, or the current device database have been validated by this change.
 
 **Next action**
 - Obtain an authorized remote workflow dispatch for the focused JVM suite and inspect the complete test report. Do not trigger a Release APK solely for this test-only persistence change.
 - Continue the remaining R2 acceptance review only after the focused regression test result is known. R2 remains **IN PROGRESS**.
+
+- Follow-up test commit `31cd46f873508dad668b26f16c8435bc6d6c3c39` adds coverage for conversations containing only unreadable rows; raw payload order and normalized indexes are asserted. This test also remains unexecuted pending authorized remote CI.
