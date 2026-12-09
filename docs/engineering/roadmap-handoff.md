@@ -1647,3 +1647,38 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Preserve MIME from file ingestion into Video/Audio message parts (or resolve it from managed-file metadata without introducing a DB lookup into the AI SDK layer). Do not assume every Google model supports these modalities merely because the adapter can serialize them.
 - Make Google serialization fail explicitly on encoding errors and emit the actual supported MIME. Handle provider-specific URL image sources only where such sources can actually enter the request; don't add an unsafe generic URL downloader.
 - Add adapter serialization tests and request-preflight tests before considering R6 media capability accepted.
+
+
+## 2026-12-09 R6 continuation — prevent silent media loss in provider serializers
+
+**Repository state**
+- Official branch: `armv7/mainline`.
+- Live branch HEAD before this patch: `efcc7cfd4be2f6260abc5df3b4991d0da0a7fa4e`.
+- Source/test HEAD before documentation updates: `050fd92fe3b044060e1df08b65840cf402cbfff4`.
+- The branch advanced by nine commits, all on the official ARMv7 branch. No other branch or default-branch changes were made.
+
+**Changes committed**
+- `3af377883a5fe6c91d15b63d92fab20dd8dde80b`: OpenAI Responses request serialization rejects Video/Audio message parts explicitly.
+- `dd4e9e17126a6e36f510c3413483f9d95fe7fb67`: Claude Messages request serialization rejects Video/Audio message parts explicitly.
+- `0328b3ea2b869fc9eea69928fdd050cf1c342ba7` and `48807a0db0a1e6b8c0885a12aa0ec7912714ae41`: Google GenerateContent surfaces Video/Audio encoder failures instead of converting them to null parts.
+- `60c06ddd1e62ac51a2d17bae107210b5446336a2` and `5b2313c98f52dd08160454656004c932fb5b9061`: Google Interactions does the same for Video/Audio encoder failures.
+- `19102265212c32b9176641501e5f58c11a09fa32`: Google regression test for explicit Video/Audio encoding failure.
+- `8bcccc50494a16b966fea6d74f0fb2f617f11bde`: OpenAI Responses regression test for unsupported Video/Audio rejection.
+- `050fd92fe3b044060e1df08b65840cf402cbfff4`: Claude regression test for unsupported Video/Audio rejection.
+
+**Behavioral boundary**
+- Claude and OpenAI Responses still do not support Video/Audio input through these adapters; requests now fail explicitly rather than silently omitting the parts.
+- Google adapters still encode Video/Audio using legacy hardcoded MIME defaults (`video/mp4` and `audio/mp3`). This patch only makes encoding failures visible; it does not fix MIME preservation or establish model-level modality support.
+- No changes were made to `UIMessagePart` serialization schema, persisted messages, model modality enum, model editor, or model catalog. Existing serialized message compatibility is therefore untouched by this patch.
+- Validation is at provider request-message serialization; a full post-transform model/adapter modality contract remains pending.
+
+**Validation**
+- GitHub compare confirms nine commits ahead of the verified starting HEAD, with seven changed source/test files in the source/test patch.
+- Regression tests were added but **not executed**. No Gradle task, CI workflow, or Release APK was run. The workflow remains manual-only and no dispatch action is available through the connected GitHub tools.
+- No activity was performed on the owner's Samsung device or Termux.
+
+**Next action**
+- Implement a backward-compatible media MIME field on Video/Audio message parts and preserve the MIME from managed-file ingestion.
+- Extend model input modality metadata and model editor/catalog parsing without changing defaults for old serialized models.
+- Add adapter input modality declarations and validate after input transformations (preserving OCR behavior). Google support must be model/endpoint-aware, not inferred from adapter serializer presence.
+- Add request-body tests for real local Video/Audio MIME values and compatibility tests for historical messages. Then request remote CI validation before further expansion.
