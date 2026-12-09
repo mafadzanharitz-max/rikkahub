@@ -345,9 +345,12 @@ class ConversationRepository(
 
             // Unreadable rows are absent from the in-memory Conversation. Preserve their raw JSON
             // before replacing readable nodes, otherwise an unrelated edit permanently deletes them.
-            val unreadableNodes = loadUnreadableMessageNodes(conversationId)
+            val previousNodes = loadMessageNodeRows(conversationId)
+            val unreadableNodeIds = previousNodes
+                .filter { decodeNodeMessages(it) == null }
+                .mapTo(HashSet()) { it.id }
             messageNodeDAO.deleteByConversation(conversationId)
-            saveMessageNodes(conversationId, conversation.messageNodes, unreadableNodes)
+            saveMessageNodes(conversationId, conversation.messageNodes, previousNodes, unreadableNodeIds)
         }
         messageFtsManager.indexConversation(conversation)
     }
@@ -566,8 +569,8 @@ class ConversationRepository(
         }
     }
 
-    private suspend fun loadUnreadableMessageNodes(conversationId: String): List<MessageNodeEntity> {
-        val unreadable = mutableListOf<MessageNodeEntity>()
+    private suspend fun loadMessageNodeRows(conversationId: String): List<MessageNodeEntity> {
+        val rows = mutableListOf<MessageNodeEntity>()
         var offset = 0
         val pageSize = 64
         while (true) {
@@ -575,18 +578,17 @@ class ConversationRepository(
             // before deleteByConversation can discard the original rows.
             val page = messageNodeDAO.getNodesOfConversationPaged(conversationId, pageSize, offset)
             if (page.isEmpty()) break
-            page.forEach { entity ->
-                if (decodeNodeMessages(entity) == null) unreadable.add(entity)
-            }
+            rows.addAll(page)
             offset += page.size
         }
-        return unreadable
+        return rows
     }
 
     private suspend fun saveMessageNodes(
         conversationId: String,
         nodes: List<MessageNode>,
-        unreadableNodes: List<MessageNodeEntity> = emptyList(),
+        previousNodes: List<MessageNodeEntity> = emptyList(),
+        unreadableNodeIds: Set<String> = emptySet(),
     ) {
         val readableEntities = nodes.mapIndexed { index, node ->
             MessageNodeEntity(
@@ -597,31 +599,69 @@ class ConversationRepository(
                 selectIndex = node.selectIndex
             )
         }
-        messageNodeDAO.insertAll(appendPreservedUnreadableNodes(readableEntities, unreadableNodes))
+        messageNodeDAO.insertAll(
+            preserveUnreadableMessageNodeOrder(readableEntities, previousNodes, unreadableNodeIds)
+        )
     }
 }
 
-internal fun appendPreservedUnreadableNodes(
+internal fun preserveUnreadableMessageNodeOrder(
     readableNodes: List<MessageNodeEntity>,
-    unreadableNodes: List<MessageNodeEntity>,
+    previousNodes: List<MessageNodeEntity>,
+    unreadableNodeIds: Set<String>,
 ): List<MessageNodeEntity> {
-    if (readableNodes.isEmpty() && unreadableNodes.isEmpty()) return emptyList()
+    if (readableNodes.isEmpty() && previousNodes.isEmpty()) return emptyList()
+
     val conversationId = readableNodes.firstOrNull()?.conversationId
-        ?: unreadableNodes.first().conversationId
+        ?: previousNodes.firstOrNull()?.conversationId
+        ?: return emptyList()
     require(readableNodes.all { it.conversationId == conversationId })
-    require(unreadableNodes.all { it.conversationId == conversationId })
+    require(previousNodes.all { it.conversationId == conversationId })
+    require(readableNodes.map { it.id }.distinct().size == readableNodes.size) {
+        "Readable message node IDs must be unique"
+    }
+
+    val previousById = previousNodes.associateBy { it.id }
+    require(previousById.size == previousNodes.size) { "Persisted message node IDs must be unique" }
+    require(unreadableNodeIds.all { it in previousById }) {
+        "Every unreadable node must exist in the previous persisted rows"
+    }
 
     val readableIds = readableNodes.mapTo(HashSet()) { it.id }
-    require(unreadableNodes.none { it.id in readableIds }) {
+    require(unreadableNodeIds.none { it in readableIds }) {
         "An unreadable persisted node conflicts with a readable node ID"
     }
 
-    return buildList(readableNodes.size + unreadableNodes.size) {
-        readableNodes.forEachIndexed { index, node -> add(node.copy(nodeIndex = index)) }
-        unreadableNodes.forEachIndexed { index, node ->
-            add(node.copy(nodeIndex = readableNodes.size + index))
-        }
+    val result = readableNodes.toMutableList()
+    val currentReadableIds = readableIds
+    previousNodes.forEachIndexed { oldIndex, unreadable ->
+        if (unreadable.id !in unreadableNodeIds) return@forEachIndexed
+
+        // Anchor to the nearest surviving readable successor. If it was deleted,
+        // use the nearest surviving predecessor; if both disappeared, retain the
+        // old position as a bounded fallback. Processing old rows in order keeps
+        // adjacent unreadable rows in their original relative order.
+        val nextId = previousNodes.asSequence()
+            .drop(oldIndex + 1)
+            .firstOrNull { it.id !in unreadableNodeIds && it.id in currentReadableIds }
+            ?.id
+        val previousId = previousNodes.asSequence()
+            .take(oldIndex)
+            .toList()
+            .asReversed()
+            .firstOrNull { it.id !in unreadableNodeIds && it.id in currentReadableIds }
+            ?.id
+
+        val insertionIndex = nextId?.let { id -> result.indexOfFirst { it.id == id } }
+            ?.takeIf { it >= 0 }
+            ?: previousId?.let { id -> result.indexOfFirst { it.id == id } + 1 }
+                ?.takeIf { it > 0 }
+            ?: oldIndex.coerceIn(0, result.size)
+
+        result.add(insertionIndex, unreadable)
     }
+
+    return result.mapIndexed { index, node -> node.copy(nodeIndex = index) }
 }
 
 /**
