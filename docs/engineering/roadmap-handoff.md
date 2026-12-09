@@ -1365,3 +1365,45 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Continue mapping direct text-generation callsites and model-selection surfaces before defining a shared request-routing contract.
 - Keep automatic cross-provider fallback disabled until request-mode compatibility, pre-output boundary, tool execution, cancellation, auth/rate-limit/invalid-request handling, message identity, and actual-provider usage attribution are proven.
 - R6 remains **IN PROGRESS**. No roadmap status is changed by this checkpoint.
+
+
+## 2026-12-09 continuation — R6 callsite audit and OCR cancellation
+
+**Repository state**
+- Official branch: `armv7/mainline`.
+- Source/test HEAD before this documentation update: `ea54f33d68937f516eda0671ef5b034f33b71f89`.
+- The source and focused regression test were fetched again from the live branch after commits.
+
+**R6 callsite findings**
+- `ChatRequestFactory` resolves the conversation's model/provider once for the turn; chat and compression requests use the same provider selection and `UsageRecorder`.
+- `ConversationMetaGenerator` uses enabled-provider resolution and usage recording for title and suggestion generation.
+- `MemoryConsolidator` uses the enabled-provider fallback introduced in the previous R6 checkpoint.
+- `OcrTransformer.performOcr()` directly called `generateText()` through `UsageRecorder`, but its outer `runCatching` swallowed coroutine cancellation and returned an OCR error string. This was a concrete cancellation propagation defect.
+- `KnowledgeEmbeddingService` uses embedding capability preflight; `ImgGenVM` uses image-generation/image-editing preflight.
+- Translation callsites were not fully mapped in this pass. No claim is made that the entire text-generation call graph is now covered.
+- Adapter capability does not prove per-model or custom-endpoint support. A generic router and safe automatic cross-provider fallback remain unimplemented.
+
+**Change committed**
+- `OcrTransformer.performOcr()` now rethrows `CancellationException` while retaining the existing fallback text for ordinary failures.
+- Extracted `getOrElseRethrowCancellation` so the behavior is directly unit-testable.
+- Added `OcrTransformerCancellationTest` covering cancellation identity propagation and ordinary failure fallback.
+- Source import ordering was corrected.
+
+**Commits**
+- `49e51818fd12ad8cc60b012798e1b8ebf68b5fa3` — initial OCR cancellation propagation source change.
+- `c5f170f285446c29c2a6b731ce9faca19c4bf497` — initial focused test draft, superseded by the helper-based test below.
+- `d78853916af426d50536cd388453d86af53d2eea` — extract the cancellation-aware result helper into production source.
+- `ae3e993f1a07d5eab341a504609ad22b90d42fa8` — update tests to exercise the production helper.
+- `ea54f33d68937f516eda0671ef5b034f33b71f89` — import ordering cleanup.
+- The final test file calls the production helper; the initial test draft is retained only as superseded commit history.
+
+**Validation boundary**
+- GitHub compare from the prior overall HEAD `035e4a665e09d1759261667569866fe704958d47` to source/test HEAD `ea54f33d68937f516eda0671ef5b034f33b71f89` showed exactly two files changed: `OcrTransformer.kt` and `OcrTransformerCancellationTest.kt`.
+- The focused test is added but **not executed**. No `workflow_dispatch` or `push` run exists for this source/test HEAD. No Release APK was built.
+- The connected GitHub tools still expose workflow inspection but not workflow dispatch.
+- No Samsung/Termux action is required.
+
+**Current status and next action**
+- R6 remains **IN PROGRESS**. No roadmap status was closed.
+- Continue mapping the remaining direct text-generation callers, especially translation, then define a shared typed routing contract only after the complete call graph and model/endpoint capability semantics are established.
+- Keep automatic cross-provider fallback disabled until request compatibility, pre-output safety, tool/stream behavior, cancellation, error classification, and actual-provider usage attribution are proven.
