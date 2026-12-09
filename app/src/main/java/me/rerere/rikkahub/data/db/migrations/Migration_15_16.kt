@@ -99,7 +99,7 @@ val Migration_15_16 = object : Migration(15, 16) {
                 // Reinsert all rows in order, including unreadable rows with their exact raw JSON.
                 db.execSQL("DELETE FROM message_node WHERE conversation_id = ?", arrayOf(conversationId))
                 migrated.forEachIndexed { index, row ->
-                    val messagesJson = row.messages?.let(JsonInstant::encodeToString) ?: row.messagesJson
+                    val messagesJson = row.messages?.let { JsonInstant.encodeToString(it) } ?: row.messagesJson
                     db.execSQL(
                         "INSERT INTO message_node (id, conversation_id, node_index, messages, select_index) VALUES (?, ?, ?, ?, ?)",
                         arrayOf<Any?>(row.id, conversationId, index, messagesJson, row.selectIndex)
