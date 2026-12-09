@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.data.datastore
 
 import me.rerere.ai.provider.Model
+import me.rerere.ai.provider.ModelType
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.asr.ASRProviderSetting
 import me.rerere.rikkahub.data.model.Assistant
@@ -31,6 +32,20 @@ fun List<ProviderSetting>.findModelById(uuid: Uuid): Model? {
         }
     }
     return null
+}
+
+
+/**
+ * Resolve the configured image-generation model and reject stale settings that now point to
+ * a chat or embedding model (for example, after changing a model's type in provider settings).
+ */
+internal fun Settings.getImageGenerationModel(): Model {
+    val model = findModelById(imageGenerationModelId)
+        ?: error("No image generation model selected")
+    require(model.type == ModelType.IMAGE) {
+        "Selected model is not an image model"
+    }
+    return model
 }
 
 /**
