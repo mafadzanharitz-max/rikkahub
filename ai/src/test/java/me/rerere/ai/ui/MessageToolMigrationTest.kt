@@ -539,7 +539,7 @@ class MessageToolMigrationTest {
         assertTrue(assistantParts[2] is UIMessagePart.Image)
     }
     @Test
-    fun \`migrateToolNodes should preserve orphan TOOL nodes\`() {
+    fun `migrateToolNodes should preserve orphan TOOL nodes`() {
         val orphan = TestNode(
             id = "orphan-tool",
             messages = listOf(
@@ -566,7 +566,8 @@ class MessageToolMigrationTest {
     }
 
     @Test
-    fun \`migrateToolNodes should preserve unmatched TOOL results\`() {
+    @Suppress("DEPRECATION")
+    fun `migrateToolNodes should preserve unmatched TOOL results`() {
         val assistant = TestNode(
             id = "assistant",
             messages = listOf(
@@ -604,7 +605,8 @@ class MessageToolMigrationTest {
     }
 
     @Test
-    fun \`migrateToolNodes should retain unmatched results when some results merge\`() {
+    @Suppress("DEPRECATION")
+    fun `migrateToolNodes should retain unmatched results when some results merge`() {
         val assistant = TestNode(
             id = "assistant",
             messages = listOf(
