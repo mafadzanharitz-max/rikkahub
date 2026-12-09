@@ -538,5 +538,106 @@ class MessageToolMigrationTest {
         assertTrue(assistantParts[1] is UIMessagePart.Text)
         assertTrue(assistantParts[2] is UIMessagePart.Image)
     }
+    @Test
+    fun \`migrateToolNodes should preserve orphan TOOL nodes\`() {
+        val orphan = TestNode(
+            id = "orphan-tool",
+            messages = listOf(
+                UIMessage(
+                    role = MessageRole.TOOL,
+                    parts = listOf(
+                        UIMessagePart.ToolResult("orphan-call", "tool", JsonPrimitive("result"), JsonPrimitive("{}"))
+                    )
+                )
+            )
+        )
+
+        val result = listOf(orphan).migrateToolNodes(
+            getMessages = { it.messages },
+            setMessages = { node, messages -> node.copy(messages = messages) }
+        )
+
+        assertEquals(listOf("orphan-tool"), result.map { it.id })
+        assertEquals(MessageRole.TOOL, result.single().messages.single().role)
+        assertEquals(
+            "orphan-call",
+            (result.single().messages.single().parts.single() as UIMessagePart.ToolResult).toolCallId
+        )
+    }
+
+    @Test
+    fun \`migrateToolNodes should preserve unmatched TOOL results\`() {
+        val assistant = TestNode(
+            id = "assistant",
+            messages = listOf(
+                UIMessage(
+                    role = MessageRole.ASSISTANT,
+                    parts = listOf(UIMessagePart.ToolCall("expected-call", "tool", "{}"))
+                )
+            )
+        )
+        val orphan = TestNode(
+            id = "orphan",
+            messages = listOf(
+                UIMessage(
+                    role = MessageRole.TOOL,
+                    parts = listOf(
+                        UIMessagePart.ToolResult("other-call", "tool", JsonPrimitive("orphan"), JsonPrimitive("{}"))
+                    )
+                )
+            )
+        )
+
+        val result = listOf(assistant, orphan).migrateToolNodes(
+            getMessages = { it.messages },
+            setMessages = { node, messages -> node.copy(messages = messages) }
+        )
+
+        assertEquals(listOf("assistant", "orphan"), result.map { it.id })
+        val migratedCall = result.first().messages.single().parts.single() as UIMessagePart.Tool
+        assertEquals("expected-call", migratedCall.toolCallId)
+        assertTrue(migratedCall.output.isEmpty())
+        assertEquals(
+            "other-call",
+            (result.last().messages.single().parts.single() as UIMessagePart.ToolResult).toolCallId
+        )
+    }
+
+    @Test
+    fun \`migrateToolNodes should retain unmatched results when some results merge\`() {
+        val assistant = TestNode(
+            id = "assistant",
+            messages = listOf(
+                UIMessage(
+                    role = MessageRole.ASSISTANT,
+                    parts = listOf(UIMessagePart.ToolCall("matched-call", "tool", "{}"))
+                )
+            )
+        )
+        val toolNode = TestNode(
+            id = "tool-node",
+            messages = listOf(
+                UIMessage(
+                    role = MessageRole.TOOL,
+                    parts = listOf(
+                        UIMessagePart.ToolResult("matched-call", "tool", JsonPrimitive("matched"), JsonPrimitive("{}")),
+                        UIMessagePart.ToolResult("unmatched-call", "tool", JsonPrimitive("unmatched"), JsonPrimitive("{}"))
+                    )
+                )
+            )
+        )
+
+        val result = listOf(assistant, toolNode).migrateToolNodes(
+            getMessages = { it.messages },
+            setMessages = { node, messages -> node.copy(messages = messages) }
+        )
+
+        assertEquals(listOf("assistant", "tool-node"), result.map { it.id })
+        val migratedTool = result.first().messages.single().parts.single() as UIMessagePart.Tool
+        assertTrue(migratedTool.isExecuted)
+        val retainedResult = result.last().messages.single().parts.single() as UIMessagePart.ToolResult
+        assertEquals("unmatched-call", retainedResult.toolCallId)
+    }
+
 }
 

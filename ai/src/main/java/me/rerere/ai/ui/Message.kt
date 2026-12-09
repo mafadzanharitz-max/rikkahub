@@ -480,91 +480,118 @@ fun <T> List<T>.migrateToolNodes(
     while (i < size) {
         val node = this[i]
         val messages = getMessages(node)
+        val toolMessages = messages.filter { it.role == MessageRole.TOOL }
 
-        // Check if this node contains TOOL role messages
-        val isToolNode = messages.any { it.role == MessageRole.TOOL }
+        if (toolMessages.isNotEmpty()) {
+            val lastNode = result.lastOrNull()
+            val lastMessages = lastNode?.let(getMessages).orEmpty()
+            val hasPreviousAssistant = lastMessages.any { it.role == MessageRole.ASSISTANT }
 
-        if (isToolNode && result.isNotEmpty()) {
-            // Find the previous ASSISTANT node
-            val lastIndex = result.lastIndex
-            val lastNode = result[lastIndex]
-            val lastMessages = getMessages(lastNode)
-            val isAssistantNode = lastMessages.any { it.role == MessageRole.ASSISTANT }
-
-            if (isAssistantNode) {
-                // Collect all ToolResults from the TOOL node
-                val toolResults = messages.flatMap { msg ->
-                    msg.parts.filterIsInstance<UIMessagePart.ToolResult>()
-                }
-
-                // Update the ASSISTANT node's messages by merging ToolResults
-                val updatedMessages = lastMessages.map { assistantMsg ->
-                    if (assistantMsg.role != MessageRole.ASSISTANT) return@map assistantMsg
-
-                    val updatedParts = assistantMsg.parts.map { part ->
-                        when (part) {
-                            is UIMessagePart.Tool -> {
-                                if (!part.isExecuted) {
-                                    val matchingResult = toolResults.find { it.toolCallId == part.toolCallId }
-                                    if (matchingResult != null) {
-                                        part.copy(
-                                            output = listOf(
-                                                UIMessagePart.Text(
-                                                    json.encodeToString(matchingResult.content)
-                                                )
-                                            )
-                                        )
-                                    } else {
-                                        part
-                                    }
-                                } else {
-                                    part
-                                }
-                            }
-
-                            is UIMessagePart.ToolCall -> {
-                                val matchingResult = toolResults.find { it.toolCallId == part.toolCallId }
-                                if (matchingResult != null) {
-                                    UIMessagePart.Tool(
-                                        toolCallId = part.toolCallId,
-                                        toolName = part.toolName,
-                                        input = part.arguments,
-                                        output = listOf(
-                                            UIMessagePart.Text(
-                                                json.encodeToString(matchingResult.content)
-                                            )
-                                        ),
-                                        approvalState = part.approvalState,
-                                        metadata = part.metadata
-                                    )
-                                } else {
-                                    UIMessagePart.Tool(
-                                        toolCallId = part.toolCallId,
-                                        toolName = part.toolName,
-                                        input = part.arguments,
-                                        output = emptyList(),
-                                        approvalState = part.approvalState,
-                                        metadata = part.metadata
-                                    )
-                                }
-                            }
-
-                            else -> part
-                        }
-                    }
-                    assistantMsg.copy(parts = updatedParts.toSortedMessageParts())
-                }
-
-                result[lastIndex] = setMessages(lastNode, updatedMessages)
-                // Skip the TOOL node (don't add it to result)
+            if (!hasPreviousAssistant) {
+                // Keep an orphan TOOL node. A previous unreadable row may have separated it
+                // from its call; dropping it would silently discard the only stored result.
+                result.add(node)
                 i++
                 continue
             }
+
+            val toolResults = toolMessages.flatMap { message ->
+                message.parts.filterIsInstance<UIMessagePart.ToolResult>()
+            }
+            val matchedToolCallIds = toolResults.mapNotNull { toolResult ->
+                val hasMatchingCall = lastMessages.any { assistantMessage ->
+                    assistantMessage.role == MessageRole.ASSISTANT &&
+                        assistantMessage.parts.any { part ->
+                            when (part) {
+                                is UIMessagePart.Tool -> !part.isExecuted && part.toolCallId == toolResult.toolCallId
+                                is UIMessagePart.ToolCall -> part.toolCallId == toolResult.toolCallId
+                                else -> false
+                            }
+                        }
+                }
+                toolResult.toolCallId.takeIf { hasMatchingCall }
+            }.toSet()
+
+            // Convert legacy ToolCall parts even when this TOOL node has no matching result.
+            val updatedMessages = lastMessages.map { assistantMsg ->
+                if (assistantMsg.role != MessageRole.ASSISTANT) return@map assistantMsg
+
+                val updatedParts = assistantMsg.parts.map { part ->
+                    when (part) {
+                        is UIMessagePart.Tool -> {
+                            if (!part.isExecuted) {
+                                val matchingResult = toolResults.find {
+                                    it.toolCallId == part.toolCallId && it.toolCallId in matchedToolCallIds
+                                }
+                                if (matchingResult != null) {
+                                    part.copy(
+                                        output = listOf(
+                                            UIMessagePart.Text(json.encodeToString(matchingResult.content))
+                                        )
+                                    )
+                                } else {
+                                    part
+                                }
+                            } else {
+                                part
+                            }
+                        }
+
+                        is UIMessagePart.ToolCall -> {
+                            val matchingResult = toolResults.find {
+                                it.toolCallId == part.toolCallId && it.toolCallId in matchedToolCallIds
+                            }
+                            if (matchingResult != null) {
+                                UIMessagePart.Tool(
+                                    toolCallId = part.toolCallId,
+                                    toolName = part.toolName,
+                                    input = part.arguments,
+                                    output = listOf(
+                                        UIMessagePart.Text(json.encodeToString(matchingResult.content))
+                                    ),
+                                    approvalState = part.approvalState,
+                                    metadata = part.metadata
+                                )
+                            } else {
+                                UIMessagePart.Tool(
+                                    toolCallId = part.toolCallId,
+                                    toolName = part.toolName,
+                                    input = part.arguments,
+                                    output = emptyList(),
+                                    approvalState = part.approvalState,
+                                    metadata = part.metadata
+                                )
+                            }
+                        }
+
+                        else -> part
+                    }
+                }
+                assistantMsg.copy(parts = updatedParts.toSortedMessageParts())
+            }
+            result[result.lastIndex] = setMessages(checkNotNull(lastNode), updatedMessages)
+
+            // Remove only the results that were actually merged. Preserve unmatched results
+            // and any other TOOL-node messages in their original node.
+            val remainingMessages = messages.mapNotNull { message ->
+                if (message.role != MessageRole.TOOL) {
+                    message
+                } else {
+                    val remainingParts = message.parts.filterNot { part ->
+                        part is UIMessagePart.ToolResult && part.toolCallId in matchedToolCallIds
+                    }
+                    if (remainingParts.isEmpty()) null else message.copy(parts = remainingParts)
+                }
+            }
+            if (remainingMessages.isNotEmpty()) {
+                result.add(setMessages(node, remainingMessages))
+            }
+            i++
+            continue
         }
 
-        // For non-TOOL nodes, migrate their internal tool parts
-        val migratedMessages = messages.migrateToolMessages()
-        result.add(setMessages(node, migratedMessages))
+        // Nodes without TOOL-role messages only need their internal legacy ToolCall parts migrated.
+        result.add(setMessages(node, messages.migrateToolMessages()))
         i++
     }
 

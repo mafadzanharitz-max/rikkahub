@@ -62,7 +62,10 @@ class Migration_15_16_RoomTest {
             conversationId = conversationId,
             nodeIndex = 0,
             role = MessageRole.ASSISTANT,
-            part = UIMessagePart.ToolCall("call-before", "tool", "{}"),
+            parts = listOf(
+                UIMessagePart.ToolCall("call-before", "tool", "{}"),
+                UIMessagePart.ToolCall("call-cross-boundary", "tool", "{}"),
+            ),
         )
         val toolBeforeRaw = node(
             id = "tool-before-raw",
@@ -95,11 +98,19 @@ class Migration_15_16_RoomTest {
             conversationId = conversationId,
             nodeIndex = 4,
             role = MessageRole.TOOL,
-            part = UIMessagePart.ToolResult(
-                "call-after",
-                "tool",
-                JsonPrimitive("result-after"),
-                JsonPrimitive("{}"),
+            parts = listOf(
+                UIMessagePart.ToolResult(
+                    "call-after",
+                    "tool",
+                    JsonPrimitive("result-after"),
+                    JsonPrimitive("{}"),
+                ),
+                UIMessagePart.ToolResult(
+                    "call-cross-boundary",
+                    "tool",
+                    JsonPrimitive("result-cross-boundary"),
+                    JsonPrimitive("{}"),
+                ),
             ),
         )
 
@@ -111,21 +122,31 @@ class Migration_15_16_RoomTest {
 
         val stored = database.messageNodeDao().getNodesOfConversation(conversationId)
         assertEquals(
-            listOf("assistant-before-raw", "unreadable-node", "assistant-after-raw"),
+            listOf("assistant-before-raw", "unreadable-node", "assistant-after-raw", "tool-after-raw"),
             stored.map { it.id },
         )
-        assertEquals(listOf(0, 1, 2), stored.map { it.nodeIndex })
+        assertEquals(listOf(0, 1, 2, 3), stored.map { it.nodeIndex })
 
         val storedUnreadable = stored[1]
         assertEquals(unreadable.messages, storedUnreadable.messages)
         assertEquals(unreadable.selectIndex, storedUnreadable.selectIndex)
 
-        val firstTool = JsonInstant.decodeFromString<List<UIMessage>>(stored[0].messages)
-            .single().parts.filterIsInstance<UIMessagePart.Tool>().single()
+        val firstTools = JsonInstant.decodeFromString<List<UIMessage>>(stored[0].messages)
+            .single().parts.filterIsInstance<UIMessagePart.Tool>().associateBy { it.toolCallId }
+        assertTrue(firstTools.getValue("call-before").isExecuted)
+        assertTrue(!firstTools.getValue("call-cross-boundary").isExecuted)
+
         val secondTool = JsonInstant.decodeFromString<List<UIMessage>>(stored[2].messages)
             .single().parts.filterIsInstance<UIMessagePart.Tool>().single()
-        assertTrue(firstTool.isExecuted)
         assertTrue(secondTool.isExecuted)
+
+        val retainedCrossBoundaryResult = JsonInstant.decodeFromString<List<UIMessage>>(stored[3].messages)
+            .single()
+        assertEquals(MessageRole.TOOL, retainedCrossBoundaryResult.role)
+        assertEquals(
+            "call-cross-boundary",
+            retainedCrossBoundaryResult.parts.filterIsInstance<UIMessagePart.ToolResult>().single().toolCallId
+        )
     }
 
     private fun node(
@@ -134,12 +155,20 @@ class Migration_15_16_RoomTest {
         nodeIndex: Int,
         role: MessageRole,
         part: UIMessagePart,
+    ) = node(id, conversationId, nodeIndex, role, listOf(part))
+
+    private fun node(
+        id: String,
+        conversationId: String,
+        nodeIndex: Int,
+        role: MessageRole,
+        parts: List<UIMessagePart>,
     ) = MessageNodeEntity(
         id = id,
         conversationId = conversationId,
         nodeIndex = nodeIndex,
         messages = JsonInstant.encodeToString(
-            listOf(UIMessage(role = role, parts = listOf(part))),
+            listOf(UIMessage(role = role, parts = parts)),
         ),
         selectIndex = 0,
     )
