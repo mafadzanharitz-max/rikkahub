@@ -12,9 +12,24 @@ import me.rerere.ai.ui.StreamChunk
 import me.rerere.ai.ui.UIMessage
 import kotlin.uuid.Uuid
 
+/** Operations implemented by a provider adapter. This is an adapter-level capability, not a model guarantee. */
+enum class ProviderCapability(val displayName: String) {
+    TEXT_GENERATION("text generation"),
+    EMBEDDING_GENERATION("embedding generation"),
+    IMAGE_GENERATION("image generation"),
+    IMAGE_EDITING("image editing"),
+}
+
 // 提供商实现
 // 采用无状态设计，使用时除了需要传入需要的参数外，还需要传入provider setting作为参数
 interface Provider<T : ProviderSetting> {
+    /**
+     * Operations implemented by this adapter. Model-specific and endpoint-specific availability
+     * must still be checked separately.
+     */
+    val capabilities: Set<ProviderCapability>
+        get() = setOf(ProviderCapability.TEXT_GENERATION)
+
     suspend fun listModels(providerSetting: T): List<Model>
 
     /** 查询额度，见 [ProviderQuota]。不支持或没有开启时返回 null */
