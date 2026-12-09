@@ -12,6 +12,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.AppDatabaseFactory
+import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
+import me.rerere.rikkahub.data.model.SshWorkspaceSettings
 import me.rerere.rikkahub.utils.JsonInstant
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -123,6 +125,26 @@ class BackupManagerTest {
         }
         assertTrue("Fixture must contain FTS5 tables", ftsTableCount > 0)
 
+        val sshWorkspaceId = "backup-ssh-workspace"
+        liveDatabase.workspaceDao().upsert(
+            WorkspaceEntity(
+                id = sshWorkspaceId,
+                name = "SSH backup test",
+                root = "/ssh/backup-test",
+                createdAt = 1L,
+                updatedAt = 1L,
+                type = "SSH",
+                sshConfig = JsonInstant.encodeToString(
+                    SshWorkspaceSettings(
+                        host = "backup.example",
+                        username = "backup-user",
+                        remoteDir = "/home/backup-user",
+                        encryptedPassword = "backup-test-secret",
+                    )
+                ),
+            )
+        )
+
         val password = "test backup passphrase"
         val archive = manager.createBackup(includeDatabase = true, includeFiles = false, password = password)
         val header = ByteArray(8)
@@ -131,9 +153,18 @@ class BackupManagerTest {
         manager.stageRestore(archive, includeDatabase = true, includeFiles = false, password = password)
         val stagedDatabase = File(context.noBackupFilesDir, "backup-restore/pending/payload/database/rikka_hub")
         assertTrue(stagedDatabase.isFile)
+        assertEquals("live", probe(liveDatabase))
+
+        val stagedRoom = AppDatabaseFactory.create(context, stagedDatabase.absolutePath)
+        try {
+            val restoredWorkspace = stagedRoom.workspaceDao().getById(sshWorkspaceId)
+            assertTrue(restoredWorkspace?.sshSettings()?.encryptedPassword?.startsWith("v1:") == true)
+        } finally {
+            stagedRoom.close()
+        }
+        DatabaseBackup.removeSidecars(stagedDatabase)
         assertFalse(File(stagedDatabase.path + "-wal").exists())
         assertFalse(File(stagedDatabase.path + "-shm").exists())
-        assertEquals("live", probe(liveDatabase))
     }
 
     @Test fun encryptedArchiveRejectsCiphertextTampering() = runBlocking {
