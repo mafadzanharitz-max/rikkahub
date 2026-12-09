@@ -5,9 +5,15 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import me.rerere.ai.core.MessageRole
+import me.rerere.ai.core.ReasoningLevel
+import me.rerere.ai.provider.Model
+import me.rerere.ai.provider.ModelAbility
+import me.rerere.ai.provider.ProviderSetting
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.ai.tools.MemoryToolNames
+import me.rerere.rikkahub.data.datastore.Settings
+import me.rerere.rikkahub.data.model.Assistant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -35,6 +41,44 @@ class MemoryConsolidatorTest {
 
     private fun pending(messages: List<UIMessage>, consolidatedAt: Long, updatedAt: Long = 0) =
         pendingMemoryTurns(messages, updatedAt = updatedAt, consolidatedAt = consolidatedAt, timeZone = zone)
+
+    @Test
+    fun `disabled memory model falls back to enabled fast model`() {
+        val memoryModel = Model(modelId = "memory", abilities = listOf(ModelAbility.TOOL))
+        val fastModel = Model(modelId = "fast", abilities = listOf(ModelAbility.TOOL))
+        val settings = Settings(
+            memoryModelId = memoryModel.id,
+            fastModelId = fastModel.id,
+            providers = listOf(
+                ProviderSetting.OpenAI(name = "Disabled memory", enabled = false, models = listOf(memoryModel)),
+                ProviderSetting.OpenAI(name = "Fast", models = listOf(fastModel)),
+            ),
+        )
+
+        val resolved = settings.consolidationModel(conversation = null, assistant = Assistant())
+
+        assertEquals(fastModel.id, resolved?.first?.id)
+        assertEquals(settings.fastModelReasoningLevel, resolved?.second)
+    }
+
+    @Test
+    fun `disabled fast model falls back to enabled chat model`() {
+        val fastModel = Model(modelId = "fast", abilities = listOf(ModelAbility.TOOL))
+        val chatModel = Model(modelId = "chat")
+        val settings = Settings(
+            chatModelId = chatModel.id,
+            fastModelId = fastModel.id,
+            providers = listOf(
+                ProviderSetting.OpenAI(name = "Disabled fast", enabled = false, models = listOf(fastModel)),
+                ProviderSetting.OpenAI(name = "Chat", models = listOf(chatModel)),
+            ),
+        )
+
+        val resolved = settings.consolidationModel(conversation = null, assistant = Assistant())
+
+        assertEquals(chatModel.id, resolved?.first?.id)
+        assertEquals(settings.fastModelReasoningLevel, resolved?.second)
+    }
 
     @Test
     fun `only turns whose user message is newer than the mark are pending`() {
