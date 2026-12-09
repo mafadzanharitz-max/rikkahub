@@ -1756,3 +1756,32 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 **Remaining**
 - Continue the direct provider callsite classification. Chat/compression and OCR now have model/adapter modality preflight; title/suggestion, memory, translation, and embedding paths are text-only or separate operations and need explicit confirmation from their request construction.
 - R6 remains **IN PROGRESS**.
+
+
+## 2026-12-10 R6 follow-up — direct callsite and usage coverage audit
+
+**Verified callsite classification**
+- `ConversationMetaGenerator`: title/suggestion requests contain prompt text plus text summaries; wrapped by `UsageRecorder`.
+- `TranslationHandler`: regular prompt streaming and Qwen MT non-streaming both send text; wrapped by `UsageRecorder`.
+- `MemoryConsolidator`: agent input is a bounded text transcript and tool context; provider is wrapped by `UsageRecorder`.
+- `OcrTransformer.performOcr()`: local image input now passes model + adapter IMAGE validation before the UsageRecorder wrapper.
+- `ChatRequestFactory.buildStep()`: final transformed chat/compression request validates model + adapter modalities.
+- `KnowledgeEmbeddingService`: explicitly requests `EMBEDDING_GENERATION` capability and only resolves OpenAI-compatible embedding providers.
+- Image generation/edit entry points use their respective adapter capability and typed model resolver (previously recorded in ROADMAP).
+
+**Verified gap — Google embedding model discovery**
+- `GoogleProvider.listModels()` includes entries whose `supportedGenerationMethods` contain `embedContent` and marks embed-only entries as `ModelType.EMBEDDING`.
+- `GoogleProvider` does not override `generateEmbedding()`; its inherited adapter capability set is TEXT_GENERATION only.
+- `KnowledgeEmbeddingService` and the Knowledge model selector currently filter to `ProviderSetting.OpenAI`, so these Google embedding entries are not usable by the existing Knowledge embedding workflow.
+- Google’s current official Embeddings documentation describes `embedContent` and the Gemini embedding models, including multimodal Gemini Embedding 2: https://ai.google.dev/gemini-api/docs/embeddings. This confirms an upstream API exists, not that RikkaHub implements it.
+- No source change was made: hiding the listed models versus implementing Google embedding support and extending Knowledge is a product/scope decision. Keep the mismatch visible as an R6 finding; do not claim Google embeddings are supported.
+
+**Verified usage attribution boundary**
+- `UsageRecorder` wraps only `generateText` and `streamText`, records text token usage, and preserves stream usage on cancellation/failure after usage was received.
+- `EmbeddingGenerationResult` currently contains model and vectors but no usage payload; `generateEmbedding` is not recorded by `UsageRecorder`. Image generation/edit are also outside this text-token wrapper.
+- Therefore current attribution is verified for text generation callsites, not all provider operations. Do not expand the usage schema without a clear per-provider usage contract and storage design.
+
+**Validation**
+- Repository source and tests were inspected remotely. No tests were run, no CI workflow was dispatched, and no Release APK was produced.
+- No Samsung/Termux activity occurred.
+- R6 remains **IN PROGRESS**.
