@@ -1,262 +1,111 @@
-# RikkaHub — Roadmap Resmi
+# RikkaHub — Roadmap Resmi 8 Jalur
 
 **Repository:** `mafadzanharitz-max/rikkahub`  
-**Branch kerja resmi:** `hardening/rootfs-transactional-install`  
-**Target:** Android minimum API 27, ARMv7 `armeabi-v7a`; perangkat penerimaan fisik CHIEF 😎 adalah Samsung Galaxy J7 Prime.  
-**Status dokumen:** sumber tunggal ruang lingkup roadmap.
+**Branch resmi:** `hardening/rootfs-transactional-install`  
+**Target:** Android minimum API 27, ARMv7 `armeabi-v7a`  
+**Audit repository:** 2026-12-09  
+**HEAD terverifikasi:** `ddeccd46147fbf1587a38fc88e461eacc69de48a`
 
-Dokumen ini menetapkan pekerjaan yang memang memiliki dasar pada keputusan proyek, fitur RikkaHub yang tercatat, atau temuan repository. Dokumen ini **bukan** klaim bahwa semua jalur telah diaudit atau selesai.
+Dokumen ini adalah satu-satunya daftar ruang lingkup RikkaHub ARMv7. **Jumlah jalur resmi selalu tepat delapan.** Tidak ada sub-jalur, child task, pecahan milestone, atau backlog teknis paralel. Temuan teknis menjadi bukti untuk status jalur induknya, bukan pekerjaan baru yang ditambahkan ke daftar.
 
-## 1. Aturan ruang lingkup
+## Aturan status dan pencoretan
 
-1. Setiap pekerjaan aktif wajib menunjuk ke salah satu jalur pada dokumen ini dan memiliki bukti konkret serta kriteria penerimaan.
-2. Jangan menambahkan fitur, audit, refactor, milestone, atau dependency hanya karena dianggap menarik, lazim, atau mungkin berguna.
-3. Jangan mengubah dugaan menjadi pekerjaan. Temuan yang belum terbukti diberi status **BELUM DIVERIFIKASI** atau **KEPUTUSAN DIPERLUKAN**, bukan dijadikan patch.
-4. Setiap tanggung jawab mempunyai satu jalur pemilik. Jalur lain hanya menguji kontrak integrasi, tidak membuat backlog kedua untuk pekerjaan yang sama.
-5. Kriteria keamanan, privasi, kompatibilitas, integritas, dan UX berlaku lintas jalur; kriteria tersebut bukan alasan membuat pekerjaan duplikat.
-6. Fitur yang sudah tercantum di README adalah inventaris kemampuan produk, bukan bukti bahwa fitur tersebut belum selesai atau harus dibangun ulang.
-7. Riwayat investigasi di `roadmap-handoff.md` adalah catatan historis. Catatan historis bukan backlog aktif dan tidak boleh mengalahkan status repository terkini.
-8. Tidak ada persentase kemajuan tanpa definisi bobot dan bukti penerimaan yang disepakati.
+- **OPEN** — jalur belum dikerjakan atau belum ada implementasi yang dapat dibuktikan.
+- **IN PROGRESS** — sebagian kemampuan sudah ada, tetapi penerimaan jalur belum terpenuhi.
+- **BLOCKED** — penerimaan terhalang masalah terverifikasi.
+- **NOT VERIFIED** — bukti yang tersedia belum cukup untuk menyatakan selesai atau gagal.
+- **DONE / CLOSED** — seluruh kriteria penerimaan jalur terpenuhi dan buktinya tercatat.
 
-## 2. Status pekerjaan
+Jika jalur berstatus DONE / CLOSED, judul jalur wajib dicoret dengan Markdown strikethrough dan tidak lagi dihitung sebagai pekerjaan aktif. Jangan mempertahankan pekerjaan yang telah selesai sebagai backlog. Bukti historis tetap disimpan di dokumen penerimaan atau commit terkait.
 
-Gunakan hanya status berikut:
+Jangan membuat persentase berdasarkan perkiraan. Persentase tingkat jalur dihitung dari jumlah jalur DONE / CLOSED dibagi delapan. Persentase keseluruhan implementasi tidak boleh diklaim tanpa bobot dan ukuran penerimaan yang disepakati.
 
-- **OPEN** — ada gap konkret dan pekerjaan berikutnya jelas.
-- **IN PROGRESS** — perubahan sedang dikerjakan dan belum memenuhi penerimaan.
-- **BLOCKED** — ada penghalang terverifikasi; sebutkan penghalang dan bukti.
-- **DECISION REQUIRED** — implementasi bergantung pada keputusan produk/pemilik.
-- **NOT VERIFIED** — implementasi atau perilaku belum dapat dipastikan; belum boleh dianggap rusak maupun selesai.
-- **CLOSED / LOCKED** — diterima pemilik proyek; tidak masuk backlog aktif.
-- **DONE** — acceptance criteria jalur terkait telah dipenuhi dengan bukti yang relevan.
+## Delapan jalur resmi
 
-Jangan memakai status **DONE** hanya karena kode ditemukan, inspeksi statis selesai, atau workflow lain berhasil.
+| ID | Jalur dan pemilik tunggal | Status audit 2026-12-09 |
+|---|---|---|
+| R1 | Platform Android, ARMv7, packaging, signing, Release dan kompatibilitas instalasi | **IN PROGRESS** |
+| R2 | Database, migrasi Room/SQLite, percakapan, backup/restore dan portabilitas data | **IN PROGRESS** |
+| R3 | Knowledge dan RAG, ingestion, indexing, FTS, scope, revision dan lifecycle sumber | **IN PROGRESS** |
+| R4 | Search lokal/eksternal, agregasi, ranking, citation dan provenance | **IN PROGRESS** |
+| R5 | Agent Runtime, tools, Skills, Phone Use, Workspace dan execution lifecycle | **IN PROGRESS** |
+| R6 | Provider/model resolution, routing, capability, fallback dan usage attribution | **IN PROGRESS** |
+| R7 | MCP dan A2A, discovery, transport, session, tool trust dan protokol authorization | **IN PROGRESS** |
+| R8 | Workflow Engine generik sebagai kemampuan produk multi-langkah | **NOT VERIFIED** |
 
-## 3. Jalur roadmap — pemilik tunggal
+### R1 — Platform Android, ARMv7, dan Release
 
-### R1. Platform Android, ARMv7, dan Release
+**Bukti selesai:** konfigurasi aplikasi menetapkan application ID `me.rerere.rikkahub`, minSdk 27, ABI tunggal `armeabi-v7a`; workflow Release manual; Build #426 sukses dengan 1.449 tes, 13 native libraries ARMv7 tervalidasi, dan signature v2.
 
-**Pemilik:** konfigurasi platform, packaging, native ABI, CI, signing, dan penerimaan rilis.
+**Belum diterima:** Build #426 dibangun dari commit `3e6027fd30436a0fb0a66d81782f5ca16dd1e1e3`, bukan HEAD sekarang. HEAD memuat perubahan source Migration_15_16 dan regression test sesudah Build #426. Karena itu, Release gate untuk source HEAD belum terbukti. Build #426 tidak membuktikan perubahan sesudah source SHA-nya.
 
-Cakupan:
-- Android minimum API 27 dan ABI `armeabi-v7a`.
-- Native libraries, ELF, dependency native, dan packaging APK.
-- Application ID, signing permanen, install/upgrade compatibility, dan retensi data.
-- Release workflow, tes yang relevan, provenance, checksum, dan artifact.
+### R2 — Database dan Portabilitas Data
 
-Bukti yang sudah tercatat:
-- `app/build.gradle.kts` dan convention plugin pernah diperiksa dan dibatasi ke ARMv7.
-- `.github/workflows/armv7a-ci.yml` menggunakan `workflow_dispatch`; commit tidak otomatis membuat APK.
-- Build #426 berhasil pada commit sumber `3e6027fd30436a0fb0a66d81782f5ca16dd1e1e3`, dengan 1.449 tes, Release APK, pemeriksaan ELF ARMv7, dan signature v2. Build itu **tidak** menguji perubahan migrasi yang dibuat setelah commit sumbernya.
-- Build #425 pernah dikonfirmasi CHIEF 😎 bekerja pada perangkat. Keberhasilan CI #426 bukan bukti pemasangan/perilaku fisik #426.
+**Bukti selesai:** repository memiliki Room/SQLite database, rangkaian migrasi, DAO, backup/import/export; tes repository Room/Robolectric yang tercatat di Build #426 lulus pada source build tersebut.
 
-Pekerjaan aktif:
-- **OPEN:** pastikan perubahan sumber setelah Build #426 memperoleh tes dan Release validation yang relevan sebelum dinyatakan layak rilis.
-- **NOT VERIFIED:** penerimaan fisik hanya diperlukan bila perubahan berisiko tidak dapat dibuktikan memadai melalui CI; jangan meminta instalasi APK rutin.
+**Belum diterima:** Migration_11_12 masih dapat membuang payload legacy yang gagal diparse atau berisi elemen bukan objek sebelum kolom lama dikosongkan. Migration_15_16 sudah diperkeras untuk mempertahankan raw row yang tidak terbaca dan regression test sudah ditambahkan, tetapi perubahan itu berada sesudah source Build #426 dan belum memiliki hasil CI pascaperubahan. Jalur migrasi data belum memenuhi penerimaan.
 
-Batas:
-- Jangan mengubah package identity, signing, keystore, secrets, minSdk, atau ABI tanpa alasan dan otorisasi yang sesuai.
-- Jangan membuat Debug APK untuk validasi rutin.
+### R3 — Knowledge dan RAG
 
-### R2. Database, Conversation Persistence, dan Portabilitas Data
+**Bukti selesai:** ingestion dokumen, chunking, embedding, scope/revision, transaksi repository, FTS5, serta lifecycle/reconciliation sudah ada. Tes host SQLite memeriksa SQL scope dan migrasi Knowledge; tes Android instrumentation untuk repository/reconciliation juga tersedia di source.
 
-**Pemilik:** database aplikasi, migrasi Room/SQLite, penyimpanan percakapan, backup/restore, serta alur impor/ekspor data.
+**Belum diterima:** tes host memakai SQLite host, bukan tokenizer native `libsimple` produksi ARMv7. Konfigurasi produksi memang memuat ekstensi `libsimple` dan membuat FTS5 dengan tokenizer `simple`, tetapi perilaku end-to-end pada runtime Android API 27/ARMv7 belum dibuktikan oleh hasil CI yang tersedia. Keberadaan instrumentation test tidak sama dengan bukti bahwa test tersebut telah dijalankan pada perangkat target.
 
-Cakupan:
-- Konsistensi transaksi, migrasi schema, rollback, pemulihan, dan retensi data.
-- Conversation, MessageNode, metadata, attachment reference, dan data impor/ekspor.
-- Backup/restore dan integritas database.
+### R4 — Search dan Citation
 
-Bukti dan pekerjaan:
-- **DONE untuk cakupan yang diuji pada Build #426:** dua tes Room/Robolectric repository membuktikan unreadable node dipertahankan saat update dan metadata rollback saat penggantian node gagal. Ini bukan bukti parity runtime SQLite produksi atau Android 8.1.
-- **IN PROGRESS:** perubahan `Migration_15_16` untuk mempertahankan raw row unreadable beserta ID dan select index sudah di-commit; regression test ditambahkan tetapi belum dijalankan pada CI setelah perubahan tersebut.
-- **OPEN:** `Migration_11_12` memiliki jalur historis yang mengubah payload legacy invalid/non-array menjadi array kosong, melewati elemen non-object, lalu mengosongkan kolom legacy. Perilaku ini berpotensi membuang data saat database lama menjalani migrasi tersebut. Belum ada patch yang tercatat.
-- Risiko migrasi historis hanya berlaku untuk database yang benar-benar melewati migrasi terkait; tidak membuktikan database schema saat ini rusak.
+**Bukti selesai:** MultiSearchEngine membatasi konkurensi, mengisolasi kegagalan provider, menggabungkan hasil dengan Reciprocal Rank Fusion, dan memiliki regression tests. Penerimaan perangkat Multi-Search Engine Build #287 telah dicatat sebagai diterima pemilik perangkat.
 
-Penerimaan:
-- Uji payload top-level malformed, elemen malformed, data campuran valid/tidak valid, urutan, ID, raw JSON, select index, dan rollback.
-- Jangan memperkenalkan sentinel atau format data baru tanpa membuktikan kompatibilitas pembaca dan migrasi.
+**Belum diterima:** pencarian lokal percakapan dan external web-search adalah jalur berbeda. Bukti yang tersedia belum menutup seluruh alur provider → tool → pesan percakapan → citation tap/navigation dan provenance sumber. Penerimaan Multi-Search Engine tidak otomatis menutup seluruh jalur R4.
 
-### R3. Knowledge dan RAG
+### R5 — Agent Runtime dan Execution Surfaces
 
-**Pemilik:** ingestion dokumen, chunking, embedding, Knowledge source/revision, FTS, scope, re-index, dan penghapusan sumber Knowledge.
+**Bukti selesai:** AgentLoop dan integrasi ChatToolFactory tersedia. AgentLoop memiliki 25 regression tests yang mencakup multi-step, streaming/non-streaming, tool approval/resumption, cancellation, retry, sanitasi error, dan step limit. Integrasi Skills, Workspace, local tools, dan Phone Use juga ditemukan.
 
-Cakupan:
-- PDF, DOCX, PPTX, EPUB, teks/kode sesuai dukungan yang ada.
-- Workspace/global/conversation scope, revision consistency, indexing, retrieval, FTS, dan lifecycle sumber.
-- Hubungan Knowledge dengan file Workspace dan attachment percakapan.
+**Belum diterima:** bukti unit test AgentLoop tidak sama dengan penerimaan seluruh lifecycle tool di aplikasi. Audit end-to-end atas permission, cancellation, state persistence/resumption, dan batas execution seluruh execution surfaces belum ditutup. Phone Use memang dibatasi platform oleh implementasi saat ini: tidak tersedia pada Play flavor dan memerlukan Android 11/API 30 atau lebih tinggi; fitur ini tidak boleh diklaim berjalan pada target API 27.
 
-Bukti dan pekerjaan:
-- Implementasi ingestion, chunking, scope/revision, Room transaction, dan FTS5 telah ditemukan dalam audit terdahulu.
-- **NOT VERIFIED:** FTS5 dengan tokenizer native `simple` pada SQLite produksi ARMv7/API 27.
-- **NOT VERIFIED:** migrasi Knowledge schema dan rollback pada SQLite produksi yang dipakai aplikasi.
-- **DECISION REQUIRED hanya jika perubahan produk diminta:** Workspace Knowledge saat ini paling kuat didukung sebagai snapshot yang diindeks dan di-refresh secara eksplisit; belum ada kontrak produk yang membuktikan live synchronization. Jangan membuat watcher, auto-reindex, atau auto-delete tanpa keputusan dan desain yang mencakup seluruh jalur mutasi.
-- **OPEN:** lifecycle persisted SAF URI grant memiliki kasus gagal/hapus yang belum diselesaikan; pelepasan grant harus memperhitungkan sumber lain dan operasi bersamaan. Jangan melakukan cleanup spekulatif.
+### R6 — Provider Routing dan AI Control Plane
 
-Batas:
-- Search eksternal dan ranking provider bukan pemilik jalur ini.
-- Citation/provenance hasil web-search dimiliki R4; citation Knowledge tetap menjadi bagian kontrak retrieval Knowledge.
+**Bukti selesai:** ProviderManager mendaftarkan provider; Model memiliki `providerOverwrite`; ChatRequestFactory menyelesaikan provider/model untuk chat; title, suggestions, translation, dan jalur yang diperiksa menggunakan UsageRecorder untuk atribusi penggunaan.
 
-### R4. Search dan Citation
+**Belum diterima:** belum ditemukan bukti router generik terpusat yang menyatukan capability matching dan kebijakan fallback lintas seluruh callsite. Pemilihan provider yang sudah berjalan bukan bukti bahwa fallback lintas provider telah diimplementasikan. Jalur ini belum selesai.
 
-**Pemilik:** pencarian lokal percakapan, provider web-search, agregasi hasil, ranking, deduplikasi, provenance, dan navigasi citation.
+### R7 — MCP dan A2A
 
-Bukti:
-- `MultiSearchEngine` tercatat menjalankan provider terpilih secara konkuren, mengisolasi kegagalan provider, mendeduplikasi URL, dan menggabungkan hasil dengan Reciprocal Rank Fusion.
-- `SearchVM` untuk pencarian pesan percakapan merupakan jalur pencarian lokal yang berbeda dari external web-search.
+**Bukti selesai:** MCP memiliki session registry, lifecycle mutex, endpoint HTTPS/loopback policy, pemeriksaan ulang konfigurasi sebelum pemanggilan tool, batas ukuran image, schema reference expansion, serta pengujian keamanan. **MCP OAuth sudah diterima dan dikunci CLOSED / LOCKED** melalui keputusan pemilik proyek.
 
-Pekerjaan:
-- **OPEN:** telusuri hasil dari provider sampai payload tool, rendering percakapan, citation tap/navigation, dan atribusi sumber.
-- **NOT VERIFIED:** kebijakan relevance, fallback/health, serta perilaku end-to-end citation belum terbukti lengkap.
+**Koreksi audit:** tes `McpToolSchemaTest` pada HEAD membuktikan tool remote yang baru ditemukan dibuat nonaktif dan memerlukan approval. Catatan lama yang menyebut default aktif tanpa approval sudah tidak berlaku.
 
-Batas:
-- Ingestion, chunking, dan FTS Knowledge dimiliki R3.
-- Jangan membuat ulang search engine atau menambah provider tanpa kebutuhan terukur dan persetujuan ruang lingkup.
+**Belum diterima:** A2A belum terverifikasi; pemeriksaan nama/path repository saja tidak cukup untuk membuktikan implementasi protokol. Validasi collision nama tool MCP pada gabungan server/tool juga belum memiliki bukti penerimaan lengkap. MCP OAuth tetap terkunci dan tidak boleh dimasukkan kembali sebagai pekerjaan aktif.
 
-### R5. Agent Runtime, Tools, dan Execution Surfaces
+### R8 — Workflow Engine
 
-**Pemilik:** siklus eksekusi agent, pemanggilan tool, approval agent-level, cancellation, lifecycle, dan integrasi tool lokal.
+**Bukti yang tersedia:** AgentLoop mengatur satu siklus agent/tool; GitHub Actions menjalankan CI repository.
 
-Cakupan:
-- AgentLoop, streaming/tool execution, Skills, Phone Use, Workspace/terminal tools, file-based memory, assistant customization, dan AI Translation sebagai kemampuan agent yang sudah ada.
-- Konsistensi state, izin, cancellation, observability, dan batas eksekusi.
+**Belum terverifikasi:** tidak ditemukan bukti implementasi Workflow Engine generik sebagai fitur produk di source tree yang diperiksa. AgentLoop dan GitHub Actions bukan pengganti workflow produk multi-langkah. Jalur ini tetap NOT VERIFIED sampai keberadaan dan penerimaan kemampuan produk dapat dibuktikan; jangan membuat implementasi baru tanpa kebutuhan produk yang jelas.
 
-Bukti dan pekerjaan:
-- AgentLoop dan tool execution telah ditemukan; implementasi dasar bukan bukti seluruh lifecycle telah diterima.
-- **OPEN:** audit alur permission/cancellation/lifecycle untuk jalur tool yang belum memiliki bukti penerimaan end-to-end.
-- **NOT VERIFIED:** cakupan observability dan pemulihan state eksekusi secara menyeluruh.
-- Provider yang dipilih saat ini digunakan pada jalur AgentLoop yang diperiksa. Jangan menganggap klasifikasi `fallbackEligible` sebagai implementasi fallback.
+## Pekerjaan yang telah diterima — dicoret dari backlog aktif
 
-Batas:
-- Kebijakan pemilihan provider/model lintas permintaan dimiliki R6.
-- MCP transport dan validasi remote tool dimiliki R7.
-- Workspace file/terminal backend tetap satu implementasi; integrasi agent tidak boleh membuat backend kedua.
+Pekerjaan berikut **selesai dan tidak boleh dimasukkan kembali** ke daftar aktif:
 
-### R6. Provider Routing dan AI Control Plane
+- ~~SIWC authentication dan inference~~
+- ~~SIWC refresh dan revocation~~
+- ~~MCP OAuth~~
+- ~~RootFS recovery~~
+- ~~Security/integrity audit yang telah diterima~~
+- ~~Multi-Search Engine device acceptance Build #287~~
 
-**Pemilik:** konfigurasi provider/model, resolusi model, kemampuan model, kebijakan routing, fallback, dan atribusi usage.
+Lima kelompok pertama dikunci berdasarkan keputusan pemilik proyek 2026-12-02 di `docs/engineering/final-acceptance-lock.md`. Multi-Search Engine device acceptance dibuktikan di `docs/engineering/multi-search-engine-device-acceptance.md`. Penerimaan komponen ini tidak berarti seluruh jalur induknya otomatis selesai.
 
-Cakupan:
-- Provider/model selection dan provider overwrite.
-- Capability matching dan kompatibilitas request.
-- Routing policy, fallback yang aman, serta usage attribution.
-- Integrasi provider untuk chat dan media generation yang sudah didukung.
+## Hasil hitung jalur
 
-Bukti dan pekerjaan:
-- Resolusi provider/model dan override telah ditemukan.
-- **NOT VERIFIED / BELUM ADA IMPLEMENTASI GENERIK YANG TERBUKTI:** router lintas provider yang terpusat.
-- **OPEN:** sebelum implementasi, petakan seluruh pemanggil generation—chat streaming/non-streaming, compression, title, suggestions, dan background calls—serta definisikan kompatibilitas model, credential readiness, request mode, dan attribution.
-- Fallback tidak boleh terjadi setelah output/tool side effect yang membuat pergantian provider tidak aman; cancellation, auth, invalid request, dan rate-limit tidak boleh diperlakukan sebagai kegagalan transient biasa.
+**0 dari 8 jalur berstatus DONE / CLOSED (0% jalur tertutup).** Ini bukan klaim bahwa 0% kode telah dikerjakan. Seluruh delapan jalur memiliki implementasi atau bukti parsial, tetapi belum ada jalur yang seluruh penerimaannya dapat dinyatakan selesai mutlak berdasarkan bukti yang tersedia pada audit ini.
 
-Batas:
-- AgentLoop tidak menjadi tempat untuk menanam seluruh kebijakan routing.
-- Jangan menambahkan fallback otomatis sebelum kontrak bersama dan tes perilakunya disepakati.
+Jangan mencoret jalur induk sebelum seluruh kriteria jalur tersebut terpenuhi. Jangan pula mempertahankan pekerjaan yang sudah diterima sebagai backlog aktif.
 
-### R7. Integrasi Protokol dan Ekosistem — MCP / A2A
+## Batas perubahan ruang lingkup
 
-**Pemilik:** protokol komunikasi agent eksternal, discovery, transport, session, dan authorization pada batas protokol.
-
-Cakupan:
-- MCP server/session/tool integration.
-- A2A sebagai target roadmap yang perlu dibuktikan implementasi dan kebutuhan integrasinya.
-- Discovery, transport, session lifecycle, trust boundary, dan authorization protokol.
-
-Bukti dan pekerjaan:
-- MCP session, endpoint checks, lifecycle revalidation, tool enablement, dan approval checks telah ditemukan dalam source audit.
-- **CLOSED / LOCKED:** MCP OAuth; jangan mengulang implementasi atau audit yang sama.
-- **DECISION REQUIRED:** kebijakan default untuk tool MCP baru yang ditemukan remote (saat ini catatan audit menyebut default enable tanpa approval). Jangan mengubah perilaku sebelum keputusan CHIEF 😎.
-- **NOT VERIFIED:** validasi nama tool remote dan collision pada nama gabungan; perlu bukti constraint provider dan tes sebelum patch.
-- **NOT VERIFIED:** A2A; pencarian nama file tidak cukup untuk menyatakan implementasi tidak ada atau ada.
-
-Batas:
-- Agent-level approval orchestration dimiliki R5.
-- MCP OAuth yang telah diterima tidak masuk backlog.
-
-### R8. Workflow Engine
-
-**Pemilik:** orkestrasi workflow multi-langkah yang dapat didefinisikan dan dijalankan sebagai workflow produk.
-
-Cakupan yang perlu dipenuhi jika diimplementasikan:
-- Definisi dan validasi workflow.
-- Eksekusi langkah, state/persistence, retry, cancellation, dan recovery.
-- Integrasi agent/tools dengan batas permission yang jelas.
-
-Status:
-- **NOT VERIFIED:** audit terdahulu belum menemukan implementasi Workflow Engine produk yang lengkap.
-- Workflow chat/AgentLoop, GitHub Actions CI, dan scheduler internal bukan bukti adanya Workflow Engine generik.
-- Jangan membangun sebelum kebutuhan produk minimum dan batas integrasinya ditetapkan; jangan menduplikasi AgentLoop atau GitHub Actions.
-
-## 4. Kriteria lintas jalur — bukan backlog terpisah
-
-Kriteria ini wajib diperiksa ketika relevan dengan perubahan, tetapi tidak menjadi proyek duplikat:
-
-- **Security dan trust:** least privilege, validasi input, secret handling, network boundary, approval, dan redaction.
-- **Privacy dan governance:** consent, data scope, kontrol pengguna, retensi, serta transparansi penggunaan data.
-- **Kompatibilitas:** Android API 27 dan ARMv7.
-- **Integritas:** transaksi, rollback, backup/restore, concurrency, dan lifecycle.
-- **UX:** navigasi, accessibility yang relevan, pesan error, dan perilaku fitur yang konsisten.
-- **Verifikasi:** tes yang sesuai, bukti runtime bila perlu, provenance Release, dan regresi.
-
-Temuan keamanan baru hanya menjadi pekerjaan bila konkret dan belum tercakup keputusan lock. Audit/implementasi yang sudah dikunci tidak boleh dibuka ulang tanpa dasar pengecualian di bagian 5.
-
-## 5. Pekerjaan diterima dan dikunci — jangan dimasukkan kembali
-
-Mengikuti keputusan pemilik proyek pada `docs/engineering/final-acceptance-lock.md` (2026-12-02), kelompok berikut **CLOSED / LOCKED**:
-
-1. SIWC authentication dan inference.
-2. SIWC refresh dan revocation.
-3. MCP OAuth.
-4. RootFS recovery.
-5. Security/integrity audit yang telah diterima.
-
-Pembukaan kembali hanya diizinkan bila ada regresi material yang dapat direproduksi, bukti teknis baru yang mengubah penilaian risiko, atau keputusan eksplisit CHIEF 😎. Pemeliharaan dan bugfix baru tetap boleh dilakukan tanpa mengulang pekerjaan yang sudah diterima.
-
-## 6. Pemetaan fitur README — inventaris, bukan backlog baru
-
-Fitur berikut sudah tercantum di README repository. Pemetaan ini hanya menetapkan pemilik ketika ada bug atau perubahan yang memang diperlukan; tidak menyatakan fitur tersebut belum selesai.
-
-| Fitur yang tercatat | Pemilik roadmap |
-|---|---|
-| Workspace, PRoot, terminal, SSH | R5 |
-| Phone Use, Skills, Agent customization | R5 |
-| File-based memory | R5 |
-| AI Translation | R5 |
-| Multiple AI providers dan model | R6 |
-| Media generation | R6 |
-| MCP | R7 |
-| Search providers | R4 |
-| Embedded web access / web server | R1 (service/platform dan packaging); jangan membuat server kedua di jalur agent |
-| TTS / ASR | R6 (integrasi capability/provider speech); implementasi modul speech tetap tunggal |
-| QR provider import/export | R6 (konfigurasi provider dan portabilitas) |
-| SillyTavern character-card import | R2 (impor data) |
-| Markdown rendering dan prompt variables | R5 (kontrak konten/agent); UX sebagai kriteria penerimaan lintas jalur |
-
-Fitur yang tidak disebut pada tabel tetap dimiliki modul sumbernya; tabel ini tidak memberi izin membuat ulang atau memindahkan implementasi.
-
-## 7. Urutan eksekusi
-
-Urutan berikut meminimalkan risiko dan menghindari pekerjaan yang belum diperlukan:
-
-1. **R2 — lindungi migrasi data:** selesaikan desain dan tes Migration 11→12; jalankan tes regression Migration 15→16 yang sudah ditambahkan. Jangan menjalankan APK build hanya untuk tes migrasi bila workflow tes terarah tersedia.
-2. **R3 + R2 — tutup bukti database/Knowledge:** verifikasi migration, rollback, FTS5 dan lifecycle berdasarkan risiko yang benar-benar tersisa.
-3. **R1 — Release gate terarah:** jalankan Release workflow pada source yang sudah siap; cocokkan SHA, tes, ABI, signing, dan artifact. Perangkat hanya diuji bila perubahan membutuhkan bukti fisik.
-4. **R4 + R5 — audit jalur Search dan Agent:** tutup citation/provenance serta permission/lifecycle yang memiliki gap konkret.
-5. **R6 — tetapkan kontrak Control Plane:** audit call sites dan desain routing sebelum implementasi.
-6. **R7 — selesaikan keputusan MCP yang masih terbuka dan verifikasi A2A.**
-7. **R8 — tetapkan kebutuhan minimum Workflow Engine dan implementasikan hanya setelah kontrak R5/R7 jelas.**
-8. **Integrasi akhir:** periksa kriteria lintas jalur dan fitur README yang benar-benar terdampak; jangan membuat fitur baru sebagai bonus.
-
-Urutan dapat berubah hanya bila bukti baru menunjukkan dependency atau risiko yang lebih mendesak. Setiap perubahan urutan harus mencatat alasannya.
-
-## 8. Definisi selesai
-
-Satu pekerjaan hanya dapat ditutup jika:
-- Masalah/kebutuhan dan acceptance criteria jelas.
-- Pemilik jalur dan batas lintas jalur tidak tumpang tindih.
-- Perubahan minimum yang diperlukan telah ditinjau.
-- Tes yang relevan lulus atau keterbatasan verifikasi dinyatakan secara eksplisit.
-- Tidak ada klaim runtime/device yang hanya didasarkan pada inspeksi source atau CI.
-- Commit dan bukti terkait dapat ditelusuri.
-- Dokumentasi roadmap dan handoff diperbarui tanpa menggandakan backlog.
-
-**Tidak ada fitur, jalur, audit, atau milestone tambahan di luar dokumen ini tanpa bukti kebutuhan dan persetujuan ruang lingkup CHIEF 😎.**
+- Tidak boleh ada jalur kesembilan, sub-jalur, child task, atau pecahan backlog.
+- Setiap temuan baru harus dimasukkan sebagai bukti/status pada salah satu dari delapan jalur; bila tidak memiliki pemilik dan bukti, jangan dikerjakan.
+- Setiap area yang sudah diterima tetap dicoret dan diarsipkan; pembukaan kembali hanya untuk regresi material yang dapat direproduksi, bukti baru yang mengubah risiko, atau keputusan eksplisit CHIEF.
+- Perubahan source wajib ditinjau, diuji melalui lingkungan remote yang tersedia, dan dibuktikan sebelum status jalur diubah menjadi DONE / CLOSED.
+- Jaga application ID, signing, secrets, minSdk 27, ABI ARMv7, data pengguna, dan larangan pekerjaan berat pada HP/Termux.
