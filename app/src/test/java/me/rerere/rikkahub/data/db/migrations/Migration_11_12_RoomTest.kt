@@ -114,7 +114,7 @@ class Migration_11_12_RoomTest {
     fun readsLargeLegacyPayloadInBoundedChunks() = runTest {
         val conversationId = Uuid.random().toString()
         val nodeId = Uuid.parse("22222222-2222-4222-8222-222222222222")
-        val largeText = "x".repeat(3 * 1024 * 1024)
+        val largeText = ("🙂x").repeat(600_000)
         val nodesJson = JsonInstant.encodeToString(
             listOf(
                 MessageNode(
