@@ -171,7 +171,7 @@ class ImgGenVM(
                     customBody = model.customBodies
                 )
 
-                val images = providerManager.getProviderByType(provider)
+                val images = providerManager.getProviderByType(provider, ProviderCapability.IMAGE_GENERATION)
                     .generateImage(provider, params)
 
                 collectImageGeneration(
@@ -217,7 +217,7 @@ class ImgGenVM(
                     customBody = model.customBodies
                 )
 
-                val images = providerManager.getProviderByType(provider)
+                val images = providerManager.getProviderByType(provider, ProviderCapability.IMAGE_EDITING)
                     .editImage(provider, params)
 
                 collectImageGeneration(
