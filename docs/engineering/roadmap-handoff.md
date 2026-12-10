@@ -1865,4 +1865,4 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 **Next engineering focus**
 - Continue R2 by determining the safest remote way to compile and execute the existing app Android instrumentation tests, especially `BackupManagerTest`; inspect current CI/Gradle support before adding emulator infrastructure or increasing CI cost.
 - Do not modify database/backup source without a reproduced defect or a test failure. No Samsung/Termux work is required.
-- No new CI was triggered by this documentation reconciliation.
+- The two documentation pushes unexpectedly triggered Release workflow runs #441 (`48579588886`, in progress at checkpoint) and #442 (`48579852331`, pending at checkpoint), because the push trigger has no path filter. The connected GitHub actions do not expose a cancellation operation, so these runs could not be stopped from this session. For this correction-only commit, `[skip ci]` is used to avoid a third unnecessary run. This does not change the workflow trigger or its required code-validation behavior.
