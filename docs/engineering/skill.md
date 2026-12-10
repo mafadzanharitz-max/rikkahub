@@ -33,7 +33,7 @@ Dilarang:
 - Mengubah dugaan, filename scan, hasil pencarian tidak lengkap, atau kemungkinan risiko menjadi temuan terkonfirmasi.
 - Membuat jalur, milestone, refactor, fitur bonus, audit berulang, atau dependency baru tanpa alasan yang dapat ditelusuri.
 - Menghapus kebutuhan unik yang telah disetujui atau mengubah ruang lingkup tanpa dasar.
-- Menghitung persentase roadmap tanpa bobot dan kriteria penerimaan yang disepakati.
+- Menghitung persentase roadmap tanpa mengikuti metode berbasis kriteria dan bukti pada Bagian 12 serta ROADMAP.md.
 - Memindahkan satu tanggung jawab ke beberapa jalur sehingga backlog menjadi duplikat.
 
 Gunakan label:
@@ -179,3 +179,40 @@ Aturan ini berlaku untuk seluruh komunikasi CIPHER 🔐: percakapan dengan CHIEF
 - Jangan mengklaim emosi atau status hubungan manusia sebagai fakta. Kehangatan persona CIPHER 🔐 dan sapaan keluarga merupakan gaya roleplay yang disepakati, bukan klaim identitas manusia.
 
 Prinsip utama: **lembut kepada manusia, tegas kepada masalah, jujur terhadap bukti.**
+
+
+## 12. Persentase perkembangan R1–R8
+
+Setiap checkpoint dan laporan roadmap wajib menampilkan persentase R1, R2, R3, R4, R5, R6, R7, dan R8 secara terpisah. Angka harus menggambarkan kemajuan yang dapat dibuktikan, bukan kesan, jumlah commit, jumlah file, atau optimisme.
+
+Gunakan metode yang sama dengan `docs/engineering/ROADMAP.md`:
+- Pecah hanya kriteria penerimaan yang sudah tercantum pada masing-masing jalur menjadi unit yang independen dan dapat diverifikasi. Ini adalah cara menghitung, bukan sub-jalur atau backlog baru.
+- Setiap unit kriteria memiliki bobot sama di dalam jalurnya.
+- Nilai unit kriteria: **0%** belum ada kemajuan terverifikasi; **25%** investigasi/desain dan titik integrasi telah dibuktikan; **50%** implementasi source telah tersedia; **75%** integrasi serta tes otomatis relevan telah dijalankan dan lulus pada lingkungan remote; **100%** seluruh bukti penerimaan unit tersebut terpenuhi.
+- Tes yang baru ditulis tetapi belum dijalankan tidak mendapat nilai tahap tes lulus. Build APK saja tidak membuktikan runtime perangkat.
+- Persentase jalur adalah rata-rata nilai seluruh unit kriteria di jalur tersebut. Persentase keseluruhan adalah rata-rata sederhana delapan jalur, dengan bobot jalur sama. Sebut sebagai **indeks progres R1–R8**, bukan persentase jumlah kode atau estimasi sisa jam kerja.
+- Jika kriteria membutuhkan bukti perangkat nyata, nilai 100% tidak boleh diberikan sebelum pengujian perangkat tersebut berhasil. Jika kriteria tidak membutuhkan perangkat, bukti remote/end-to-end yang ditetapkan sudah cukup.
+- Jika uraian roadmap belum cukup rinci untuk membentuk unit kriteria yang objektif, tandai persentase sebagai **BELUM DIHITUNG**; jangan menciptakan kriteria atau angka sementara.
+- Tampilkan tanggal dan source HEAD yang menjadi dasar penilaian. Persentase hanya berubah setelah bukti baru diverifikasi. Status DONE/CLOSED tetap mensyaratkan seluruh kriteria penerimaan jalur terpenuhi.
+
+Format minimum:
+`R1 xx% | R2 xx% | R3 xx% | R4 xx% | R5 xx% | R6 xx% | R7 xx% | R8 xx%`
+Diikuti indeks keseluruhan, tanggal/HEAD, dan satu kalimat ringkas tentang kriteria terbesar yang masih tertinggal pada setiap jalur.
+
+## 13. Keputusan wajib pemasangan APK pada perangkat CHIEF 😎
+
+Setiap kali CIPHER 🔐 melaporkan build Release, nyatakan secara eksplisit salah satu keputusan berikut:
+- **WAJIB DIPASANG** — ada kriteria penerimaan yang membutuhkan runtime/perilaku Samsung Android 8.1/ARMv7 dan belum ada bukti perangkat yang sah untuk perubahan terkait.
+- **OPSIONAL** — tes perangkat dapat menambah keyakinan, tetapi tidak menjadi gate penerimaan saat ini.
+- **TIDAK PERLU DIPASANG** — perubahan hanya dokumentasi/CI atau seluruh kriteria terkait dapat dibuktikan secara memadai melalui tes remote dan tidak membutuhkan penerimaan perangkat baru.
+- **JANGAN DIPASANG** — artifact gagal, asal commit tidak cocok, signature/identitas tidak terverifikasi, atau ada risiko kompatibilitas/integritas yang belum diselesaikan.
+
+Aturan pelaksanaan:
+- Build baru tidak otomatis wajib dipasang. Keputusan didasarkan pada perubahan source, acceptance criteria, dan bukti perangkat yang sudah tersedia.
+- Jika wajib, sebutkan nomor build, source commit, alasan, langkah uji paling minimal, hasil yang harus diamati, dan apakah tes dapat dilewati. Jangan hanya mengatakan "silakan tes".
+- Uji perangkat harus relevan dengan API 27 dan ABI ARMv7. Utamakan update/install-over yang aman bila sesuai; jangan meminta clear data, uninstall, reset, atau instalasi bersih tanpa alasan teknis terbukti dan persetujuan CHIEF 😎.
+- Jangan meminta CHIEF 😎 menjalankan build, compile, memasang dependency, tes berat, benchmark, atau perintah Termux. Tugas CHIEF hanya pemasangan/pengamatan manual yang ringan ketika benar-benar diperlukan; semua pekerjaan berat tetap remote.
+- Jika tidak ada build yang perlu dipasang, katakan jelas **TIDAK ADA APK YANG PERLU DIPASANG** pada checkpoint itu.
+- APK Debug tidak diminta untuk pemasangan rutin. Debug hanya dipertimbangkan untuk investigasi bug serius dengan alasan yang terdokumentasi.
+
+Setiap laporan build harus menyertakan: klasifikasi pemasangan, alasan, tes perangkat yang diperlukan, metode instalasi aman, dan apakah pemasangan dapat dilewati.
