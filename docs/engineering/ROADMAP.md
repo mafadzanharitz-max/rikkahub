@@ -20,7 +20,32 @@ Dokumen ini adalah satu-satunya daftar ruang lingkup RikkaHub ARMv7. **Jumlah ja
 
 Jika jalur berstatus DONE / CLOSED, judul jalur wajib dicoret dengan Markdown strikethrough dan tidak lagi dihitung sebagai pekerjaan aktif. Jangan mempertahankan pekerjaan yang telah selesai sebagai backlog. Bukti historis tetap disimpan di dokumen penerimaan atau commit terkait.
 
-Jangan membuat persentase berdasarkan perkiraan. Persentase tingkat jalur dihitung dari jumlah jalur DONE / CLOSED dibagi delapan. Persentase keseluruhan implementasi tidak boleh diklaim tanpa bobot dan ukuran penerimaan yang disepakati.
+Jangan membuat persentase berdasarkan perkiraan. Gunakan metode penghitungan progres berbasis unit kriteria di bawah; jumlah jalur DONE/CLOSED tetap dilaporkan terpisah dari kemajuan implementasi.
+
+## Metode penghitungan progres R1–R8
+
+Mulai checkpoint 2026-12-10, setiap laporan wajib menampilkan persentase perkembangan masing-masing R1–R8. Persentase dihitung dari bukti penerimaan, bukan perkiraan.
+
+1. Uraikan kriteria penerimaan yang sudah tercantum pada setiap jalur menjadi unit kriteria yang independen dan dapat diverifikasi. Ini hanya metode pengukuran, bukan penambahan sub-jalur/backlog.
+2. Bobot setiap unit kriteria sama di dalam jalur.
+3. Nilai tiap unit: **0%** belum ada kemajuan terverifikasi; **25%** investigasi/desain dan titik integrasi telah dibuktikan; **50%** implementasi source tersedia; **75%** integrasi dan tes otomatis relevan telah dijalankan serta lulus di lingkungan remote; **100%** seluruh bukti penerimaan unit terpenuhi.
+4. Tes yang baru ditambahkan tetapi belum dijalankan tidak dihitung sebagai tes lulus. Build APK tidak membuktikan runtime perangkat.
+5. Persentase jalur = rata-rata unit kriteria pada jalur tersebut. **Indeks progres R1–R8** = rata-rata sederhana delapan persentase jalur, dengan bobot jalur sama. Indeks ini bukan persentase jumlah kode, estimasi jam kerja, atau klaim bahwa seluruh produk sudah siap.
+6. Jika suatu kriteria secara eksplisit membutuhkan perangkat fisik, nilainya tidak boleh 100% sebelum bukti perangkat tersedia. Kriteria yang tidak membutuhkan perangkat dapat mencapai 100% melalui bukti remote/end-to-end yang sesuai.
+7. Jika teks penerimaan belum cukup terurai untuk penilaian objektif, tulis **BELUM DIHITUNG** sampai kriteria dapat dinilai tanpa mengarang scope.
+8. Setiap laporan menyertakan tanggal, source HEAD, persentase per jalur, indeks keseluruhan, dan alasan utama sisa progres. Angka hanya berubah ketika bukti baru diverifikasi. Status DONE/CLOSED tetap mensyaratkan seluruh kriteria penerimaan terpenuhi.
+
+Format laporan wajib: `R1 xx% | R2 xx% | R3 xx% | R4 xx% | R5 xx% | R6 xx% | R7 xx% | R8 xx%`, lalu indeks progres R1–R8.
+
+## Aturan keputusan pemasangan APK untuk tes perangkat
+
+Setiap laporan Release wajib menetapkan satu klasifikasi:
+- **WAJIB DIPASANG** — kriteria penerimaan membutuhkan runtime/perilaku Samsung Android 8.1/ARMv7 dan belum ada bukti perangkat yang sah untuk perubahan terkait.
+- **OPSIONAL** — tes perangkat bermanfaat, tetapi bukan gate penerimaan saat ini.
+- **TIDAK PERLU DIPASANG** — perubahan hanya dokumentasi/CI atau seluruh kriteria terkait dapat dibuktikan remote tanpa penerimaan perangkat baru.
+- **JANGAN DIPASANG** — artifact gagal, source commit tidak cocok, signature/identitas tidak terverifikasi, atau ada risiko integritas/kompatibilitas yang belum diselesaikan.
+
+Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut build dan source commit, alasan, uji minimal, hasil yang diamati, metode instalasi aman, serta apakah dapat dilewati. Jangan meminta clear data, uninstall, reset, atau instalasi bersih tanpa alasan teknis terbukti dan persetujuan pemilik. Tidak ada build yang perlu dipasang harus dinyatakan secara eksplisit. Pemilik tidak diminta menjalankan build/compile/dependency/tes berat/Termux; pekerjaan berat tetap remote. APK Debug tidak digunakan untuk pemasangan rutin.
 
 ## Delapan jalur resmi
 
@@ -39,7 +64,7 @@ Jangan membuat persentase berdasarkan perkiraan. Persentase tingkat jalur dihitu
 
 **Bukti Release terbaru — Build #436 (2026-12-10):** workflow run [#436 / 48488709521](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/48488709521) berhasil pada branch `armv7/mainline`, commit `7118e2c30bc44df4614116e0dbd326b3887deb24`. Branch live saat pembaruan ini diverifikasi menunjuk tepat ke commit tersebut. Job `build-armv7a` selesai dengan conclusion `success`; artifact Release `RikkaHub-3.3.0-ARMv7a-release` (ID `16373662143`) dan artifact diagnostik unit test (ID `16373648416`) tersedia. Validasi CI mencakup 13 entri native library ARMv7, APK Signature Scheme v2, dan kecocokan SHA-256 sertifikat release permanen. Source konfigurasi pada commit ini menetapkan application ID `me.rerere.rikkahub`, minSdk 27, versionCode 197, versionName `3.3.0`, dan ABI `armeabi-v7a`. Diagnostik test berisi 1.502 test case dalam 230 suite: 0 failure, 0 error, dan 2 skipped karena fixture opsional tidak tersedia.
 
-**Batas penerimaan:** Build #436 membuktikan Release gate dan tes JVM pada source commit tersebut; ia tidak membuktikan instalasi/runtime aktual pada Samsung Android 8.1 atau Android instrumentation tests. Status R1 tetap **IN PROGRESS** sampai kriteria penerimaan kompatibilitas instalasi/perangkat dan seluruh bukti yang dipersyaratkan dipenuhi. Build #426 dipertahankan hanya sebagai bukti historis dan bukan lagi bukti Release utama R1.
+**Batas penerimaan dan keputusan pemasangan:** Build #436 membuktikan Release gate dan tes JVM pada source commit tersebut; ia tidak membuktikan instalasi/runtime aktual pada Samsung Android 8.1 atau Android instrumentation tests. Karena bukti perangkat untuk penerimaan R1 belum tercatat, **Build #436 berstatus WAJIB DIPASANG satu kali jika belum pernah diuji pada Samsung CHIEF 😎**. Uji minimal: pastikan APK berasal dari artifact/run dan source commit di atas; coba update/install-over tanpa menghapus data; buka aplikasi dan periksa startup serta akses percakapan/data yang sudah ada. Jika Android menolak karena version downgrade atau kondisi instalasi lain, jangan uninstall atau clear data—hentikan dan laporkan hasilnya. Pemasangan ini bukan kewajiban untuk setiap build berikutnya; build baru dinilai berdasarkan perubahan dan kriteria yang perlu dibuktikan. Status R1 tetap **IN PROGRESS** sampai kriteria penerimaan kompatibilitas instalasi/perangkat dan seluruh bukti yang dipersyaratkan dipenuhi. Build #426 dipertahankan hanya sebagai bukti historis dan bukan lagi bukti Release utama R1.
 
 ### R2 — Database dan Portabilitas Data
 
