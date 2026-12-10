@@ -37,9 +37,9 @@ Jangan membuat persentase berdasarkan perkiraan. Persentase tingkat jalur dihitu
 
 ### R1 — Platform Android, ARMv7, dan Release
 
-**Bukti selesai:** konfigurasi aplikasi menetapkan application ID `me.rerere.rikkahub`, minSdk 27, ABI tunggal `armeabi-v7a`; workflow Release manual; Build #426 sukses dengan 1.449 tes, 13 native libraries ARMv7 tervalidasi, dan signature v2.
+**Bukti Release terbaru — Build #436 (2026-12-10):** workflow run [#436 / 48488709521](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/48488709521) berhasil pada branch `armv7/mainline`, commit `7118e2c30bc44df4614116e0dbd326b3887deb24`. Branch live saat pembaruan ini diverifikasi menunjuk tepat ke commit tersebut. Job `build-armv7a` selesai dengan conclusion `success`; artifact Release `RikkaHub-3.3.0-ARMv7a-release` (ID `16373662143`) dan artifact diagnostik unit test (ID `16373648416`) tersedia. Validasi CI mencakup 13 entri native library ARMv7, APK Signature Scheme v2, dan kecocokan SHA-256 sertifikat release permanen. Source konfigurasi pada commit ini menetapkan application ID `me.rerere.rikkahub`, minSdk 27, versionCode 197, versionName `3.3.0`, dan ABI `armeabi-v7a`. Diagnostik test berisi 1.502 test case dalam 230 suite: 0 failure, 0 error, dan 2 skipped karena fixture opsional tidak tersedia.
 
-**Belum diterima:** Build #426 dibangun dari commit `3e6027fd30436a0fb0a66d81782f5ca16dd1e1e3`, bukan HEAD sekarang. HEAD memuat perubahan source Migration_15_16 dan regression test sesudah Build #426. Karena itu, Release gate untuk source HEAD belum terbukti. Build #426 tidak membuktikan perubahan sesudah source SHA-nya.
+**Batas penerimaan:** Build #436 membuktikan Release gate dan tes JVM pada source commit tersebut; ia tidak membuktikan instalasi/runtime aktual pada Samsung Android 8.1 atau Android instrumentation tests. Status R1 tetap **IN PROGRESS** sampai kriteria penerimaan kompatibilitas instalasi/perangkat dan seluruh bukti yang dipersyaratkan dipenuhi. Build #426 dipertahankan hanya sebagai bukti historis dan bukan lagi bukti Release utama R1.
 
 ### R2 — Database dan Portabilitas Data
 
