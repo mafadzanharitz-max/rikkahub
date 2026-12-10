@@ -111,7 +111,7 @@ Bedakan bukti:
 ## 8. CI dan Release
 
 - APK rutin hanya Release; Debug hanya untuk investigasi bug serius yang memerlukannya.
-- Workflow pembuat APK di branch resmi harus tetap manual `workflow_dispatch`; commit/push tidak boleh otomatis membangun APK.
+- Workflow pembuat APK otomatis berjalan pada setiap push ke branch resmi `armv7/mainline`; `workflow_dispatch` tetap tersedia untuk run manual yang disengaja.
 - Jangan menjalankan CI untuk perubahan dokumentasi atau inspeksi yang tidak membutuhkan eksekusi.
 - Sebelum menjalankan workflow, pastikan run tersebut menguji commit yang benar dan menjawab pertanyaan teknis yang jelas.
 - Hindari run berulang; gunakan hasil/log run sebelumnya dan jalankan ulang hanya setelah ada perubahan atau alasan baru.
