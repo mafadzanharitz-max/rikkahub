@@ -154,4 +154,4 @@ Jangan mencoret jalur induk sebelum seluruh kriteria jalur tersebut terpenuhi. J
 - `GoogleProvider.listModels()` kini menyaring daftar ke model yang tercantum di dokumentasi resmi Interactions API ketika mode tersebut aktif pada Gemini API resmi atau Vertex AI.
 - Custom `baseUrl` tidak dikenai allowlist Google, karena gateway dapat memiliki katalog kompatibilitas sendiri. Mode GenerateContent juga tidak difilter.
 - Regression tests ditambahkan untuk model yang diizinkan/ditolak dan batas penerapan filter. Daftar allowlist harus dipelihara mengikuti dokumentasi resmi Google.
-- Source/test commit: `055cbf7509cee5d388faf1fd8a0e5592e3079136`. Tes belum dieksekusi; belum ada workflow atau Release APK.
+- Source/test commit: `2640e2dedf0e01cd5e27a6f12ee5ff9ec012881e`. Tes belum dieksekusi; belum ada workflow atau Release APK.

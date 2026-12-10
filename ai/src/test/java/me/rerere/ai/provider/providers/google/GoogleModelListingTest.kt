@@ -2,10 +2,10 @@ package me.rerere.ai.provider.providers.google
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import me.rerere.ai.provider.ProviderSetting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import me.rerere.ai.provider.ProviderSetting
 
 class GoogleModelListingTest {
     @Test
@@ -44,6 +44,17 @@ class GoogleModelListingTest {
 
         val generateContent = ProviderSetting.Google(useInteractionsApi = false)
         assertEquals(false, generateContent.shouldFilterInteractionsModelDiscovery())
+
+        val vertexGlobal = ProviderSetting.Google(
+            vertexAI = true,
+            useServiceAccount = true,
+            useInteractionsApi = true,
+            location = "global",
+        )
+        assertEquals(true, vertexGlobal.shouldFilterInteractionsModelDiscovery())
+
+        val vertexUnsupportedRegion = vertexGlobal.copy(location = "us-central1")
+        assertEquals(false, vertexUnsupportedRegion.shouldFilterInteractionsModelDiscovery())
     }
 
     @Test
