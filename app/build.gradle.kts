@@ -105,6 +105,13 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
+            // Robolectric fetches instrumented Android SDK jars at test runtime,
+            // outside Gradle's repository resolution and Maven mirror routing.
+            it.systemProperty(
+                "robolectric.dependency.repo.url",
+                "https://maven-central.storage-download.googleapis.com/maven2/",
+            )
+            it.systemProperty("robolectric.dependency.repo.id", "google-maven-central")
             it.jvmArgs(
                 "--add-opens=java.base/java.lang=ALL-UNNAMED",
                 "--add-opens=java.base/java.util=ALL-UNNAMED",
