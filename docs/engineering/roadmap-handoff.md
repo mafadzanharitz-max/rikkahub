@@ -1802,3 +1802,22 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Source and test files were re-fetched from the live branch after commit and their expected changes verified.
 - Tests have not been executed. No workflow was dispatched and no Release APK was produced.
 - No Samsung/Termux activity occurred. R6 remains IN PROGRESS.
+
+## 2026-12-10 R6 follow-up — Google endpoint-specific discovery and modality catalog
+
+**Verified source state**
+- `GoogleProvider.listModels()` always requests the Google `models?pageSize=100` endpoint and filters on `generateContent`.
+- `GoogleProvider.usesInteractionsApi()` switches both text and streaming requests to `InteractionsAPI` when enabled (and under the existing Vertex AI service-account/location condition). Model discovery does not apply a separate Interactions-supported-model filter.
+- Official Google Interactions documentation lists a subset of supported Gemini models. Therefore discovery can expose a model through GenerateContent discovery while the configured provider routes requests through Interactions. The exact per-model request failure has not been reproduced; classify this as a confirmed discovery/endpoint contract mismatch, not as a reproduced API failure.
+- Bundled `app/src/main/assets/models_dev.json` contains no AUDIO/VIDEO modalities in the Google Gemini entries inspected. `ModelsDevCatalog` does normalize MIME-prefixed audio/video modality values, and `ModelsDevUpdater` refreshes the catalog from models.dev. The upstream models.dev record for `gemini-3.8-flash` currently includes audio/video MIME values, so offline bundled metadata may be less capable than refreshed metadata.
+- Google’s official model page identifies `gemini-3.8-flash` as accepting audio and video input and supporting GenerateContent and Interactions. This is model-specific evidence and must not be generalized to all Google models/endpoints.
+
+**References**
+- Google Interactions supported models: https://docs.cloud.google.com/gemini/platform/models/capabilities/interactions
+- Gemini 3.8 Flash model modalities and APIs: https://docs.cloud.google.com/gemini/platform/models/gemini/3-8-flash
+- Upstream models.dev metadata: https://github.com/anomalyco/models.dev/blob/dev/models/google/gemini-3.8-flash.toml
+
+**Disposition**
+- No source patch made. Do not add a guessed static allowlist. First map official model IDs exposed by discovery to the Interactions-supported set and account for custom base URLs and Vertex AI routing.
+- No tests, CI workflow, or Release APK were run. No Samsung/Termux activity occurred.
+- R6 remains **IN PROGRESS**.
