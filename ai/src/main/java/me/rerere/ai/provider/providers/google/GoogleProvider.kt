@@ -955,7 +955,9 @@ internal fun List<String>.supportsGoogleChatGeneration(): Boolean =
  * https://docs.cloud.google.com/gemini/platform/models/capabilities/interactions
  */
 internal fun ProviderSetting.Google.shouldFilterInteractionsModelDiscovery(): Boolean {
-    if (!usesInteractionsApi()) return false
+    val interactionsActive = useInteractionsApi &&
+        (!vertexAI || (useServiceAccount && location in VERTEX_INTERACTIONS_LOCATIONS))
+    if (!interactionsActive) return false
     if (vertexAI) return true
     val host = runCatching { baseUrl.toHttpUrl().host }.getOrNull()
     return host == "generativelanguage.googleapis.com"
