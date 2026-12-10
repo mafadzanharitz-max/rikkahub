@@ -149,3 +149,9 @@ Jangan mencoret jalur induk sebelum seluruh kriteria jalur tersebut terpenuhi. J
 - Setiap area yang sudah diterima tetap dicoret dan diarsipkan; pembukaan kembali hanya untuk regresi material yang dapat direproduksi, bukti baru yang mengubah risiko, atau keputusan eksplisit CHIEF.
 - Perubahan source wajib ditinjau, diuji melalui lingkungan remote yang tersedia, dan dibuktikan sebelum status jalur diubah menjadi DONE / CLOSED.
 - Jaga application ID, signing, secrets, minSdk 27, ABI ARMv7, data pengguna, dan larangan pekerjaan berat pada HP/Termux.
+
+**Perbaikan discovery endpoint Google Interactions (2026-12-10):**
+- `GoogleProvider.listModels()` kini menyaring daftar ke model yang tercantum di dokumentasi resmi Interactions API ketika mode tersebut aktif pada Gemini API resmi atau Vertex AI.
+- Custom `baseUrl` tidak dikenai allowlist Google, karena gateway dapat memiliki katalog kompatibilitas sendiri. Mode GenerateContent juga tidak difilter.
+- Regression tests ditambahkan untuk model yang diizinkan/ditolak dan batas penerapan filter. Daftar allowlist harus dipelihara mengikuti dokumentasi resmi Google.
+- Source/test commit: `PENDING_COMMIT`. Tes belum dieksekusi; belum ada workflow atau Release APK.

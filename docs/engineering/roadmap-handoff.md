@@ -1821,3 +1821,11 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No source patch made. Do not add a guessed static allowlist. First map official model IDs exposed by discovery to the Interactions-supported set and account for custom base URLs and Vertex AI routing.
 - No tests, CI workflow, or Release APK were run. No Samsung/Termux activity occurred.
 - R6 remains **IN PROGRESS**.
+
+## 2026-12-10 R6 — Google Interactions model discovery filter
+
+- Added a documented model allowlist to `GoogleProvider.listModels()` when Interactions mode is active on first-party Gemini API or Vertex AI.
+- Custom `baseUrl` gateways are intentionally not filtered; their supported model catalog may differ. GenerateContent mode is unchanged.
+- Regression tests cover documented model inclusion, unsupported model exclusion, custom gateway bypass, and GenerateContent bypass.
+- Official source of truth: https://docs.cloud.google.com/gemini/platform/models/capabilities/interactions
+- Tests have been added but not executed. No workflow or Release APK was run. R6 remains IN PROGRESS.

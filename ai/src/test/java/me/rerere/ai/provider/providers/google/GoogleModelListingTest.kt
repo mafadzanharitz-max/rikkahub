@@ -5,6 +5,7 @@ import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import me.rerere.ai.provider.ProviderSetting
 
 class GoogleModelListingTest {
     @Test
@@ -20,6 +21,29 @@ class GoogleModelListingTest {
     @Test
     fun modelsSupportingChatAndEmbeddingRemainDiscoverableAsChatModels() {
         assertEquals(true, listOf("generateContent", "embedContent").supportsGoogleChatGeneration())
+    }
+
+    @Test
+    fun interactionsDiscoveryAllowsOnlyDocumentedModels() {
+        assertEquals(true, "gemini-3.8-flash".supportsGoogleInteractions())
+        assertEquals(true, "gemini-3.1-flash-lite".supportsGoogleInteractions())
+        assertEquals(false, "gemini-2.5-flash".supportsGoogleInteractions())
+        assertEquals(false, "gemini-embedding-001".supportsGoogleInteractions())
+    }
+
+    @Test
+    fun interactionsDiscoveryFilteringIsLimitedToFirstPartyEndpoints() {
+        val official = ProviderSetting.Google(useInteractionsApi = true)
+        assertEquals(true, official.shouldFilterInteractionsModelDiscovery())
+
+        val customGateway = ProviderSetting.Google(
+            baseUrl = "https://gateway.example/v1beta",
+            useInteractionsApi = true,
+        )
+        assertEquals(false, customGateway.shouldFilterInteractionsModelDiscovery())
+
+        val generateContent = ProviderSetting.Google(useInteractionsApi = false)
+        assertEquals(false, generateContent.shouldFilterInteractionsModelDiscovery())
     }
 
     @Test

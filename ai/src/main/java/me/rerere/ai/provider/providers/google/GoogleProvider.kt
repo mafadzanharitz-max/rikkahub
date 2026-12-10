@@ -172,6 +172,11 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                         return@mapNotNull null
                     }
                     val modelId = modelObject.googleModelIdOrNull() ?: return@mapNotNull null
+                    if (providerSetting.shouldFilterInteractionsModelDiscovery() &&
+                        !modelId.supportsGoogleInteractions()
+                    ) {
+                        return@mapNotNull null
+                    }
 
                     Model(
                         modelId = modelId,
@@ -940,6 +945,46 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
 
 internal fun List<String>.supportsGoogleChatGeneration(): Boolean =
     "generateContent" in this
+
+/**
+ * The official Interactions API exposes a narrower model set than GenerateContent discovery.
+ * Apply this allowlist only to Google's first-party Gemini endpoint and Vertex AI. Custom
+ * base URLs may be compatible gateways with their own model catalog, so leave them untouched.
+ *
+ * Keep this list aligned with:
+ * https://docs.cloud.google.com/gemini/platform/models/capabilities/interactions
+ */
+internal fun ProviderSetting.Google.shouldFilterInteractionsModelDiscovery(): Boolean {
+    if (!usesInteractionsApi()) return false
+    if (vertexAI) return true
+    val host = runCatching { baseUrl.toHttpUrl().host }.getOrNull()
+    return host == "generativelanguage.googleapis.com"
+}
+
+private val GOOGLE_INTERACTIONS_MODELS = setOf(
+    "gemini-omni-flash-preview",
+    "gemini-omni-1.2-flash",
+    "gemini-omni-1.1-flash-preview",
+    "gemini-nano-banana-3",
+    "gemini-4-neon-cyber-permissive",
+    "gemini-4-neon",
+    "gemini-4-hydrogen",
+    "gemini-4-carbon-cyber-permissive",
+    "gemini-4-carbon",
+    "gemini-4-argon-cyber-permissive",
+    "gemini-4-argon",
+    "gemini-3.8-flash-cyber",
+    "gemini-3.8-flash",
+    "gemini-3.7-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3.1-pro-preview",
+    "gemini-3.1-flash-lite",
+)
+
+internal fun String.supportsGoogleInteractions(): Boolean =
+    this in GOOGLE_INTERACTIONS_MODELS
 
 internal fun JsonObject.supportedGenerationMethodsOrNull(): List<String>? =
     (this["supportedGenerationMethods"] as? JsonArray)
