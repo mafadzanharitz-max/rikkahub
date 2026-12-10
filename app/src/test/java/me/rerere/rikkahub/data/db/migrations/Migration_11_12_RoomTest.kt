@@ -129,9 +129,16 @@ class Migration_11_12_RoomTest {
 
         Migration_11_12.migrate(database.openHelper.writableDatabase)
 
-        val stored = database.messageNodeDao().getNodesOfConversation(conversationId).single()
-        assertEquals(nodeId.toString(), stored.id)
-        val messages = JsonInstant.decodeFromString<List<UIMessage>>(stored.messages)
+        val stored = database.openHelper.readableDatabase.query(
+            "SELECT id FROM message_node WHERE conversation_id = ?",
+            arrayOf(conversationId),
+        ).use { cursor ->
+            check(cursor.moveToFirst())
+            cursor.getString(0)
+        }
+        assertEquals(nodeId.toString(), stored)
+        val messagesJson = readNodeMessages(stored)
+        val messages = JsonInstant.decodeFromString<List<UIMessage>>(messagesJson)
         assertEquals(largeText, (messages.single().parts.single() as UIMessagePart.Text).text)
         assertEquals("[]", legacyNodes(conversationId))
     }
@@ -149,6 +156,34 @@ class Migration_11_12_RoomTest {
                 isPinned = false,
             )
         )
+    }
+
+    private fun readNodeMessages(nodeId: String): String {
+        val db = database.openHelper.readableDatabase
+        val length = db.query(
+            "SELECT length(messages) FROM message_node WHERE id = ?",
+            arrayOf(nodeId),
+        ).use { cursor ->
+            check(cursor.moveToFirst() && !cursor.isNull(0))
+            cursor.getLong(0)
+        }
+
+        val result = StringBuilder()
+        var start = 1L
+        while (start <= length) {
+            val chunkLength = minOf(16 * 1024L, length - start + 1).toInt()
+            val chunk = db.query(
+                "SELECT substr(messages, ?, ?) FROM message_node WHERE id = ?",
+                arrayOf<Any?>(start.toInt(), chunkLength, nodeId),
+            ).use { cursor ->
+                check(cursor.moveToFirst())
+                cursor.getString(0) ?: error("Migrated messages payload is null")
+            }
+            check(chunk.isNotEmpty())
+            result.append(chunk)
+            start += chunkLength
+        }
+        return result.toString()
     }
 
     private fun legacyNodes(id: String): String =
