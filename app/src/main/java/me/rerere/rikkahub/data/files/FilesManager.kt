@@ -157,7 +157,7 @@ class FilesManager(
         File(context.filesDir, entity.relativePath)
 
     fun createChatFilesByContents(uris: List<Uri>): List<Uri> =
-        createChatFilesByContentsWithMime(uris).map { it.uri }
+        createChatFilesByContentsWithMime(uris).map { it.uri.toUri() }
 
     fun createChatFilesByContentsWithMime(uris: List<Uri>): List<ChatFileAttachment> {
         val newAttachments = mutableListOf<ChatFileAttachment>()
