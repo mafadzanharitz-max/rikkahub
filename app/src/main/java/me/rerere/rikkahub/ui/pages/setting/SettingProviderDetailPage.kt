@@ -1197,8 +1197,8 @@ private fun ModelModalitySelector(
                     when (modality) {
                         Modality.TEXT -> R.string.setting_provider_page_text
                         Modality.IMAGE -> R.string.setting_provider_page_image
-                        Modality.AUDIO -> "Audio"
-                        Modality.VIDEO -> "Video"
+                        Modality.AUDIO -> R.string.setting_provider_page_audio
+                        Modality.VIDEO -> R.string.setting_provider_page_video
                     }
                 ),
                 selected = selected,
