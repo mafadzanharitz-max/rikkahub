@@ -1830,3 +1830,39 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Source/test commit: `2640e2dedf0e01cd5e27a6f12ee5ff9ec012881e`.
 - Official source of truth: https://docs.cloud.google.com/gemini/platform/models/capabilities/interactions
 - Tests have been added but not executed. No workflow or Release APK was run. R6 remains IN PROGRESS.
+
+## 2026-12-10 checkpoint — Build #436 validation reconciliation
+
+**Repository and workflow evidence**
+- Official branch: `armv7/mainline`. Build #436 workflow run `48488709521` completed successfully for source commit `7118e2c30bc44df4614116e0dbd326b3887deb24`.
+- The live workflow `.github/workflows/armv7a-ci.yml` is triggered by pushes to `armv7/mainline`; `workflow_dispatch` remains available for deliberate manual runs. Earlier handoff/ROADMAP statements describing the Release workflow as manual-only are stale.
+- The job's full step list reports success, including `Run unit tests (Debug variants)`, Release APK creation, ARMv7 ELF validation, optimized APK audit, and permanent release certificate verification.
+- Test diagnostics artifact `16373648416` was downloaded and inspected directly. Across 230 suites there are 1,502 test cases, 0 failures, 0 errors, and 2 skipped tests due to optional fixtures.
+
+**R2 — database and data portability**
+- `Migration_11_12_RoomTest`: 5/5 passed.
+- `Migration_15_16_RoomTest`: 1/1 passed.
+- `UnreadableMessageNodePreservationTest`: 9/9 passed.
+- The source commit includes these tests and the corresponding changes. These results supersede earlier notes that those JVM/Robolectric tests had not been executed.
+- `BackupManagerTest`, `Migration_11_12_Test` (Android instrumentation), and `KnowledgeRepositoryReconcileTest` are under `app/src/androidTest`. The current workflow does not execute the app Android instrumentation suite. In particular, the backup test's production SQLite/FTS5 and SSH credential rewrite/restore checks remain unexecuted. Do not equate JVM tests or APK assembly with this instrumentation acceptance.
+- R2 remains **IN PROGRESS**.
+
+**R6 — provider/model resolution and multimodal validation**
+- `GoogleModelListingTest`: 9/9 passed.
+- `InputModalityValidatorTest`: 4/4 passed.
+- `FileEncoderExifTransformTest`: 8/8 passed.
+- `GoogleRequestMessageTest`: 10/10 passed.
+- `InteractionsApiTest`: 13/13 passed.
+- `ChatInputStateTest`: 6/6 passed.
+- `ModelTypeResolutionTest`: 2/2 passed.
+- These results supersede earlier notes that the listed regression tests had not been executed. They prove JVM/CI behavior for these cases, not live compatibility with every provider/model/endpoint.
+- Generic routing, full direct-callsite coverage, safe cross-provider fallback, and comprehensive usage attribution remain unaccepted. R6 remains **IN PROGRESS**.
+
+**Build #436 device acceptance**
+- CHIEF confirmed installation on Samsung Android 8.1, normal app startup without black screen/crash, and preservation of existing conversations and stored data after update.
+- The corresponding device acceptance evidence is recorded in `docs/engineering/ROADMAP.md`. Build #436 does not need to be reinstalled.
+
+**Next engineering focus**
+- Continue R2 by determining the safest remote way to compile and execute the existing app Android instrumentation tests, especially `BackupManagerTest`; inspect current CI/Gradle support before adding emulator infrastructure or increasing CI cost.
+- Do not modify database/backup source without a reproduced defect or a test failure. No Samsung/Termux work is required.
+- No new CI was triggered by this documentation reconciliation.
