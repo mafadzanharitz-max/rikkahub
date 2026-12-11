@@ -179,11 +179,11 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 | R4 | External provider search dan isolasi kegagalan | 75% | SearchTools/ExternalWebSearch dan provider suites tercatat dalam aggregate unit-test pass. |
 | R4 | Multi-provider aggregation, dedupe, ranking | 75% | MultiSearchEngine regression tests dan penerimaan perangkat Build #287 untuk komponen ini. |
 | R4 | Citation creation/export | 75% | CitationExportTest tercatat; ini tidak membuktikan navigasi UI penuh. |
-| R4 | Citation tap/navigation dan provenance end-to-end | 25% | Kesenjangan telah diidentifikasi; full chain belum dibuktikan. |
+| R4 | Citation tap/navigation dan provenance end-to-end | 50% | Source menghubungkan search result ID ke citation Markdown dan URL yang dibuka; tes integrasi seluruh rantai belum ada. |
 | R5 | AgentLoop multi-step/streaming execution lifecycle | 75% | AgentLoopTest 25 regression tests tercatat dalam unit-test baseline. |
 | R5 | Permission, tool approval, pause/resume lintas execution surfaces | 50% | Komponen dan test AgentLoop ada; integrasi seluruh surface belum terbukti. |
 | R5 | Cancellation dan retry/error lifecycle | 75% | Regression coverage AgentLoop mencakup cancellation/retry; batas lintas-surface tersisa. |
-| R5 | State persistence dan recovery/resumption | 50% | Sebagian state lifecycle tersedia; penerimaan E2E terpadu belum dipetakan. |
+| R5 | State persistence dan recovery/resumption | 75% | ConversationSession persistence/recovery memiliki regression tests yang lulus di Build #454; E2E seluruh execution surfaces belum. |
 | R5 | Integrasi ChatToolFactory, Skills, Workspace, local tools, Phone Use | 50% | Integrasi dan suite teridentifikasi; tidak semua surface memiliki bukti E2E bersama. Phone Use memerlukan API 30+, bukan API 27. |
 | R6 | Provider/model resolution dan enabled-provider handling | 50% | Implementasi dan regression tests ada; cakupan current-source seluruh callsite belum terpetakan lengkap. |
 | R6 | Adapter/model capability dan modality validation | 75% | Capability contracts, preflight, modality tests, serta regression evidence tersedia; dukungan model/endpoint tetap spesifik. |
@@ -206,13 +206,13 @@ Rata-rata unit berbobot sama per jalur:
 - **R1 65%** — runtime API 27/native dan install-over pada source terbaru belum dibuktikan.
 - **R2 75%** — suite migrasi, integritas, backup, dan restore memiliki bukti remote; keseluruhan acceptance belum terpenuhi.
 - **R3 70%** — scope/revision/retrieval memiliki bukti tes; ingestion/embedding penuh dan batas platform masih tersisa.
-- **R4 60%** — search dan aggregation regression terbukti; full conversation-to-citation UI/provenance belum.
-- **R5 60%** — AgentLoop regression kuat; lifecycle terpadu lintas permission/surface/persistence belum.
+- **R4 65%** — source chain search-to-citation tap terpetakan; tes E2E seluruh rantai belum.
+- **R5 65%** — AgentLoop dan session persistence regression terbukti; lifecycle lintas seluruh execution surfaces belum.
 - **R6 50%** — capability parsial teruji; router generik, fallback, dan usage attribution menyeluruh belum.
 - **R7 50%** — MCP implementasi/regression ada; A2A dan tool-name collision belum diterima. MCP OAuth tetap CLOSED / LOCKED.
 - **R8 6.25%** — investigasi keberadaan dilakukan; implementasi Workflow Engine produk belum terverifikasi.
 
-**Indeks progres R1–R8: 54.53%** (rata-rata sederhana delapan jalur; angka belum dibulatkan sebelum ditampilkan). Ini indeks kemajuan bukti per unit, bukan persentase kesiapan produk dan bukan jumlah jalur selesai. **0/8 jalur DONE/CLOSED** tetap terpisah dari indeks progres.
+**Indeks progres R1–R8: 55.78%** (rata-rata sederhana delapan jalur; angka belum dibulatkan sebelum ditampilkan). Ini indeks kemajuan bukti per unit, bukan persentase kesiapan produk dan bukan jumlah jalur selesai. **0/8 jalur DONE/CLOSED** tetap terpisah dari indeks progres.
 
 **Batas interpretasi:** level 75% hanya diberikan pada unit dengan implementasi/integrasi dan tes relevan yang tercatat lulus pada bukti CI yang dirujuk. Bukti emulator API 28 x86 dengan ARMv7 translation tidak pernah dihitung sebagai native API 27/ARMv7. Bukti perangkat Build #436 tidak dipindahkan menjadi bukti source #454. Tidak ada acceptance CLOSED/LOCKED yang dibuka kembali.
 
@@ -307,3 +307,74 @@ Jangan mencoret jalur induk sebelum seluruh kriteria jalur tersebut terpenuhi. J
 - Header ROADMAP dikoreksi dari snapshot `3a73e24de4f24c64f2225dc042b0efca92ec0ee0` ke pointer live tersebut. Source/test baseline Build #454 `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf` tetap terpisah.
 - Acceptance units R1–R8 dipetakan tanpa mengubah scope; indeks progres dihitung dari level unit yang dijelaskan di atas.
 - Perubahan dokumentasi saja; tidak ada source, test, workflow, signing, atau artifact yang diubah/dijalankan.
+
+
+## 2026-12-11 — Penguatan evidence R1/R4/R5/R6/R7/R8 dan batas R2/R3
+
+**Source yang diperiksa:** Build #454 source/test commit `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`. Branch dokumentasi live sebelum catatan ini adalah `a729028232f306e13f401cb6b2b3ab0665c441f6`. Tidak ada perubahan source aplikasi.
+
+### R1 — bukti CI terbaru dan batas perangkat
+
+Workflow #454 (`48806750367`) memiliki job `build-armv7a` SUCCESS dan 61 langkah sukses. Langkah unit tests, instrumentation, Release APK, validasi ELF ARMv7, verifikasi signature/sertifikat permanen, upload artifact, dan cleanup signing semuanya sukses. `app/build.gradle.kts` pada source #454 menetapkan application ID `me.rerere.rikkahub`, minSdk 27, versionCode 197, versionName 3.3.0, dan ABI `armeabi-v7a`. Workflow instrumentation secara eksplisit memakai Android API 28 image x86 dengan ARMv7 translation. Ini tetap bukan runtime native API 27/ARMv7. Penerimaan fisik yang diketahui tetap Build #436 pada Samsung Android 8.1; belum ada bukti pemasangan/runtime perangkat untuk source #454. R1 tetap 65%.
+
+### R4 — source chain search → citation → URL
+
+Source #454 memetakan rantai berikut:
+1. `SearchTools.createSearchTools()` menghasilkan tool `search_web`; setiap item hasil diberi ID enam karakter dan tetap membawa URL sumber.
+2. Instruksi tool menetapkan format citation `[citation,domain](id)`.
+3. `Markdown.kt` mengenali citation link dan meneruskan ID ke callback.
+4. `ChatMessage.kt` mencari ID tersebut pada output tool `search_web` yang telah dieksekusi, mengambil URL item yang cocok, lalu memanggil `context.openUrl(url)`.
+5. URL citation berbentuk annotation terpisah juga ditampilkan oleh `ChatMessageCitations`; `CitationExport.kt` menyediakan ekspor citation annotation.
+
+Ini membuktikan implementasi source untuk jalur citation ID → URL, bukan keberhasilan full E2E. Pada tree/test #454 tidak ditemukan tes yang menjalankan provider → tool output → markdown parsing → tap callback → URL navigation/provenance sebagai satu rangkaian. `CitationExportTest` menguji ekspor, bukan tap chain. Unit citation tap/navigation dinaikkan 25% → 50% (implementasi tersedia, E2E belum). R4 menjadi 65%.
+
+### R5 — approval dan persistensi session
+
+- UI meneruskan approval dari `ChatMessage` ke `ChatVM.handleToolApproval()`, lalu `ChatService` mengubah approval state pada session, memanggil `flush()`, dan hanya melanjutkan `runTurn()` setelah semua pending tool selesai ditangani.
+- `ConversationSession.flush()` menulis snapshot state terbaru secara serial; `finishGeneration()` menyimpan hasil pada jalur `NonCancellable`, termasuk ketika generation gagal/dibatalkan.
+- `ConversationSessionTest` mencakup flush ordering, failed stream yang menyimpan partial content untuk session yang dibuat ulang, dan cancelled generation yang menunggu partial content tersimpan.
+- Build #454 menjalankan `:app:testGithubDebugUnitTest` sebagai bagian dari unit-test step sukses; aggregate diagnostics yang tercatat adalah 776 tests, 0 failure, 0 error, 1 skipped. Tes ini bukan bukti E2E seluruh permission/execution surface.
+- `AgentLoopTest` menguji approval/resumption, batch tool, cancellation, dan retry; `PhoneUseToolTest` menguji approval boundary untuk tindakan mutasi. Phone Use tetap membutuhkan API 30+ dan tidak berlaku pada target API 27.
+
+Unit state persistence/recovery dinaikkan 50% → 75% karena implementasi session dan regression test relevan terbukti lulus remote. Permission/approval lintas seluruh execution surfaces tetap 50%; integrasi terpadu belum diterima. R5 menjadi 65%.
+
+### R6 — direct provider callsite map yang telah dibuktikan
+
+Pada source #454:
+- Chat/compression: `ChatRequestFactory.createContext()` menyelesaikan provider melalui `Model.findProvider(settings.providers)`; `createAgent()` dan compression membungkus text requests melalui `UsageRecorder` dan mengambil adapter dari `ProviderManager`.
+- Translation: `TranslationHandler` menyelesaikan model CHAT/provider, membungkus text request dengan `UsageRecorder`, dan memiliki jalur streaming biasa serta Qwen MT non-streaming.
+- OCR: `OcrTransformer` menyelesaikan model CHAT, mengambil adapter dari `ProviderManager`, memvalidasi input IMAGE, mencatat text usage, dan meneruskan `CancellationException`.
+- Knowledge embedding: `KnowledgeEmbeddingService` memvalidasi model EMBEDDING dan capability `EMBEDDING_GENERATION`; jalur generate embedding langsung memanggil adapter. Saat ini pemilihan provider embedding dibatasi ke OpenAI-compatible; tidak ada usage wrapper setara text `UsageRecorder`.
+- Media Generation berada pada provider manager terpisah di modul `mediagen`.
+
+Ini memperjelas callsite yang sudah diperiksa, tetapi belum merupakan repository-wide call graph lengkap. Belum ada satu router generik yang menyatukan resolusi provider/model, capability/modality, request mode/endpoint, fallback policy, dan usage attribution untuk semua callsite. Tidak ada fallback lintas-provider otomatis yang dibuktikan. R6 tetap 50%.
+
+### R7 — collision lintas server: risiko source terkonfirmasi
+
+Pada source #454:
+- `McpManager.getAllAvailableTools()` mengembalikan semua tool aktif sebagai tuple server ID, nama tampilan server, dan tool.
+- `ChatToolFactory` membentuk nama tool sebagai `mcp__{serverName}__{tool.name}`; validasi yang ada memeriksa karakter nama server, bukan keunikan nama tool gabungan.
+- `McpCommonOptions.name` tidak memiliki constraint unik pada model konfigurasi. UI edit hanya memvalidasi nama tidak kosong/karakter valid; import JSON menyaring duplikasi nama pada jalur import, tetapi itu bukan invariant seluruh konfigurasi.
+- `AgentLoop.findTool(name)` memakai `request.tools.find`, sehingga nama gabungan yang sama memilih kecocokan pertama.
+
+**Inferensi terikat bukti:** jika dua server aktif memiliki nama tampilan sama dan mengekspos nama tool yang sama, nama tool yang dikirim ke model bertabrakan dan resolver memilih entri pertama; identitas server kedua tidak dapat dipilih secara eksplisit dari nama tool tersebut. Belum ditemukan tes collision atau resolver collision. Ini gap penerimaan R7 yang terkonfirmasi pada jalur source, bukan bukti bahwa konfigurasi pemilik saat ini benar-benar mengalami duplikasi. Tidak ada patch dibuat karena perubahan identitas tool dapat memengaruhi pemulihan tool call yang tersimpan; perlu desain kompatibilitas dan tes sebelum perbaikan.
+
+A2A: recursive tree source #454 berisi 2.392 entri dan tidak memuat path A2A/Agent-to-Agent. Ini bukti tidak ditemukannya path bernama demikian, bukan bukti formal ketiadaan semua implementasi/protokol. MCP OAuth tetap CLOSED / LOCKED.
+
+### R8 — keputusan kebutuhan produk sebelum implementasi
+
+ROADMAP mendefinisikan R8 sebagai Workflow Engine generik untuk kemampuan produk multi-langkah, tetapi belum menetapkan use case pengguna, trigger, jenis langkah, kontrak input/output, persetujuan manusia, persistensi, recovery, atau kriteria keberhasilan produk yang spesifik. Source tree #454 tidak menunjukkan implementasi produk workflow generik; AgentLoop dan GitHub Actions tidak memenuhi definisi tersebut.
+
+**Keputusan engineering:** belum ada dasar cukup untuk mengimplementasikan R8. Pertahankan NOT VERIFIED dan jangan menambah kode/backlog sampai CHIEF menetapkan kebutuhan pengguna yang hendak diselesaikan serta contoh workflow produk yang harus didukung.
+
+### Batas R2 dan R3
+
+- R2: ROADMAP menyebut backup/restore dan portabilitas data, tetapi tidak mendefinisikan acceptance khusus untuk transfer/dekripsi Keystore lintas-perangkat. Jangan menambahkan cross-device Keystore sebagai unit atau blocker tanpa keputusan scope CHIEF.
+- R3: scope isolation telah memiliki unit/SQL tests dan repository instrumentation pada CI; Build #454 tetap menggunakan API 28 x86 + ARMv7 translation untuk instrumentation. Tidak ada bukti native ARMv7/API 27 fisik untuk scope isolation. Tes host SQLite bukan bukti device runtime. Jangan menaikkan unit tersebut menjadi penerimaan native API 27.
+
+### Pengukuran setelah bukti baru
+
+- R1 65%, R2 75%, R3 70%, **R4 65%**, **R5 65%**, R6 50%, R7 50%, R8 6.25%.
+- **Indeks progres R1–R8: 55.78%** (rata-rata sederhana delapan workstream). Perubahan dari 54.53% menjadi 55.78% hanya berasal dari dua unit yang mendapat bukti baru: R4 citation source chain (25% → 50%) dan R5 session persistence/recovery tests (50% → 75%).
+- 0/8 workstream DONE/CLOSED. Indeks ini tetap evidence progress, bukan product readiness.
+- CLOSED/LOCKED tidak dibuka. Tidak ada source patch, tes baru, workflow run, build, atau APK baru.
