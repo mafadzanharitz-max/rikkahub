@@ -5,8 +5,8 @@
 **Target:** Android minimum API 27, ARMv7 `armeabi-v7a`  
 **Audit repository:** 2026-12-11  
 **Source revision audit historis (2026-12-09):** `50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334`  
-**Source/test revision terbaru yang divalidasi CI Release (Build #449, 2026-12-11):** `609e9fed800f39de1e9bcc43c97eabf7e73bd7d8`  
-**HEAD branch live saat checkpoint ini:** `609e9fed800f39de1e9bcc43c97eabf7e73bd7d8`
+**Source/test revision terbaru yang divalidasi CI Release (Build #454, 2026-12-11):** `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`  
+**HEAD branch live terverifikasi (2026-12-11):** `9fc2957cbb1f54eaf677b42fcfb0876ea9fc6222`
 
 Dokumen ini adalah satu-satunya daftar ruang lingkup RikkaHub ARMv7. **Jumlah jalur resmi selalu tepat delapan.** Tidak ada sub-jalur, child task, pecahan milestone, atau backlog teknis paralel. Temuan teknis menjadi bukti untuk status jalur induknya, bukan pekerjaan baru yang ditambahkan ke daftar.
 
@@ -191,3 +191,16 @@ Jangan mencoret jalur induk sebelum seluruh kriteria jalur tersebut terpenuhi. J
 - Debug unit-test diagnostics: 776 tests, 0 failures, 0 errors, 1 skipped.
 - Release artifact `16534299441` created and signature/ELF validation steps passed. Test-only change: no installation required.
 - R2/R3 remain IN PROGRESS; full acceptance and physical-device/API 27 evidence are not implied. See `docs/engineering/roadmap-handoff.md` for the complete evidence and limits.
+
+
+### 2026-12-11 — Verifikasi branch pointer dan traceability R2/R3
+
+- **Ref live:** GitHub ref API mengembalikan `refs/heads/armv7/mainline` → `9fc2957cbb1f54eaf677b42fcfb0876ea9fc6222`. Ini adalah verifikasi langsung pointer branch, bukan inferensi dari compare.
+- **Relasi source dan dokumen:** compare `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf...armv7/mainline` menghasilkan ahead 2 / behind 0. Dua perubahan sesudah source Build #454 hanya menyentuh `docs/engineering/ROADMAP.md` dan `docs/engineering/roadmap-handoff.md`; tidak ada source/test code yang berubah.
+- **R3 scope SQL:** `scripts/ci/test_knowledge_scope_sql.py` menjalankan 7 test isolasi workspace/global/conversation, chat-file existence, dan status INDEXED. Ketujuh test lulus pada langkah CI “Test Knowledge FTS workspace scope SQL” Build #454. `KnowledgeScopeKeyTest` 5/5 dan `KnowledgeWorkspaceLifecycleTest` 10/10 juga lulus dalam Debug unit tests. Ini mengoreksi audit sebelumnya yang menyebut seluruh matriks scope kosong. Bukti SQL host tidak sama dengan pengujian native ARMv7/API 27.
+- **R3 retrieval:** `KnowledgeGlobalRevisionTest` 9/9 lulus dalam instrumentation Build #454, termasuk semantic retrieval dan hybrid lexical+semantic. `KnowledgeRepositoryReconcileTest` 4/4 juga lulus. Scope SQL telah memiliki bukti positif/negatif; penerimaan keseluruhan R3 tetap IN PROGRESS.
+- **R2 migrasi 15→16:** `Migration_15_16_RoomTest.preservesUnreadableRowsWhenToolNodesAreMerged` lulus 1/1 pada Debug unit test Build #454. Host migration SQL test juga lulus pada langkah CI “Test Knowledge database migrations on host SQLite”.
+- **R2 preservasi percakapan:** `UnreadableMessageNodePreservationTest` 9/9 dan `ConversationRepositoryRoomTest` 2/2 lulus pada Debug unit tests Build #454, source `b6a1d188`. Bukti lama #436 bukan satu-satunya bukti lagi.
+- **R2 backup/restore:** instrumentation Build #454 mengonfirmasi `BackupManagerTest` 12/12 dan `DatabaseBackupTest` 3/3 lulus. Tes sukses mencakup standalone database, staging restore, dan apply pada jalur legacy; tes penolakan mencakup schema tidak didukung, password salah, dan ciphertext tampering tanpa menerbitkan staging. Belum ditemukan tes kegagalan saat apply/promotion staging berlangsung; jangan menyamakan cakupan itu dengan tes kegagalan staging.
+- **Portabilitas:** bukti yang tersedia mencakup database, FTS, settings, file media, backup dan restore. ROADMAP tidak mendefinisikan acceptance terpisah untuk transfer lintas-perangkat atau pemulihan dekripsi Keystore lintas-perangkat. Ciphertext `v1:` yang tetap tersimpan tidak membuktikan dekripsi lintas-perangkat. Tidak ada scope baru yang ditambahkan.
+- **Status:** R2 dan R3 tetap IN PROGRESS. Matriks bukti yang diminta telah diisi pada area yang dapat ditelusuri; gap apply/promotion restore dan batas penerimaan perangkat/API 27 tetap dicatat. Progress R1–R8 belum dihitung ulang karena audit seluruh kriteria delapan jalur belum dilakukan.
