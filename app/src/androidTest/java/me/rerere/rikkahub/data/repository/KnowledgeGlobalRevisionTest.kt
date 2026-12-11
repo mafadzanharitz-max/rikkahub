@@ -74,6 +74,9 @@ class KnowledgeGlobalRevisionTest {
             embeddingDimension = 2,
         )
         database.knowledgeChunkDao().insertAll(listOf(aligned, orthogonal))
+        val stored = database.knowledgeChunkDao().getBySource(indexed.id).associateBy { it.id }
+        assertEquals(1f, cosineSimilarity(floatArrayOf(1f, 0f), decodeKnowledgeEmbedding(stored.getValue("chunk-aligned").embedding!!)!! )!!, 0.0001f)
+        assertEquals(0f, cosineSimilarity(floatArrayOf(1f, 0f), decodeKnowledgeEmbedding(stored.getValue("chunk-orthogonal").embedding!!)!! )!!, 0.0001f)
         listOf(aligned, orthogonal).forEach { item ->
             database.openHelper.writableDatabase.execSQL(
                 "INSERT INTO knowledge_chunks_fts(content, chunk_id, source_id) VALUES (?, ?, ?)",
@@ -102,6 +105,9 @@ class KnowledgeGlobalRevisionTest {
             embeddingDimension = 2,
         )
         database.knowledgeChunkDao().insertAll(listOf(lexical, semantic))
+        assertEquals(1, ftsMatchCount("needle"))
+        val storedSemantic = database.knowledgeChunkDao().getBySource(indexed.id).single { it.id == "chunk-semantic" }
+        assertEquals(1f, cosineSimilarity(floatArrayOf(1f, 0f), decodeKnowledgeEmbedding(storedSemantic.embedding!!)!! )!!, 0.0001f)
         listOf(lexical, semantic).forEach { item ->
             database.openHelper.writableDatabase.execSQL(
                 "INSERT INTO knowledge_chunks_fts(content, chunk_id, source_id) VALUES (?, ?, ?)",
@@ -321,6 +327,22 @@ class KnowledgeGlobalRevisionTest {
         charEnd = content.length,
         tokenEstimate = content.length,
     )
+
+    private fun ftsMatchCount(query: String): Int {
+        val db = database.openHelper.writableDatabase
+        val matchQuery = db.query("SELECT simple_query(?)", arrayOf(query)).use {
+            check(it.moveToFirst())
+            it.getString(0).orEmpty()
+        }
+        if (matchQuery.isBlank()) return 0
+        return db.query(
+            "SELECT COUNT(*) FROM knowledge_chunks_fts WHERE knowledge_chunks_fts MATCH ?",
+            arrayOf(matchQuery),
+        ).use {
+            check(it.moveToFirst())
+            it.getInt(0)
+        }
+    }
 
     private fun ftsRowCount(sourceId: String): Int =
         database.openHelper.writableDatabase.query(
