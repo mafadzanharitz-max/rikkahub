@@ -1952,3 +1952,38 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - `ROADMAP.md` records this evidence map and retains existing R1–R7 IN PROGRESS / R8 NOT VERIFIED statuses. No source patch, new test, workflow run, or scope expansion was made.
 - Progress remains BELUM DIHITUNG until all eight workstreams' acceptance units can be decomposed objectively. Do not derive progress from test count.
 - The ROADMAP sync was committed as `efbafe422cc04774cdb1a2bfb133ebc8a517c9ef` (`[skip ci]`). The live branch pointer must be re-read after this handoff update.
+
+
+## 2026-12-11 checkpoint — live HEAD correction and R1–R8 acceptance mapping
+
+**Repository**
+- Branch: `armv7/mainline`.
+- Live HEAD after the ROADMAP correction commit: `0c6fb78ea03b4bc8a0c1da215b0ac1c4addabe41`.
+- The branch pointer immediately before that docs-only commit was verified as `0615bbd9bce115e3f3a0f2368032bc10c129c554`.
+- Source/test baseline remains Build #454 commit `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`; it is not the documentation HEAD.
+- GitHub API does not expose the local working tree; local clean/dirty state remains UNKNOWN.
+
+**Documentation changes**
+- `docs/engineering/ROADMAP.md` header corrected from stale snapshot `3a73e24de4f24c64f2225dc042b0efca92ec0ee0` to verified live pointer `0615bbd9bce115e3f3a0f2368032bc10c129c554` (the pointer immediately before the correction commit).
+- Added an equal-weight, measurement-only decomposition of the existing acceptance scope into independent units for R1–R8, including evidence levels and limitations.
+- Recorded per-workstream progress and the overall index; no workstream, subtrack, or product scope was added.
+- Five owner-accepted CLOSED/LOCKED groups remain unchanged. MCP OAuth and Multi-Search Engine Build #287 acceptance were not reopened.
+
+**Acceptance mapping and measurement (2026-12-11)**
+- R1: 5 units — target identity/config; Release/signing/artifact; ELF/ARMv7 CI; latest-source native API 27 runtime; latest-source install-over/data preservation.
+- R2: 5 units — migration integrity; conversation/node preservation; DB/index/DAO behavior; backup archive/snapshot; restore/rollback/credential protection.
+- R3: 5 units — ingestion/chunk/embedding; scope isolation; revision/reconciliation/lifecycle; lexical retrieval; semantic/hybrid retrieval.
+- R4: 5 units — local conversation search; external provider search; aggregation/ranking; citation creation/export; citation tap/navigation/provenance E2E.
+- R5: 5 units — AgentLoop lifecycle; permission/approval/resumption; cancellation/retry; persistence/recovery; execution-surface integration.
+- R6: 5 units — provider/model resolution; capability/modality; request-mode/endpoint routing; cross-provider fallback policy; usage attribution.
+- R7: 5 units — MCP schema/transport/session; discovery/trust/approval; non-OAuth policy; A2A implementation evidence; cross-server tool-name collision.
+- R8: 4 units — product Workflow Engine presence investigation; multi-step orchestration; workflow state persistence/resumption; product integration/acceptance.
+- Unit weights are equal within each workstream; workstream weights are equal in the overall index. Evidence levels are 0/25/50/75/100 under ROADMAP methodology.
+- Result: R1 65%, R2 75%, R3 70%, R4 60%, R5 60%, R6 50%, R7 50%, R8 6.25%; overall index 54.53%. 0/8 workstreams are DONE/CLOSED. The index is not product readiness or code-completion percentage.
+- Important limits: API 28 x86 with ARMv7 translation is not native API 27/ARMv7 evidence. Build #436 physical install-over evidence is not reassigned to Build #454. R8 remains NOT VERIFIED; no Workflow Engine product implementation was identified. MCP OAuth remains CLOSED/LOCKED.
+
+**Validation and disposition**
+- Documentation-only change. No application source, tests, workflows, signing configuration, secrets, or APK artifacts changed or were run.
+- No APK needs to be installed: **TIDAK ADA APK YANG PERLU DIPASANG**.
+- No Samsung/Termux build, compile, dependency installation, or heavy test activity requested or performed.
+- Next: refine evidence links only where current source/CI records support it; investigate remaining gaps within existing R1–R8 scope. Do not infer missing functionality or add implementation without concrete product need and acceptance evidence.
