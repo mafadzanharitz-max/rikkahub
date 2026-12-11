@@ -1866,3 +1866,42 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Continue R2 by determining the safest remote way to compile and execute the existing app Android instrumentation tests, especially `BackupManagerTest`; inspect current CI/Gradle support before adding emulator infrastructure or increasing CI cost.
 - Do not modify database/backup source without a reproduced defect or a test failure. No Samsung/Termux work is required.
 - The two documentation pushes unexpectedly triggered Release workflow runs #441 (`48579588886`, in progress at checkpoint) and #442 (`48579852331`, pending at checkpoint), because the push trigger has no path filter. The connected GitHub actions do not expose a cancellation operation, so these runs could not be stopped from this session. For this correction-only commit, `[skip ci]` is used to avoid a third unnecessary run. This does not change the workflow trigger or its required code-validation behavior.
+
+
+## 2026-12-11 checkpoint — Build #449 R2/R3 instrumentation evidence
+
+**Repository state**
+- Official branch: `armv7/mainline`.
+- Source/test commit validated by Build #449: `609e9fed800f39de1e9bcc43c97eabf7e73bd7d8`.
+- Build #449 run `48732060074` completed with conclusion `success`.
+- Following evidence reconciliation, ROADMAP update commit: `83ea3747636ec3f0a72464a5d4b620534dadd791`.
+- Working tree state is not applicable/observable through the GitHub API; no local checkout is available in this session.
+
+**R2 — database**
+- Downloaded and inspected diagnostics artifact `16496210841`.
+- Android API 28 x86 emulator with ARMv7 translation produced 48/48 instrumentation tests, 0 failures, 0 errors, 0 skipped.
+- Suites: UsageRecordDAO 1/1; MessageFtsManager 3/3; Migration_11_12 7/7; Migration_30_31 1/1; Migration_32_33 2/2; KnowledgeGlobalRevision 7/7; KnowledgeRepositoryReconcile 4/4; MediaCreationRepository 7/7; BackupManager 12/12; DatabaseBackup 3/3; ExampleInstrumented 1/1.
+- Backup/restore test coverage includes FTS5, encrypted archive, restore staging, database reopening via AppDatabaseFactory, and SSH credential Keystore ciphertext prefix.
+- This supersedes Build #447's 47/47 result. R2 remains IN PROGRESS; passing these tests is not blanket acceptance of every database criterion.
+
+**R3 — Knowledge & RAG**
+- `KnowledgeGlobalRevisionTest` passed 7/7.
+- The new `lexicalSearchUsesProductionSimpleTokenizerAndReturnsSnippet` test passed. It invokes production repository lexical search on the Android runtime and verifies matching chunk/source/content plus nonblank snippet.
+- `KnowledgeRepositoryReconcileTest` passed 4/4.
+- Boundary: emulator is API 28 x86 with ARMv7 translation, not native physical ARMv7 and not API 27. Hybrid/vector retrieval and overall R3 acceptance remain unproven. R3 remains IN PROGRESS.
+
+**Release and artifact**
+- Release artifact ID `16495677223`, name `RikkaHub-3.3.0-ARMv7a-release`, 15,308,458 bytes, expires 2026-12-14.
+- Diagnostics artifact ID `16496210841`, 789,545 bytes, SHA-256 `e4c87ce5bfc303d5033744ea2e25ad230f96d717290ba113281b9b0d4b19342a`, expires 2026-12-18.
+- Release APK creation, ELF validation, optimized APK audit, APK Signature Scheme v2 and permanent certificate verification, and artifact upload all succeeded.
+- No device installation is required for this test-only change.
+
+**Documentation**
+- ROADMAP was updated to point to Build #449/source HEAD and record the new R2/R3 evidence and its limits.
+- This handoff entry records the checkpoint only; it does not create new scope or a new workstream.
+- Both documentation commits use `[skip ci]` because no application code or build configuration changed; no extra Release workflow was requested.
+
+**Next**
+- Continue against the existing eight ROADMAP workstreams only. Do not infer R2/R3 closure from these tests.
+- Map current acceptance criteria to objective measurable units before recalculating progress.
+- No Samsung/Termux build, compile, or heavy test activity.
