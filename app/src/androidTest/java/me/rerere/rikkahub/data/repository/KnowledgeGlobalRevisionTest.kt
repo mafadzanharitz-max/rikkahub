@@ -58,6 +58,63 @@ class KnowledgeGlobalRevisionTest {
     }
 
     @Test
+    fun semanticSearchRanksChunksUsingStoredProductionEmbeddings() = runBlocking {
+        val indexed = source("semantic-search-hash")
+        database.knowledgeSourceDao().upsert(indexed)
+        val aligned = chunk("chunk-aligned", indexed.id, "semantic target passage").copy(
+            embedding = encodeKnowledgeEmbedding(listOf(1f, 0f)),
+            embeddingModelKey = "test-model",
+            embeddingDimension = 2,
+        )
+        val orthogonal = chunk("chunk-orthogonal", indexed.id, "unrelated passage").copy(
+            embedding = encodeKnowledgeEmbedding(listOf(0f, 1f)),
+            embeddingModelKey = "test-model",
+            embeddingDimension = 2,
+        )
+        database.knowledgeChunkDao().insertAll(listOf(aligned, orthogonal))
+        listOf(aligned, orthogonal).forEach { item ->
+            database.openHelper.writableDatabase.execSQL(
+                "INSERT INTO knowledge_chunks_fts(content, chunk_id, source_id) VALUES (?, ?, ?)",
+                arrayOf(item.content, item.id, item.sourceId),
+            )
+        }
+        val semanticRepository = KnowledgeRepository(database, context) {
+            KnowledgeQueryVector("test-model", floatArrayOf(1f, 0f))
+        }
+
+        val results = semanticRepository.searchGuarded("no lexical overlap", limit = 4)
+
+        assertEquals("chunk-aligned", results.first().chunkId)
+        assertEquals(setOf("chunk-aligned", "chunk-orthogonal"), results.map { it.chunkId }.toSet())
+    }
+
+    @Test
+    fun hybridSearchIncludesIndependentLexicalAndSemanticMatches() = runBlocking {
+        val indexed = source("hybrid-search-hash")
+        database.knowledgeSourceDao().upsert(indexed)
+        val lexical = chunk("chunk-lexical", indexed.id, "needle appears in this lexical passage")
+        val semantic = chunk("chunk-semantic", indexed.id, "semantic-only passage").copy(
+            embedding = encodeKnowledgeEmbedding(listOf(1f, 0f)),
+            embeddingModelKey = "test-model",
+            embeddingDimension = 2,
+        )
+        database.knowledgeChunkDao().insertAll(listOf(lexical, semantic))
+        listOf(lexical, semantic).forEach { item ->
+            database.openHelper.writableDatabase.execSQL(
+                "INSERT INTO knowledge_chunks_fts(content, chunk_id, source_id) VALUES (?, ?, ?)",
+                arrayOf(item.content, item.id, item.sourceId),
+            )
+        }
+        val hybridRepository = KnowledgeRepository(database, context) {
+            KnowledgeQueryVector("test-model", floatArrayOf(1f, 0f))
+        }
+
+        val results = hybridRepository.searchGuarded("needle", limit = 4)
+
+        assertEquals(setOf("chunk-lexical", "chunk-semantic"), results.map { it.chunkId }.toSet())
+    }
+
+    @Test
     fun failedRefreshPreservesPreviousIndexedRevisionAndFtsRows() = runBlocking {
         val previous = source("old-hash")
         seedIndexed(previous, "old indexed content")
