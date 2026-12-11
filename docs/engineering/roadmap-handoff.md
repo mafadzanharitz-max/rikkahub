@@ -1905,3 +1905,26 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Continue against the existing eight ROADMAP workstreams only. Do not infer R2/R3 closure from these tests.
 - Map current acceptance criteria to objective measurable units before recalculating progress.
 - No Samsung/Termux build, compile, or heavy test activity.
+
+
+## 2026-12-11 checkpoint — Build #454 R2/R3 instrumentation
+
+**Repository and workflow evidence**
+- Official branch: `armv7/mainline`; source HEAD validated: `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`.
+- Commit `test: seed hybrid FTS fixture before asserting [r2-instrumentation]` changes only `KnowledgeGlobalRevisionTest.kt`; it moves the FTS precondition assertion after direct FTS fixture insertion. No production algorithm was changed.
+- Workflow #454 run `48806750367` completed SUCCESS. All 61 job steps completed successfully, including app Android instrumentation, Release APK creation, ARMv7 ELF validation, optimized APK verification, v2 signature/permanent certificate checks, and artifact upload.
+- Downloaded and inspected diagnostics artifact `16533723560`. Android instrumentation XML reports 50/50 tests, 0 failures, 0 errors, 0 skipped on API 28 x86 emulator with ARMv7 translation. This is not native physical ARMv7 or API 27 evidence.
+- `KnowledgeGlobalRevisionTest` passed 9/9, including `semanticSearchRanksChunksUsingStoredProductionEmbeddings` and `hybridSearchIncludesIndependentLexicalAndSemanticMatches`. The previous #453 hybrid failure was a test-fixture ordering issue; this run verifies the corrected fixture and the production retrieval paths exercised by these tests.
+- Debug unit-test XML across the downloaded diagnostics artifact reports 776 tests, 0 failures, 0 errors, 1 skipped. This total is separate from the 50 Android instrumentation tests.
+
+**Release artifact**
+- Artifact ID `16534299441`, `RikkaHub-3.3.0-ARMv7a-release`, 15,307,291 bytes; expires 2026-12-14.
+- Archive SHA-256: `ffa054cfaf586167041129c1992821c06df9628d3c4bbee0fecc87725bbf13ae` (archive digest, not APK digest).
+- No device installation is required for this test-only change. No Samsung/Termux activity occurred.
+
+**Disposition and limits**
+- R2 and R3 remain IN PROGRESS; this test pass is additional evidence, not full workstream acceptance.
+- R3 now has direct passing evidence for lexical, semantic, and hybrid production repository retrieval paths on the stated emulator environment. Broader acceptance criteria remain outstanding.
+- R8 remains NOT VERIFIED. Other workstream statuses are unchanged pending a full criteria-based remeasurement.
+- Working tree state is not exposed by the GitHub API and remains unknown.
+- Routine progress percentages are not recalculated here; criteria must first be decomposed into equal-weight acceptance units as required by the project methodology.
