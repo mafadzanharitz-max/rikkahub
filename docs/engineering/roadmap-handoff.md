@@ -1987,3 +1987,36 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No APK needs to be installed: **TIDAK ADA APK YANG PERLU DIPASANG**.
 - No Samsung/Termux build, compile, dependency installation, or heavy test activity requested or performed.
 - Next: refine evidence links only where current source/CI records support it; investigate remaining gaps within existing R1–R8 scope. Do not infer missing functionality or add implementation without concrete product need and acceptance evidence.
+
+
+## 2026-12-11 checkpoint — evidence strengthening R1/R4/R5/R6/R7/R8
+
+**Repository/source**
+- Branch: `armv7/mainline`.
+- HEAD after ROADMAP evidence update: `6014ded7aa10ec27304d59b6b6e24abaee991d3e`.
+- Source/test baseline: Build #454 `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`.
+- Build #454 workflow `48806750367` is SUCCESS; job `build-armv7a` and all 61 steps succeeded. Unit-test step, API 28 instrumentation, Release APK, ELF validation, signature/certificate checks, artifact upload, and signing cleanup succeeded.
+- Local working-tree state remains UNKNOWN via GitHub API.
+
+**Newly verified source/test evidence**
+- **R1:** `app/build.gradle.kts` on #454 confirms package `me.rerere.rikkahub`, minSdk 27, ABI `armeabi-v7a`, versionCode 197, versionName 3.3.0. CI instrumentation explicitly uses API 28 x86 with ARMv7 translation. No native API 27/ARMv7 device evidence on #454; physical install-over evidence remains #436 only.
+- **R4:** `SearchTools` adds six-character result IDs while preserving source URLs; Markdown citation parsing recognizes `[citation,domain](id)`; `ChatMessage` resolves the clicked ID against executed `search_web` output and opens the matching URL. URL citation annotations also render and export separately. No one test proves provider → tool → conversation → markdown → tap → navigation/provenance as a complete E2E chain. Citation tap implementation unit moved 25% → 50%.
+- **R5:** `ChatVM` forwards approval to `ChatService`; ChatService updates approval state, flushes session state, and resumes generation only when pending approvals are resolved. `ConversationSession` serializes flushes and persists partial output on failed/cancelled generation. `ConversationSessionTest` includes failed-stream partial persistence and cancelled-generation persistence; Build #454 app unit-test task passed. Persistence/recovery unit moved 50% → 75%. Whole-surface E2E remains outstanding. Phone Use requires API 30+, not API 27.
+- **R6:** inspected direct paths include ChatRequestFactory chat/compression, TranslationHandler (streaming and Qwen MT non-streaming), OcrTransformer (IMAGE preflight + cancellation propagation), and KnowledgeEmbeddingService (EMBEDDING capability, direct embedding calls, OpenAI-compatible selection). Knowledge embedding is not wrapped by the text UsageRecorder. Repository-wide direct-call graph remains incomplete; no generic unified router or automatic cross-provider fallback is established.
+- **R7:** `McpManager` enumerates active server tools with display names; `ChatToolFactory` constructs `mcp__{serverName}__{tool.name}` and does not enforce uniqueness of the combined name; MCP config model has no unique-name invariant; edit UI validates characters/nonblank, while JSON import filters duplicate server names only during import. `AgentLoop.findTool` returns the first matching tool. **Conditional collision risk confirmed:** two active servers with the same display name and same remote tool name collide; actual owner configuration collision is UNKNOWN. No resolver/test found. No patch was made because renaming persisted tool identities could affect pending approval/resumption compatibility. A2A path absent from the 2,392-entry recursive tree, but this is not conclusive proof of protocol absence. MCP OAuth stays CLOSED/LOCKED.
+- **R8:** ROADMAP's product definition is generic multi-step Workflow Engine; no concrete user use case/acceptance semantics (trigger, steps, I/O, human approval, persistence/recovery, success criteria) are defined. No product workflow implementation identified in source #454. Keep NOT VERIFIED; no implementation until CHIEF decides the product need.
+- **R2:** no explicit ROADMAP acceptance for cross-device Keystore transfer/decryption; do not add scope.
+- **R3:** scope/SQL/repository tests exist, but API 28 x86 translation is not native API 27/ARMv7 device evidence.
+
+**Progress remeasurement**
+- R1 65%, R2 75%, R3 70%, R4 65%, R5 65%, R6 50%, R7 50%, R8 6.25%.
+- Overall index: **55.78%**, up from 54.53%. Only R4 citation-chain implementation (25→50) and R5 session persistence/recovery (50→75) changed because of newly verified evidence.
+- 0/8 workstreams DONE/CLOSED. The index remains evidence progress, not product readiness.
+- No CLOSED/LOCKED acceptance reopened.
+
+**Changes and validation**
+- ROADMAP documentation commit: `6014ded7aa10ec27304d59b6b6e24abaee991d3e` (`[skip ci]`).
+- Handoff is being synchronized in the following documentation-only commit.
+- No source patch, new test, workflow run, build, signing change, or APK artifact.
+- APK status: **TIDAK ADA APK YANG PERLU DIPASANG**.
+- No Samsung/Termux build, compile, dependency installation, or heavy test activity.
