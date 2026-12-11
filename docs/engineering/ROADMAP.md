@@ -6,7 +6,7 @@
 **Audit repository:** 2026-12-11  
 **Source revision audit historis (2026-12-09):** `50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334`  
 **Source/test revision terbaru yang divalidasi CI Release (Build #454, 2026-12-11):** `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`  
-**HEAD branch live terverifikasi (2026-12-11):** `9fc2957cbb1f54eaf677b42fcfb0876ea9fc6222`
+**HEAD branch terverifikasi sebelum pembaruan dokumen checkpoint ini (2026-12-11):** `9fc2957cbb1f54eaf677b42fcfb0876ea9fc6222`
 
 Dokumen ini adalah satu-satunya daftar ruang lingkup RikkaHub ARMv7. **Jumlah jalur resmi selalu tepat delapan.** Tidak ada sub-jalur, child task, pecahan milestone, atau backlog teknis paralel. Temuan teknis menjadi bukti untuk status jalur induknya, bukan pekerjaan baru yang ditambahkan ke daftar.
 
@@ -204,3 +204,5 @@ Jangan mencoret jalur induk sebelum seluruh kriteria jalur tersebut terpenuhi. J
 - **R2 backup/restore:** instrumentation Build #454 mengonfirmasi `BackupManagerTest` 12/12 dan `DatabaseBackupTest` 3/3 lulus. Tes sukses mencakup standalone database, staging restore, dan apply pada jalur legacy; tes penolakan mencakup schema tidak didukung, password salah, dan ciphertext tampering tanpa menerbitkan staging. Belum ditemukan tes kegagalan saat apply/promotion staging berlangsung; jangan menyamakan cakupan itu dengan tes kegagalan staging.
 - **Portabilitas:** bukti yang tersedia mencakup database, FTS, settings, file media, backup dan restore. ROADMAP tidak mendefinisikan acceptance terpisah untuk transfer lintas-perangkat atau pemulihan dekripsi Keystore lintas-perangkat. Ciphertext `v1:` yang tetap tersimpan tidak membuktikan dekripsi lintas-perangkat. Tidak ada scope baru yang ditambahkan.
 - **Status:** R2 dan R3 tetap IN PROGRESS. Matriks bukti yang diminta telah diisi pada area yang dapat ditelusuri; gap apply/promotion restore dan batas penerimaan perangkat/API 27 tetap dicatat. Progress R1–R8 belum dihitung ulang karena audit seluruh kriteria delapan jalur belum dilakukan.
+
+- Catatan traceability dan koreksi header ini ditulis pada dokumentasi-only commit `c63b3f45d183a43ec2a9b19ed4e3dc20eec52d98` (`[skip ci]`); pointer branch setelah commit dokumentasi tersebut diverifikasi terpisah.
