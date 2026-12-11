@@ -182,3 +182,12 @@ Jangan mencoret jalur induk sebelum seluruh kriteria jalur tersebut terpenuhi. J
 - Custom `baseUrl` tidak dikenai allowlist Google, karena gateway dapat memiliki katalog kompatibilitas sendiri. Mode GenerateContent juga tidak difilter.
 - Regression tests ditambahkan untuk model yang diizinkan/ditolak dan batas penerapan filter. Daftar allowlist harus dipelihara mengikuti dokumentasi resmi Google.
 - Source/test commit: `2640e2dedf0e01cd5e27a6f12ee5ff9ec012881e`. Tes belum dieksekusi; belum ada workflow atau Release APK.
+
+### 2026-12-11 — Build #454 R2/R3 validation
+
+- Source HEAD: `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`; workflow #454 (`48806750367`) SUCCESS.
+- Android instrumentation diagnostics: 50/50 passed, 0 failures/errors/skips on API 28 x86 with ARMv7 translation (not native physical ARMv7/API 27).
+- `KnowledgeGlobalRevisionTest`: 9/9 passed, including production semantic retrieval and hybrid lexical+semantic retrieval. This resolves the #453 fixture-ordering test failure; no production algorithm change was made in #454.
+- Debug unit-test diagnostics: 776 tests, 0 failures, 0 errors, 1 skipped.
+- Release artifact `16534299441` created and signature/ELF validation steps passed. Test-only change: no installation required.
+- R2/R3 remain IN PROGRESS; full acceptance and physical-device/API 27 evidence are not implied. See `docs/engineering/roadmap-handoff.md` for the complete evidence and limits.
