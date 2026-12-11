@@ -253,6 +253,11 @@ jobs:
           EMULATOR="$ANDROID_HOME/emulator/emulator"
           "$SDKMANAGER" --install "platforms;android-28" "system-images;android-28;google_apis;x86" "emulator"
           echo "no" | "$AVDMANAGER" create avd --force --name r2-api28 --package "system-images;android-28;google_apis;x86" --device "pixel_2"
+          # GitHub-hosted Linux runners expose KVM, but /dev/kvm is not readable by default.
+          # Apply GitHub's documented udev rule before checking emulator acceleration.
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
           "$EMULATOR" -accel-check
           "$EMULATOR" -avd r2-api28 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel auto -no-snapshot -wipe-data > "$RUNNER_TEMP/r2-emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/r2-emulator.pid"
