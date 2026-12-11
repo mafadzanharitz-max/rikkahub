@@ -1928,3 +1928,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - R8 remains NOT VERIFIED. Other workstream statuses are unchanged pending a full criteria-based remeasurement.
 - Working tree state is not exposed by the GitHub API and remains unknown.
 - Routine progress percentages are not recalculated here; criteria must first be decomposed into equal-weight acceptance units as required by the project methodology.
+
+
+## 2026-12-11 checkpoint — branch pointer correction and R1/R4–R8 audit start
+
+- Live ref `refs/heads/armv7/mainline` was read directly from GitHub and returned `3faf67aa4e38a68a5cc4451dacad4d16ce602a81`. This supersedes the earlier `9fc2957c` snapshot; later documentation-only commits had moved the branch.
+- ROADMAP header synchronized to the verified pre-update HEAD `3faf67aa`; source/test baseline remains Build #454 `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`.
+- ROADMAP audit note now distinguishes documentation HEAD from tested source HEAD and retains the API 28 x86/ARMv7-translation limitation.
+- The recursive tree at the branch snapshot contained 2,392 entries and was not truncated. Test inventory includes search module tests, AgentLoop tests, provider/model tests, MCP tests, workspace tests, Phone Use/Skills tools, and related modules. Presence is not proof of execution or complete acceptance.
+- `final-acceptance-lock.md` confirms five owner-accepted groups remain CLOSED/LOCKED: SIWC authentication/inference, SIWC refresh/revocation, MCP OAuth, RootFS recovery, and accepted security/integrity audit. Do not reopen them absent the documented exception.
+- Audit R1 and R4–R8 is beginning against the existing ROADMAP criteria and Build #454 diagnostics. No source changes or new tests have been made in this checkpoint.
+- GitHub ref after the ROADMAP update must be re-read before final checkpoint; working-tree state remains unavailable through GitHub API.
