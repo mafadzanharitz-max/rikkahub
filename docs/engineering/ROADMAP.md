@@ -6,7 +6,7 @@
 **Audit repository:** 2026-12-11  
 **Source revision audit historis (2026-12-09):** `50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334`  
 **Source/test revision terbaru yang divalidasi CI Release (Build #454, 2026-12-11):** `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`  
-**HEAD branch terverifikasi sebelum pembaruan dokumen checkpoint ini (2026-12-11):** `9fc2957cbb1f54eaf677b42fcfb0876ea9fc6222`
+**HEAD branch live terverifikasi (2026-12-11):** `3faf67aa4e38a68a5cc4451dacad4d16ce602a81`
 
 Dokumen ini adalah satu-satunya daftar ruang lingkup RikkaHub ARMv7. **Jumlah jalur resmi selalu tepat delapan.** Tidak ada sub-jalur, child task, pecahan milestone, atau backlog teknis paralel. Temuan teknis menjadi bukti untuk status jalur induknya, bukan pekerjaan baru yang ditambahkan ke daftar.
 
@@ -208,3 +208,13 @@ Jangan mencoret jalur induk sebelum seluruh kriteria jalur tersebut terpenuhi. J
 - Catatan traceability dan koreksi header ini ditulis pada dokumentasi-only commit `c63b3f45d183a43ec2a9b19ed4e3dc20eec52d98` (`[skip ci]`); pointer branch setelah commit dokumentasi tersebut diverifikasi terpisah.
 
 - **Koreksi audit R2 (2026-12-11):** artifact diagnostics Build #454 memuat `PendingRestoreTest` 9/9, 0 failure/error/skipped. Audit awal hanya melihat suite instrumentation `BackupManagerTest` dan `DatabaseBackupTest`, sehingga melewatkan unit suite `PendingRestoreTest`. Bukti apply/promotion atomicity kini dipetakan; tidak ada test baru yang dibuat.
+
+
+### 2026-12-11 — Sinkronisasi HEAD dokumentasi dan audit lanjutan
+
+- **HEAD live sebelum commit sinkronisasi ini:** `3faf67aa4e38a68a5cc4451dacad4d16ce602a81`, diverifikasi melalui GitHub `refs/heads/armv7/mainline`.
+- **Source/test baseline tetap:** Build #454, `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`. Perubahan setelah source tersebut hanya dokumentasi; jangan menyamakan HEAD dokumentasi dengan source yang diuji.
+- **Koreksi audit R2/R3:** matriks scope R3 dan traceability R2 sudah dilengkapi di atas. `PendingRestoreTest` 9/9 pada Debug unit-test diagnostics Build #454 membuktikan rollback, recovery setelah interupsi, dan retry; kesimpulan gap atomicity sebelumnya dicabut.
+- **Audit R1/R4–R8:** sedang dipetakan terhadap bukti source dan test yang benar-benar tersedia pada source #454. Tidak ada perubahan acceptance CLOSED/LOCKED.
+- **Batas platform:** emulator API 28 x86 dengan ARMv7 translation bukan bukti native ARMv7/API 27. Penerimaan fisik yang telah tercatat pada Build #436 tetap historis dan tidak otomatis memvalidasi source #454.
+- **Progress R1–R8:** belum dihitung ulang sampai seluruh unit kriteria pada delapan jalur terpetakan secara objektif.
