@@ -105,7 +105,6 @@ class KnowledgeGlobalRevisionTest {
             embeddingDimension = 2,
         )
         database.knowledgeChunkDao().insertAll(listOf(lexical, semantic))
-        assertEquals(1, ftsMatchCount("needle"))
         val storedSemantic = database.knowledgeChunkDao().getBySource(indexed.id).single { it.id == "chunk-semantic" }
         assertEquals(1f, cosineSimilarity(floatArrayOf(1f, 0f), decodeKnowledgeEmbedding(storedSemantic.embedding!!)!! )!!, 0.0001f)
         listOf(lexical, semantic).forEach { item ->
@@ -114,6 +113,7 @@ class KnowledgeGlobalRevisionTest {
                 arrayOf(item.content, item.id, item.sourceId),
             )
         }
+        assertEquals(1, ftsMatchCount("needle"))
         val hybridRepository = KnowledgeRepository(database, context) {
             KnowledgeQueryVector("test-model", floatArrayOf(1f, 0f))
         }
