@@ -261,33 +261,47 @@ jobs:
           "$EMULATOR" -accel-check
           "$EMULATOR" -avd r2-api28 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel auto -no-snapshot -wipe-data > "$RUNNER_TEMP/r2-emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/r2-emulator.pid"
+          echo "Waiting for Android emulator ADB transport..."
           timeout 300 adb wait-for-device
+          echo "ADB transport is available; waiting for Android framework boot."
           booted=false
           for attempt in $(seq 1 60); do
-            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+            # adb shell can itself hang even after wait-for-device succeeds.
+            # Bound each probe so the boot loop has a real upper time limit.
+            if [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = "1" ]; then
               booted=true
+              echo "Android framework boot completed (probe $attempt/60)."
               break
+            fi
+            if [ "$((attempt % 6))" -eq 0 ]; then
+              echo "Android framework is not ready yet (probe $attempt/60)."
+              adb devices -l || true
             fi
             sleep 5
           done
           if [ "$booted" != true ]; then
-            cat "$RUNNER_TEMP/r2-emulator.log"
-            echo "::error::Android API 28 emulator did not finish booting."
+            echo "::error::Android API 28 emulator did not finish booting within the bounded probe window."
+            adb devices -l || true
+            echo "----- Emulator log -----"
+            cat "$RUNNER_TEMP/r2-emulator.log" || true
             exit 1
           fi
-          ABI_LIST="$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
+          echo "Reading emulator ABI list..."
+          ABI_LIST="$(timeout 15 adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
           echo "Emulator supported ABIs: $ABI_LIST"
           case ",$ABI_LIST," in
             *,armeabi-v7a,*) ;;
             *)
-              cat "$RUNNER_TEMP/r2-emulator.log"
               echo "::error::Emulator does not advertise armeabi-v7a compatibility."
+              cat "$RUNNER_TEMP/r2-emulator.log" || true
               exit 1
               ;;
           esac
-          adb shell settings put global window_animation_scale 0
-          adb shell settings put global transition_animation_scale 0
-          adb shell settings put global animator_duration_scale 0
+          echo "Disabling Android UI animations..."
+          timeout 15 adb shell settings put global window_animation_scale 0
+          timeout 15 adb shell settings put global transition_animation_scale 0
+          timeout 15 adb shell settings put global animator_duration_scale 0
+          echo "Starting connected Android instrumentation tests..."
           ./gradlew :app:connectedGithubDebugAndroidTest \
             --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
       - name: Upload unit test diagnostics
