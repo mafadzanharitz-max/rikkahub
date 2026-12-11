@@ -6,6 +6,12 @@ on:
       - armv7/mainline
   # Manual dispatch tetap tersedia untuk validasi ulang yang disengaja.
   workflow_dispatch:
+    inputs:
+      run_r2_instrumentation:
+        description: "Run app Android instrumentation tests on an API 28 x86 emulator with ARMv7 translation"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -234,6 +240,50 @@ jobs:
             :workspace:testDebugUnitTest :terminal:testDebugUnitTest \
             :sqlite-android:compileDebugAndroidTestJavaWithJavac \
             :sqlite-android:testSqliteIntegrityVerifier \
+            --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
+      # One-shot marker on push plus an explicit manual option. The API 28 x86 image
+      # provides the Android 9 ARM binary translation path for this ARMv7-only app.
+      - name: Run app Android instrumentation tests (API 28 ARMv7 translation)
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_r2_instrumentation) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[r2-instrumentation]')) }}
+        timeout-minutes: 45
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          EMULATOR="$ANDROID_HOME/emulator/emulator"
+          "$SDKMANAGER" --install "platforms;android-28" "system-images;android-28;google_apis;x86" "emulator"
+          echo "no" | "$AVDMANAGER" create avd --force --name r2-api28 --package "system-images;android-28;google_apis;x86" --device "pixel_2"
+          "$EMULATOR" -accel-check
+          "$EMULATOR" -avd r2-api28 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel auto -no-snapshot -wipe-data > "$RUNNER_TEMP/r2-emulator.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/r2-emulator.pid"
+          timeout 300 adb wait-for-device
+          booted=false
+          for attempt in $(seq 1 60); do
+            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+              booted=true
+              break
+            fi
+            sleep 5
+          done
+          if [ "$booted" != true ]; then
+            cat "$RUNNER_TEMP/r2-emulator.log"
+            echo "::error::Android API 28 emulator did not finish booting."
+            exit 1
+          fi
+          ABI_LIST="$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
+          echo "Emulator supported ABIs: $ABI_LIST"
+          case ",$ABI_LIST," in
+            *,armeabi-v7a,*) ;;
+            *)
+              cat "$RUNNER_TEMP/r2-emulator.log"
+              echo "::error::Emulator does not advertise armeabi-v7a compatibility."
+              exit 1
+              ;;
+          esac
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          ./gradlew :app:connectedGithubDebugAndroidTest \
             --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
       - name: Upload unit test diagnostics
         if: always()
