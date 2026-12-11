@@ -6,7 +6,7 @@
 **Audit repository:** 2026-12-11  
 **Source revision audit historis (2026-12-09):** `50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334`  
 **Source/test revision terbaru yang divalidasi CI Release (Build #454, 2026-12-11):** `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`  
-**HEAD branch live terverifikasi sebelum sinkronisasi audit lanjutan (2026-12-11):** `3a73e24de4f24c64f2225dc042b0efca92ec0ee0`
+**HEAD branch live terverifikasi sebelum sinkronisasi dokumen (2026-12-11):** `0615bbd9bce115e3f3a0f2368032bc10c129c554`
 
 Dokumen ini adalah satu-satunya daftar ruang lingkup RikkaHub ARMv7. **Jumlah jalur resmi selalu tepat delapan.** Tidak ada sub-jalur, child task, pecahan milestone, atau backlog teknis paralel. Temuan teknis menjadi bukti untuk status jalur induknya, bukan pekerjaan baru yang ditambahkan ke daftar.
 
@@ -150,6 +150,72 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 
 **Belum terverifikasi:** tidak ditemukan bukti implementasi Workflow Engine generik sebagai fitur produk di source tree yang diperiksa. AgentLoop dan GitHub Actions bukan pengganti workflow produk multi-langkah. Jalur ini tetap NOT VERIFIED sampai keberadaan dan penerimaan kemampuan produk dapat dibuktikan; jangan membuat implementasi baru tanpa kebutuhan produk yang jelas.
 
+## 2026-12-11 — Acceptance units R1–R8 dan pengukuran berbasis bukti
+
+**Snapshot repository:** live ref `refs/heads/armv7/mainline` diverifikasi sebelum perubahan dokumen pada `0615bbd9bce115e3f3a0f2368032bc10c129c554`. Source/test baseline Build #454 tetap `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`; keduanya memiliki fungsi berbeda. Working tree lokal tidak dapat dibuktikan melalui GitHub API.
+
+**Metode pemetaan:** unit di bawah adalah pemecahan pengukuran dari scope dan acceptance yang sudah tercatat pada delapan jalur, bukan sub-jalur atau backlog baru. Bobot unit sama dalam setiap jalur. Level bukti: 0 = belum ada progres terverifikasi; 25 = investigasi/titik integrasi dibuktikan; 50 = implementasi source tersedia; 75 = integrasi dan tes otomatis relevan lulus remote; 100 = seluruh bukti penerimaan unit terpenuhi. Status CLOSED/LOCKED tidak dimasukkan sebagai pekerjaan aktif baru.
+
+### Matriks unit acceptance
+
+| Jalur | Unit pengukuran independen | Level | Dasar bukti dan batas |
+|---|---|---:|---|
+| R1 | Target identity/config: package, minSdk API 27, ABI ARMv7 | 75% | Konfigurasi dan Release CI tervalidasi; bukan runtime perangkat terbaru. |
+| R1 | Release packaging, optimized APK, signing/certificate, artifact | 75% | Build #454 Release gate dan signature/certificate checks sukses. |
+| R1 | Native ELF/ARMv7 validation | 75% | Validator ELF 27/27 dan native components CI; bukan native runtime fisik. |
+| R1 | Runtime native pada API 27/ARMv7 untuk source/test baseline terbaru | 50% | Implementasi tersedia; bukti perangkat Build #436 lebih lama. API 28 x86 + translation tidak memenuhi unit ini. |
+| R1 | Install-over, startup, dan preservasi data pada source baseline terbaru | 50% | Penerimaan fisik Build #436 terdokumentasi; belum diulang pada source #454. |
+| R2 | Migrasi schema dan preservasi data legacy | 75% | Migration regression suites dan instrumentation tercatat lulus pada bukti CI terkait. |
+| R2 | Integritas percakapan/node, termasuk unreadable rows | 75% | UnreadableMessageNodePreservationTest 9/9 dan regression migrasi tercatat lulus. |
+| R2 | Database runtime/index/DAO behavior yang tercakup acceptance | 75% | Instrumentation DAO/FTS dan migrasi terkait tercatat lulus; tidak menyatakan semua query selesai. |
+| R2 | Backup archive/snapshot konsisten dan tanpa sidecar | 75% | BackupManagerTest dan DatabaseBackupTest; archive database/FTS diperiksa pada CI. |
+| R2 | Restore staging/rollback dan proteksi kredensial | 75% | PendingRestoreTest, BackupManagerTest, dan credential privacy tests tercatat lulus; tidak mengklaim dekripsi lintas-perangkat. |
+| R3 | Ingestion, chunking, dan embedding pipeline | 50% | Implementasi tersedia; bukti yang dipetakan belum mencakup seluruh kombinasi ingestion/embedding acceptance. |
+| R3 | Isolasi scope global/workspace/chat dan attachment | 75% | KnowledgeScopeKeyTest, WorkspaceLifecycleTest, dan SQL scope checks tercatat lulus. |
+| R3 | Revision, reconciliation, dan lifecycle sumber | 75% | KnowledgeGlobalRevisionTest dan KnowledgeRepositoryReconcileTest tercatat lulus pada CI terkait. |
+| R3 | Lexical retrieval melalui FTS/tokenizer produksi | 75% | Test lexicalSearchUsesProductionSimpleTokenizerAndReturnsSnippet lulus pada instrumentation API 28 translation. |
+| R3 | Semantic dan hybrid retrieval | 75% | Build #454 KnowledgeGlobalRevisionTest 9/9 termasuk semantic/hybrid; batas emulator tetap berlaku. |
+| R4 | Local conversation search | 50% | Source dan regression suite tersedia; rantai UI end-to-end belum terbukti. |
+| R4 | External provider search dan isolasi kegagalan | 75% | SearchTools/ExternalWebSearch dan provider suites tercatat dalam aggregate unit-test pass. |
+| R4 | Multi-provider aggregation, dedupe, ranking | 75% | MultiSearchEngine regression tests dan penerimaan perangkat Build #287 untuk komponen ini. |
+| R4 | Citation creation/export | 75% | CitationExportTest tercatat; ini tidak membuktikan navigasi UI penuh. |
+| R4 | Citation tap/navigation dan provenance end-to-end | 25% | Kesenjangan telah diidentifikasi; full chain belum dibuktikan. |
+| R5 | AgentLoop multi-step/streaming execution lifecycle | 75% | AgentLoopTest 25 regression tests tercatat dalam unit-test baseline. |
+| R5 | Permission, tool approval, pause/resume lintas execution surfaces | 50% | Komponen dan test AgentLoop ada; integrasi seluruh surface belum terbukti. |
+| R5 | Cancellation dan retry/error lifecycle | 75% | Regression coverage AgentLoop mencakup cancellation/retry; batas lintas-surface tersisa. |
+| R5 | State persistence dan recovery/resumption | 50% | Sebagian state lifecycle tersedia; penerimaan E2E terpadu belum dipetakan. |
+| R5 | Integrasi ChatToolFactory, Skills, Workspace, local tools, Phone Use | 50% | Integrasi dan suite teridentifikasi; tidak semua surface memiliki bukti E2E bersama. Phone Use memerlukan API 30+, bukan API 27. |
+| R6 | Provider/model resolution dan enabled-provider handling | 50% | Implementasi dan regression tests ada; cakupan current-source seluruh callsite belum terpetakan lengkap. |
+| R6 | Adapter/model capability dan modality validation | 75% | Capability contracts, preflight, modality tests, serta regression evidence tersedia; dukungan model/endpoint tetap spesifik. |
+| R6 | Request-mode/endpoint routing | 50% | Jalur request dan endpoint berbeda ditemukan; pemetaan generik menyeluruh belum terbukti. |
+| R6 | Fallback policy lintas provider | 25% | Kesenjangan dan risiko sudah diinvestigasi; fallback generik belum tersedia/diterima. |
+| R6 | Usage attribution untuk seluruh request type/callsite | 50% | UsageRecorder mencakup generateText/streamText; embedding dan seluruh direct callsite belum tercakup. |
+| R7 | MCP schema, transport, session lifecycle, endpoint policy | 75% | Implementasi dan regression suites tersedia; OAuth tidak dinilai ulang. |
+| R7 | MCP tool discovery, schema handling, trust/approval | 75% | McpToolSchemaTest membuktikan remote tools default nonaktif dan memerlukan approval; suite terkait tersedia. |
+| R7 | MCP authorization/policy selain kelompok OAuth yang terkunci | 50% | Endpoint/network policy tersedia; tidak membuka ulang MCP OAuth. |
+| R7 | A2A protocol presence/implementation | 25% | Investigasi tree/search terdokumentasi; tidak ditemukan bukti implementasi, tetapi scan bukan bukti negatif konklusif. |
+| R7 | Collision resolution untuk nama tool lintas-server | 25% | Kesenjangan acceptance teridentifikasi; bukti resolusi dan tes penerimaan belum tersedia. |
+| R8 | Investigasi keberadaan Workflow Engine produk | 25% | Recursive source tree #454 diperiksa; tidak ditemukan modul produk yang membuktikan Workflow Engine generik. |
+| R8 | Definisi dan orkestrasi workflow produk multi-langkah | 0% | Belum ada implementasi produk yang terverifikasi. |
+| R8 | Persistensi state, pause/resume, dan recovery workflow | 0% | Belum ada bukti implementasi/tes produk yang terverifikasi. |
+| R8 | Integrasi workflow dengan UI/tools dan penerimaan produk | 0% | Belum ada bukti integrasi atau acceptance produk yang terverifikasi. |
+
+### Hasil pengukuran per 2026-12-11
+
+Rata-rata unit berbobot sama per jalur:
+- **R1 65%** — runtime API 27/native dan install-over pada source terbaru belum dibuktikan.
+- **R2 75%** — suite migrasi, integritas, backup, dan restore memiliki bukti remote; keseluruhan acceptance belum terpenuhi.
+- **R3 70%** — scope/revision/retrieval memiliki bukti tes; ingestion/embedding penuh dan batas platform masih tersisa.
+- **R4 60%** — search dan aggregation regression terbukti; full conversation-to-citation UI/provenance belum.
+- **R5 60%** — AgentLoop regression kuat; lifecycle terpadu lintas permission/surface/persistence belum.
+- **R6 50%** — capability parsial teruji; router generik, fallback, dan usage attribution menyeluruh belum.
+- **R7 50%** — MCP implementasi/regression ada; A2A dan tool-name collision belum diterima. MCP OAuth tetap CLOSED / LOCKED.
+- **R8 6.25%** — investigasi keberadaan dilakukan; implementasi Workflow Engine produk belum terverifikasi.
+
+**Indeks progres R1–R8: 54.53%** (rata-rata sederhana delapan jalur; angka belum dibulatkan sebelum ditampilkan). Ini indeks kemajuan bukti per unit, bukan persentase kesiapan produk dan bukan jumlah jalur selesai. **0/8 jalur DONE/CLOSED** tetap terpisah dari indeks progres.
+
+**Batas interpretasi:** level 75% hanya diberikan pada unit dengan implementasi/integrasi dan tes relevan yang tercatat lulus pada bukti CI yang dirujuk. Bukti emulator API 28 x86 dengan ARMv7 translation tidak pernah dihitung sebagai native API 27/ARMv7. Bukti perangkat Build #436 tidak dipindahkan menjadi bukti source #454. Tidak ada acceptance CLOSED/LOCKED yang dibuka kembali.
+
 ## Pekerjaan yang telah diterima — dicoret dari backlog aktif
 
 Pekerjaan berikut **selesai dan tidak boleh dimasukkan kembali** ke daftar aktif:
@@ -233,3 +299,11 @@ Jangan mencoret jalur induk sebelum seluruh kriteria jalur tersebut terpenuhi. J
 **Penguncian:** lima kelompok pada `final-acceptance-lock.md` tetap CLOSED / LOCKED. Tidak ada test baru, source patch, atau perubahan scope yang dibuat dalam audit ini.
 
 **Progress:** belum dihitung ulang. R1/R4–R8 telah dipetakan pada tingkat bukti yang ditemukan, tetapi seluruh unit kriteria R1–R8 belum seluruhnya dapat dipecah dan dinilai tanpa ambiguitas. Jangan membuat angka dari jumlah test atau status workflow.
+
+
+## 2026-12-11 — Koreksi pointer HEAD live
+
+- Verifikasi ulang GitHub mengonfirmasi `refs/heads/armv7/mainline` = `0615bbd9bce115e3f3a0f2368032bc10c129c554` sebelum commit sinkronisasi dokumen ini.
+- Header ROADMAP dikoreksi dari snapshot `3a73e24de4f24c64f2225dc042b0efca92ec0ee0` ke pointer live tersebut. Source/test baseline Build #454 `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf` tetap terpisah.
+- Acceptance units R1–R8 dipetakan tanpa mengubah scope; indeks progres dihitung dari level unit yang dijelaskan di atas.
+- Perubahan dokumentasi saja; tidak ada source, test, workflow, signing, atau artifact yang diubah/dijalankan.
