@@ -62,11 +62,13 @@ class KnowledgeGlobalRevisionTest {
         val indexed = source("semantic-search-hash")
         database.knowledgeSourceDao().upsert(indexed)
         val aligned = chunk("chunk-aligned", indexed.id, "semantic target passage").copy(
+            ordinal = 0,
             embedding = encodeKnowledgeEmbedding(listOf(1f, 0f)),
             embeddingModelKey = "test-model",
             embeddingDimension = 2,
         )
         val orthogonal = chunk("chunk-orthogonal", indexed.id, "unrelated passage").copy(
+            ordinal = 1,
             embedding = encodeKnowledgeEmbedding(listOf(0f, 1f)),
             embeddingModelKey = "test-model",
             embeddingDimension = 2,
@@ -92,8 +94,9 @@ class KnowledgeGlobalRevisionTest {
     fun hybridSearchIncludesIndependentLexicalAndSemanticMatches() = runBlocking {
         val indexed = source("hybrid-search-hash")
         database.knowledgeSourceDao().upsert(indexed)
-        val lexical = chunk("chunk-lexical", indexed.id, "needle appears in this lexical passage")
+        val lexical = chunk("chunk-lexical", indexed.id, "needle appears in this lexical passage").copy(ordinal = 0)
         val semantic = chunk("chunk-semantic", indexed.id, "semantic-only passage").copy(
+            ordinal = 1,
             embedding = encodeKnowledgeEmbedding(listOf(1f, 0f)),
             embeddingModelKey = "test-model",
             embeddingDimension = 2,
