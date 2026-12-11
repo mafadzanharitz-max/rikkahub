@@ -43,6 +43,21 @@ class KnowledgeGlobalRevisionTest {
     }
 
     @Test
+    fun lexicalSearchUsesProductionSimpleTokenizerAndReturnsSnippet() = runBlocking {
+        val indexed = source("fts-search-hash")
+        val content = "The quartz needle belongs to the knowledge index"
+        seedIndexed(indexed, content)
+
+        val results = repository.searchGuarded("needle", limit = 4)
+
+        assertEquals(1, results.size)
+        assertEquals("chunk-old", results.single().chunkId)
+        assertEquals(indexed.id, results.single().sourceId)
+        assertEquals(content, results.single().content)
+        assertTrue(results.single().snippet.isNotBlank())
+    }
+
+    @Test
     fun failedRefreshPreservesPreviousIndexedRevisionAndFtsRows() = runBlocking {
         val previous = source("old-hash")
         seedIndexed(previous, "old indexed content")
