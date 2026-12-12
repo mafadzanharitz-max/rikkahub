@@ -84,6 +84,7 @@ import me.rerere.ui.webview.rememberWebViewState
 import kotlin.time.Clock
 
 private const val COLLAPSE_LINES = 10
+private const val MAX_HIGHLIGHTED_INPUT_LENGTH = 4096
 private val PREVIEWABLE_LANGUAGES = setOf("html", "svg")
 
 @Composable
@@ -514,6 +515,10 @@ class HighlightCodeVisualTransformation(
             val colorPalette = if (darkMode) AtomOneDarkPalette else AtomOneLightPalette
             if (text.text.isEmpty()) {
                 AnnotatedString("")
+            } else if (text.text.length > MAX_HIGHLIGHTED_INPUT_LENGTH) {
+                // Highlighting runs synchronously on every edit. Keep long scripts and JSON plain
+                // so tokenization and the resulting spans cannot freeze the editor.
+                AnnotatedString(text.text)
             } else {
                 val tokens = highlighter.highlight(text.text, language)
                 buildAnnotatedString {
