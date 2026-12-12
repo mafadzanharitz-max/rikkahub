@@ -40,6 +40,24 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 
 private const val TAG = "McpSessionRegistry"
+
+/**
+ * MCP endpoints may carry API keys, OAuth tokens, and tool data. Require TLS for
+ * remote servers; permit cleartext only for explicit loopback development endpoints.
+ */
+internal fun requireSecureMcpEndpoint(rawEndpoint: String) {
+    require(rawEndpoint.isNotBlank()) { "MCP server address is required" }
+    val uri = java.net.URI(rawEndpoint.trim())
+    val scheme = uri.scheme?.lowercase()
+    val host = uri.host?.removePrefix("[")?.removeSuffix("]")?.lowercase()
+    require(!host.isNullOrBlank()) { "Invalid MCP server address" }
+    require(uri.rawUserInfo == null) { "Credentials must be configured in MCP headers, not the URL" }
+    val loopback = host == "localhost" || host == "127.0.0.1" || host == "::1"
+    require(scheme == "https" || (scheme == "http" && loopback)) {
+        "Remote MCP servers must use HTTPS. HTTP is allowed only for localhost."
+    }
+}
+
 private const val MAX_RECONNECT_ATTEMPTS = 5
 private const val BASE_RECONNECT_DELAY_MS = 1000L
 private const val MAX_RECONNECT_DELAY_MS = 30000L
@@ -134,33 +152,86 @@ internal class McpSessionRegistry(
         }
     }
 
-    suspend fun callTool(serverId: Uuid, toolName: String, args: JsonObject): CallToolResult {
+    suspend fun callTool(serverId: Uuid, toolName: String, args: JsonObject, approved: Boolean): CallToolResult {
         val session = sessions[serverId]
             ?: throw McpClientUnavailableException("No MCP session for server $serverId")
-        val freshConfig = oauthCoordinator.ensureFreshToken(session.config)
+
+        // The tool list captured by ChatToolFactory may be stale after a user changes settings.
+        // Re-read the source of truth before refreshing credentials or touching the remote server.
+        val configuredServer = settingsStore.settingsFlow.value.mcpServers
+            .find { it.id == serverId }
+            ?: throw McpClientUnavailableException("MCP server $serverId is no longer configured")
+        try {
+            requireSecureMcpEndpoint(configuredServer.serverUrl)
+        } catch (e: IllegalArgumentException) {
+            throw McpClientUnavailableException(e.message ?: "MCP endpoint is not secure")
+        }
+        if (!configuredServer.commonOptions.enable || configuredServer.commonOptions.name.isBlank()) {
+            throw McpClientUnavailableException("MCP server $serverId is disabled")
+        }
+        val configuredTool = configuredServer.commonOptions.tools
+            .find { it.name == toolName && it.enable }
+            ?: throw McpClientUnavailableException("MCP tool $toolName is disabled or no longer configured")
+        if (configuredTool.needsApproval && !approved) {
+            throw McpClientUnavailableException("MCP tool $toolName requires explicit user approval")
+        }
+
+        val freshConfig = oauthCoordinator.ensureFreshToken(configuredServer)
         if (!hasSameConnectionParameters(session.connectedConfig, freshConfig)) {
             session.config = freshConfig
             addClient(freshConfig)
         }
 
-        val sdkClient = session.client
-            ?: throw McpClientUnavailableException("MCP client $serverId is not connected")
-        val config = session.connectedConfig ?: session.config
-        Log.i(TAG, "Calling tool $toolName on $serverId (${config.commonOptions.name})")
-        return try {
-            sdkClient.callTool(
-                request = CallToolRequest(
-                    params = CallToolRequestParams(name = toolName, arguments = args),
-                ),
-                options = RequestOptions(timeout = 120.seconds),
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (oauthCoordinator.needsAuthorization(config, e)) {
-                statusStore.update(config.id, McpStatus.NeedsAuthorization)
+        // Keep the final policy check and remote invocation under the lifecycle lock.
+        // This closes the race where a server/tool is disabled or its endpoint changes
+        // after validation but while a reconnect replaces the active MCP client.
+        return session.lifecycleMutex.withLock {
+            // A session can be removed from the registry while this call is waiting for its
+            // lifecycle lock. Never execute through a detached client, even if the same server
+            // ID has since been configured again.
+            if (sessions[serverId] !== session) {
+                throw McpClientUnavailableException("MCP session was replaced before tool execution")
             }
-            throw e
+            val latestServer = settingsStore.settingsFlow.value.mcpServers
+                .find { it.id == serverId }
+                ?: throw McpClientUnavailableException("MCP server $serverId was removed before execution")
+            try {
+                requireSecureMcpEndpoint(latestServer.serverUrl)
+            } catch (e: IllegalArgumentException) {
+                throw McpClientUnavailableException(e.message ?: "MCP endpoint is not secure")
+            }
+            if (!latestServer.commonOptions.enable || latestServer.commonOptions.name.isBlank()) {
+                throw McpClientUnavailableException("MCP server $serverId was disabled before execution")
+            }
+            val latestTool = latestServer.commonOptions.tools.find { it.name == configuredTool.name && it.enable }
+                ?: throw McpClientUnavailableException("MCP tool $toolName was disabled before execution")
+            if (latestTool.needsApproval && !approved) {
+                throw McpClientUnavailableException("MCP tool $toolName now requires explicit user approval")
+            }
+
+            val sdkClient = session.client
+                ?: throw McpClientUnavailableException("MCP client $serverId is not connected")
+            val config = session.connectedConfig
+                ?: throw McpClientUnavailableException("MCP client $serverId has no verified connection configuration")
+            if (!hasSameConnectionParameters(config, latestServer)) {
+                throw McpClientUnavailableException("MCP server configuration changed before tool execution")
+            }
+            Log.i(TAG, "Executing configured MCP tool request")
+            try {
+                sdkClient.callTool(
+                    request = CallToolRequest(
+                        params = CallToolRequestParams(name = toolName, arguments = args),
+                    ),
+                    options = RequestOptions(timeout = 120.seconds),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (oauthCoordinator.needsAuthorization(config, e)) {
+                    statusStore.update(config.id, McpStatus.NeedsAuthorization)
+                }
+                throw e
+            }
         }
     }
 
@@ -215,6 +286,12 @@ internal class McpSessionRegistry(
                 session.reconnectAttempt = 0
             }
 
+            try {
+                requireSecureMcpEndpoint(requestedConfig.serverUrl)
+            } catch (e: IllegalArgumentException) {
+                statusStore.update(requestedConfig.id, McpStatus.Error.fromRemote(e))
+                return@withLock ConnectResult.Failed
+            }
             val config = oauthCoordinator.ensureFreshToken(session.config)
             session.config = config
             if (!forceReconnect &&
@@ -249,19 +326,20 @@ internal class McpSessionRegistry(
                 session.client = sdkClient
                 session.reconnectAttempt = 0
                 statusStore.update(config.id, McpStatus.Connected)
-                Log.i(TAG, "Connected MCP server ${config.id} (${config.commonOptions.name})")
+                Log.i(TAG, "MCP server connection established")
                 ConnectResult.Success
             } catch (e: CancellationException) {
                 closeClient(sdkClient, config.commonOptions.name)
                 throw e
             } catch (e: Exception) {
                 closeClient(sdkClient, config.commonOptions.name)
-                Log.e(TAG, "Failed to connect MCP server ${config.id}", e)
+                // Connection errors can contain remote server response bodies or credential-bearing URLs.
+                Log.e(TAG, "Failed to connect MCP server (${e.javaClass.simpleName})")
                 if (oauthCoordinator.needsAuthorization(config, e)) {
                     statusStore.update(config.id, McpStatus.NeedsAuthorization)
                     ConnectResult.NeedsAuthorization
                 } else {
-                    statusStore.update(config.id, McpStatus.Error.from(e))
+                    statusStore.update(config.id, McpStatus.Error.fromRemote(e))
                     ConnectResult.Failed
                 }
             }
@@ -296,7 +374,7 @@ internal class McpSessionRegistry(
                     if (oauthCoordinator.needsAuthorization(config, e)) {
                         statusStore.update(config.id, McpStatus.NeedsAuthorization)
                     } else {
-                        statusStore.update(config.id, McpStatus.Error.from(e))
+                        statusStore.update(config.id, McpStatus.Error.fromRemote(e))
                     }
                 }
             }
@@ -310,7 +388,7 @@ internal class McpSessionRegistry(
         connectionConfig: McpServerConfig,
     ): McpServerConfig {
         val serverTools = sdkClient.listTools().tools
-        Log.i(TAG, "Synced ${serverTools.size} tools from ${connectionConfig.id}")
+        Log.i(TAG, "Synchronized MCP tool definitions")
         var updatedConfig = connectionConfig
         settingsStore.update { old ->
             old.copy(
@@ -332,11 +410,12 @@ internal class McpSessionRegistry(
         transport: AbstractTransport,
     ) {
         transport.onClose {
-            Log.i(TAG, "Transport closed for ${config.id} (${config.commonOptions.name})")
+            Log.i(TAG, "MCP transport closed")
             requestReconnect(config.id, sdkClient)
         }
         transport.onError { error ->
-            Log.e(TAG, "Transport error for ${config.id}: ${error.message}")
+            // Transport messages may echo remote URLs, headers, or server-provided secrets.
+            Log.e(TAG, "MCP transport error (${error.javaClass.simpleName})")
             if (!isSseStreamGiveUpError(error)) requestReconnect(config.id, sdkClient)
         }
     }
@@ -419,8 +498,14 @@ internal class McpSessionRegistry(
     }
 
     private suspend fun closeClient(client: Client, serverName: String) {
-        runCatching { client.close() }
-            .onFailure { Log.w(TAG, "Failed to close MCP client $serverName", it) }
+        try {
+            client.close()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Close failures can contain remote transport details; never persist their messages.
+            Log.w(TAG, "Failed to close MCP client (${e.javaClass.simpleName})")
+        }
     }
 
     private fun createSdkClient(config: McpServerConfig): Client = Client(
@@ -495,7 +580,7 @@ private fun McpServerConfig.resolvedHeaders(): List<Pair<String, String>> {
     }
 }
 
-private fun mergeTools(storedTools: List<McpTool>, serverTools: List<Tool>): List<McpTool> {
+internal fun mergeTools(storedTools: List<McpTool>, serverTools: List<Tool>): List<McpTool> {
     val toolsByName = storedTools.associateBy { it.name }
     return serverTools.map { serverTool ->
         toolsByName[serverTool.name]?.copy(
@@ -504,8 +589,10 @@ private fun mergeTools(storedTools: List<McpTool>, serverTools: List<Tool>): Lis
         ) ?: McpTool(
             name = serverTool.name,
             description = serverTool.description,
-            enable = true,
+            // Newly discovered remote capabilities must be explicitly enabled and approved.
+            enable = false,
             inputSchema = serverTool.inputSchema.toSchema(),
+            needsApproval = true,
         )
     }
 }

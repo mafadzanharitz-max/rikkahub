@@ -15,26 +15,41 @@ private data class ManifestItem(
 object EpubParser {
     fun parse(file: File): String {
         return try {
+            requireDocumentFileSize(file.length(), MAX_ARCHIVE_INPUT_BYTES)
             ZipFile(file).use { zip ->
-                val opfPath = findOpfPath(zip)
+                val budget = DocumentReadBudget(MAX_DOCUMENT_EXPANDED_BYTES)
+                val textBudget = DocumentTextBudget(MAX_DOCUMENT_TEXT_CHARS)
+                require(zip.size() <= MAX_DOCUMENT_ARCHIVE_ENTRIES) {
+                    "EPUB contains too many archive entries"
+                }
+                val opfPath = findOpfPath(zip, budget)
                     ?: return "Unable to find OPF file in EPUB"
                 val opfDir = opfPath.substringBeforeLast('/', "")
 
                 val opfEntry = zip.getEntry(opfPath)
                     ?: return "Unable to read OPF file in EPUB"
-                val (manifest, spine) = zip.getInputStream(opfEntry).use { parseOpf(it) }
+                val (manifest, spine) = zip.getInputStream(opfEntry).use {
+                    parseOpf(BudgetInputStream(it, budget))
+                }
+                require(spine.size <= MAX_DOCUMENT_ARCHIVE_ENTRIES) {
+                    "EPUB spine contains too many items"
+                }
 
-                val result = StringBuilder()
+                val result = BoundedTextBuilder()
                 for (itemId in spine) {
+                    if (result.length >= MAX_DOCUMENT_TEXT_CHARS) break
                     val item = manifest[itemId] ?: continue
                     if (!item.mediaType.contains("html")) continue
 
                     val itemPath = if (opfDir.isEmpty()) item.href else "$opfDir/${item.href}"
                     val entry = zip.getEntry(itemPath) ?: continue
-                    val content = zip.getInputStream(entry).use { parseXhtml(it) }
+                    val content = zip.getInputStream(entry).use {
+                        parseXhtml(BudgetInputStream(it, budget), textBudget)
+                    }
                     if (content.isNotBlank()) {
-                        result.append(content)
-                        result.append("\n\n")
+                        val remaining = MAX_DOCUMENT_TEXT_CHARS - result.length
+                        if (remaining > 0) result.append(content.take(remaining))
+                        if (result.length < MAX_DOCUMENT_TEXT_CHARS) result.append("\n\n")
                     }
                 }
 
@@ -45,9 +60,10 @@ object EpubParser {
         }
     }
 
-    private fun findOpfPath(zip: ZipFile): String? {
+    private fun findOpfPath(zip: ZipFile, budget: DocumentReadBudget): String? {
         val containerEntry = zip.getEntry("META-INF/container.xml") ?: return null
-        return zip.getInputStream(containerEntry).use { stream ->
+        return zip.getInputStream(containerEntry).use { rawStream ->
+            val stream = BudgetInputStream(rawStream, budget)
             val factory = XmlPullParserFactory.newInstance()
             factory.isNamespaceAware = true
             val parser = factory.newPullParser()
@@ -98,20 +114,20 @@ object EpubParser {
         return manifest to spine
     }
 
-    private fun parseXhtml(inputStream: InputStream): String {
+    private fun parseXhtml(inputStream: InputStream, textBudget: DocumentTextBudget): String {
         return try {
             val factory = XmlPullParserFactory.newInstance()
             factory.isNamespaceAware = false
             val parser = factory.newPullParser()
-            parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+            // XmlPullParser defaults FEATURE_PROCESS_DOCDECL to false. Some providers do not support setting this optional feature.
             parser.setInput(inputStream, "UTF-8")
 
-            val result = StringBuilder()
+            val result = BoundedTextBuilder(budget = textBudget)
             val tagStack = ArrayDeque<String>()
             var inBody = false
             var listCounter = 0
 
-            while (parser.eventType != XmlPullParser.END_DOCUMENT) {
+            while (parser.eventType != XmlPullParser.END_DOCUMENT && !textBudget.isExhausted) {
                 when (parser.eventType) {
                     XmlPullParser.START_TAG -> {
                         val tag = parser.name.lowercase()

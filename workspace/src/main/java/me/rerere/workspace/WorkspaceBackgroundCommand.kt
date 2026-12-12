@@ -2,6 +2,7 @@ package me.rerere.workspace
 
 import java.io.File
 import java.io.RandomAccessFile
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 在后台运行的命令, stdout 与 stderr 合并写入日志文件。
@@ -30,9 +31,26 @@ internal class ProotBackgroundCommand(
     private val process: Process,
     private val logFile: File,
     override val logPath: String,
-    private val pidFile: File,
+    private val shellPidFile: File,
+    private val prootPidFile: File,
 ) : WorkspaceBackgroundCommand {
-    override fun waitFor(): Int = process.waitFor()
+    override fun waitFor(): Int {
+        var interrupted = false
+        try {
+            while (true) {
+                try {
+                    val exitCode = process.waitFor()
+                    cleanupPidFiles()
+                    return exitCode
+                } catch (_: InterruptedException) {
+                    // This daemon waiter owns the process lease; keep waiting until real exit.
+                    interrupted = true
+                }
+            }
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt()
+        }
+    }
 
     override fun outputSize(): Long = logFile.length()
 
@@ -47,9 +65,41 @@ internal class ProotBackgroundCommand(
         }
     }
 
-    override fun kill() = terminateProot(process, pidFile, TERMINATE_GRACE_MS)
+    override fun kill() {
+        terminateProot(process, shellPidFile, prootPidFile, TERMINATE_GRACE_MS)
+        if (!process.isAlive) cleanupPidFiles()
+    }
+
+    private fun cleanupPidFiles() {
+        shellPidFile.delete()
+        prootPidFile.delete()
+    }
 
     private companion object {
         const val TERMINATE_GRACE_MS = 3_000L
+    }
+}
+
+
+/** Keeps the workspace lease until the background process has actually exited. */
+internal class LeasedWorkspaceBackgroundCommand(
+    private val delegate: WorkspaceBackgroundCommand,
+    private val lease: AutoCloseable,
+) : WorkspaceBackgroundCommand {
+    private val released = AtomicBoolean(false)
+    override val logPath: String get() = delegate.logPath
+    override fun waitFor(): Int {
+        val exitCode = delegate.waitFor()
+        release()
+        return exitCode
+    }
+    override fun outputSize(): Long = delegate.outputSize()
+    override fun readOutput(offset: Long, maxBytes: Int): ByteArray = delegate.readOutput(offset, maxBytes)
+    override fun kill() {
+        delegate.kill()
+        release()
+    }
+    private fun release() {
+        if (released.compareAndSet(false, true)) lease.close()
     }
 }

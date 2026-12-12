@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -47,6 +48,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -121,6 +123,15 @@ fun ChatDrawerContent(
     val folders by drawerVm.folders.collectAsStateWithLifecycle()
     val selectedFolderId by drawerVm.selectedFolderId.collectAsStateWithLifecycle()
     val memoryDreaming by drawerVm.memoryDreaming.collectAsStateWithLifecycle()
+    var conversationSelectionMode by remember { mutableStateOf(false) }
+    var selectedConversationIds by remember { mutableStateOf(setOf<Uuid>()) }
+    var confirmBulkDelete by remember { mutableStateOf(false) }
+    var loadingAllConversationIds by remember { mutableStateOf(false) }
+
+    LaunchedEffect(settings.assistantId, selectedFolderId) {
+        selectedConversationIds = emptySet()
+        loadingAllConversationIds = false
+    }
     val conversationListState = rememberLazyListState(
         initialFirstVisibleItemIndex = drawerVm.scrollIndex,
         initialFirstVisibleItemScrollOffset = drawerVm.scrollOffset,
@@ -246,7 +257,7 @@ fun ChatDrawerContent(
 
                         Icon(
                             imageVector = HugeIcons.PencilEdit01,
-                            contentDescription = "Edit",
+                            contentDescription = stringResource(R.string.edit),
                             modifier = Modifier
                                 .onClick {
                                     nicknameEditState.open(settings.displaySetting.userNickname)
@@ -297,6 +308,27 @@ fun ChatDrawerContent(
         }
     }
 
+    if (confirmBulkDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmBulkDelete = false },
+            title = { Text("Delete selected chats?") },
+            text = { Text("This permanently deletes " + selectedConversationIds.size + " selected conversations and their eligible unreferenced attachments.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmBulkDelete = false
+                    val ids = selectedConversationIds.toList()
+                    drawerVm.deleteConversations(ids) {
+                        selectedConversationIds = emptySet()
+                        conversationSelectionMode = false
+                        conversations.refresh()
+                        if (current.id in ids) navigateToChatPage(navController)
+                    }
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirmBulkDelete = false }) { Text("Cancel") } },
+        )
+    }
+
     ModalDrawerSheet(
         modifier = Modifier.width(300.dp)
     ) {
@@ -308,6 +340,34 @@ fun ChatDrawerContent(
                 drawerHeader()
             }
 
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                if (conversationSelectionMode) {
+                    TextButton(
+                        enabled = !loadingAllConversationIds,
+                        onClick = {
+                            loadingAllConversationIds = true
+                            val scopeAssistantId = settings.assistantId
+                            val scopeFolderId = selectedFolderId
+                            drawerVm.getAllConversationIdsForCurrentScope(
+                                onResult = { allIds ->
+                                    loadingAllConversationIds = false
+                                    if (settings.assistantId == scopeAssistantId && selectedFolderId == scopeFolderId) {
+                                        selectedConversationIds = if (
+                                            allIds.isNotEmpty() && selectedConversationIds.containsAll(allIds)
+                                        ) emptySet() else allIds.toSet()
+                                    }
+                                },
+                                onError = {
+                                    loadingAllConversationIds = false
+                                    toaster.show("Unable to load conversations for selection", type = ToastType.Error)
+                                },
+                            )
+                        }
+                    ) { Text(if (loadingAllConversationIds) "Loading…" else "Select all") }
+                    TextButton(enabled = selectedConversationIds.isNotEmpty(), onClick = { confirmBulkDelete = true }) { Text("Delete selected (" + selectedConversationIds.size + ")") }
+                    TextButton(onClick = { conversationSelectionMode = false; selectedConversationIds = emptySet() }) { Text("Cancel") }
+                } else TextButton(onClick = { conversationSelectionMode = true }) { Text("Select chats") }
+            }
             ConversationList(
                 current = current,
                 conversations = conversations,
@@ -342,7 +402,10 @@ fun ChatDrawerContent(
                 onMoveToFolder = {
                     conversationToMoveFolder = it
                     showMoveToFolderSheet = true
-                }
+                },
+                selectionMode = conversationSelectionMode,
+                selectedIds = selectedConversationIds,
+                onToggleSelection = { id -> selectedConversationIds = if (id in selectedConversationIds) selectedConversationIds - id else selectedConversationIds + id },
             )
 
             if (memoryDreaming) {
@@ -401,7 +464,7 @@ fun ChatDrawerContent(
                 Box {
                     DrawerAction(
                         icon = {
-                            Icon(HugeIcons.Sparkles, "Menu")
+                            Icon(HugeIcons.Sparkles, stringResource(R.string.menu))
                         },
                         label = {
                             Text(stringResource(R.string.menu))
@@ -439,10 +502,10 @@ fun ChatDrawerContent(
 
                 DrawerAction(
                     icon = {
-                        Icon(HugeIcons.ChartColumn, "统计数据")
+                        Icon(HugeIcons.ChartColumn, stringResource(R.string.stats_page_title))
                     },
                     label = {
-                        Text("统计数据")
+                        Text(stringResource(R.string.stats_page_title))
                     },
                     onClick = {
                         navController.navigate(Screen.Stats)
@@ -807,9 +870,9 @@ private fun DrawerEntry(
                 Box(
                     modifier = Modifier
                         .padding(end = 4.dp)
-                        .size(32.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .clickable(onClick = onTrailingClick),
+                        .clickable(role = Role.Button, onClick = onTrailingClick),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(

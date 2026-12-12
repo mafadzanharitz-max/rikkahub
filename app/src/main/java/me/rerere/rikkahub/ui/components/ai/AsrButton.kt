@@ -92,8 +92,8 @@ internal fun AsrButton(
     Surface(
         onClick = onClick,
         modifier = Modifier
-            .height(36.dp)
-            .widthIn(min = 36.dp)
+            .height(48.dp)
+            .widthIn(min = 48.dp)
             .animateContentSize(animationSpec = MotionScheme.expressive().defaultSpatialSpec()),
         shape = CircleShape,
         tonalElevation = if (isIdle) 0.dp else 2.dp,

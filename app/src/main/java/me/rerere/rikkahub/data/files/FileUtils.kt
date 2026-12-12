@@ -10,6 +10,7 @@ import android.webkit.MimeTypeMap
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.IOException
 import kotlin.uuid.Uuid
 
 object FileUtils {
@@ -26,6 +27,22 @@ object FileUtils {
             ?.lowercase()
         val ext = extFromName ?: extFromMime ?: "bin"
         return "${Uuid.random()}.$ext"
+    }
+
+    internal fun createUniqueFile(
+        directory: File,
+        fileName: () -> String,
+        maxAttempts: Int = 5,
+    ): File {
+        require(maxAttempts > 0) { "maxAttempts must be positive" }
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw IOException("Unable to create upload directory")
+        }
+        repeat(maxAttempts) {
+            val candidate = File(directory, fileName())
+            if (candidate.createNewFile()) return candidate
+        }
+        throw IOException("Unable to create a unique upload file")
     }
 
     fun buildRelativePath(folder: String, file: File): String =

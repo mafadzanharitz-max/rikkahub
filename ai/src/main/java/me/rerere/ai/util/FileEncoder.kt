@@ -10,6 +10,7 @@ import androidx.core.net.toUri
 import me.rerere.ai.ui.UIMessagePart
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.URI
 
 private val supportedTypes = setOf(
     "image/jpeg",
@@ -22,6 +23,25 @@ data class EncodedImage(
     val base64: String,
     val mimeType: String
 )
+
+private const val MAX_MEDIA_FILE_BYTES = 50L * 1024 * 1024
+
+data class EncodedMedia(
+    val base64: String,
+    val mimeType: String,
+)
+
+internal fun requireMediaMimeType(mime: String?, mediaType: String): String {
+    val value = mime?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+    require(
+        value.startsWith("$mediaType/") &&
+            value.substringAfter('/').isNotBlank() &&
+            !value.endsWith("/*")
+    ) {
+        "Missing or invalid $mediaType MIME type"
+    }
+    return value
+}
 
 internal enum class ExifTransformType {
     NONE,
@@ -80,38 +100,48 @@ fun UIMessagePart.Image.encodeBase64(withPrefix: Boolean = true): Result<Encoded
     }
 }
 
-fun UIMessagePart.Video.encodeBase64(withPrefix: Boolean = true): Result<String> = runCatching {
-    when {
-        this.url.startsWith("file://") -> {
-            val filePath =
-                this.url.toUri().path ?: throw IllegalArgumentException("Invalid file URI: ${this.url}")
+fun UIMessagePart.Video.encodeBase64(withPrefix: Boolean = true): Result<EncodedMedia> = runCatching {
+    val mimeType = requireMediaMimeType(mime, "video")
+    val encoded = when {
+        url.startsWith("file://") -> {
+            val filePath = URI(url).path ?: throw IllegalArgumentException("Invalid file URI: $url")
             val file = File(filePath)
-            if (!file.exists()) {
-                throw IllegalArgumentException("File does not exist: ${this.url}")
-            }
-            val encoded = file.encodeToBase64Streaming()
-            if (withPrefix) "data:video/mp4;base64,$encoded" else encoded
+            if (!file.exists()) throw IllegalArgumentException("File does not exist: $url")
+            file.encodeMediaToBase64Streaming()
         }
-
         else -> throw IllegalArgumentException("Unsupported URL format: $url")
     }
+    EncodedMedia(
+        base64 = if (withPrefix) "data:$mimeType;base64,$encoded" else encoded,
+        mimeType = mimeType,
+    )
 }
 
-fun UIMessagePart.Audio.encodeBase64(withPrefix: Boolean = true): Result<String> = runCatching {
-    when {
-        this.url.startsWith("file://") -> {
-            val filePath =
-                this.url.toUri().path ?: throw IllegalArgumentException("Invalid file URI: ${this.url}")
+fun UIMessagePart.Audio.encodeBase64(withPrefix: Boolean = true): Result<EncodedMedia> = runCatching {
+    val mimeType = requireMediaMimeType(mime, "audio")
+    val encoded = when {
+        url.startsWith("file://") -> {
+            val filePath = URI(url).path ?: throw IllegalArgumentException("Invalid file URI: $url")
             val file = File(filePath)
-            if (!file.exists()) {
-                throw IllegalArgumentException("File does not exist: ${this.url}")
-            }
-            val encoded = file.encodeToBase64Streaming()
-            if (withPrefix) "data:audio/mp3;base64,$encoded" else encoded
+            if (!file.exists()) throw IllegalArgumentException("File does not exist: $url")
+            file.encodeMediaToBase64Streaming()
         }
-
         else -> throw IllegalArgumentException("Unsupported URL format: $url")
     }
+    EncodedMedia(
+        base64 = if (withPrefix) "data:$mimeType;base64,$encoded" else encoded,
+        mimeType = mimeType,
+    )
+}
+
+private fun File.encodeMediaToBase64Streaming(): String {
+    require(isFile && exists()) { "Media file does not exist: $absolutePath" }
+    require(length() <= MAX_MEDIA_FILE_BYTES) { "Media file exceeds the 50 MiB limit" }
+    val output = ByteArrayOutputStream()
+    java.util.Base64.getEncoder().wrap(output).use { encoded ->
+        inputStream().use { input -> input.copyTo(encoded, bufferSize = 8 * 1024) }
+    }
+    return output.toString(Charsets.US_ASCII.name())
 }
 
 private fun File.compressAndEncode(

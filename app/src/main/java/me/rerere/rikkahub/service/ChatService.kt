@@ -38,7 +38,6 @@ import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.ui.isEmptyInputMessage
-import me.rerere.common.android.Logging
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.ai.ChatRequestFactory
@@ -81,6 +80,7 @@ import me.rerere.rikkahub.data.model.withoutConversationFields
 import me.rerere.rikkahub.data.model.withoutUnresumableToolCalls
 import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.data.repository.FolderRepository
+import me.rerere.rikkahub.data.repository.KnowledgeLifecycleCoordinator
 import me.rerere.rikkahub.web.BadRequestException
 import me.rerere.rikkahub.web.NotFoundException
 import java.net.ConnectException
@@ -118,6 +118,7 @@ class ChatService(
     private val metaGenerator: ConversationMetaGenerator,
     val mcpManager: McpManager,
     private val filesManager: FilesManager,
+    private val knowledgeLifecycleCoordinator: KnowledgeLifecycleCoordinator,
     private val folderRepository: FolderRepository,
     private val backgroundShellManager: BackgroundShellManager,
 ) {
@@ -125,6 +126,21 @@ class ChatService(
     private class ReplyTarget(val history: List<UIMessage>, val nodeId: Uuid) {
         /** 接着已有的助手消息写时是它的 id，新开回复时为空 */
         val continuedMessageId: Uuid? get() = history.lastOrNull()?.takeIf { it.role == MessageRole.ASSISTANT }?.id
+    }
+
+    private suspend fun indexNewChatFiles(conversation: Conversation, previousFileUris: Set<String>) {
+        val addedFiles = conversation.files
+            .map { it.toString() }
+            .filterNot { it in previousFileUris }
+            .distinct()
+        if (addedFiles.isEmpty()) return
+        try {
+            knowledgeLifecycleCoordinator.indexChatAttachments(conversation.id.toString(), addedFiles)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Log.w(TAG, "Automatic Chat attachment indexing failed (${error.javaClass.simpleName})")
+        }
     }
 
     private fun replyTargetOf(conversation: Conversation, regenerateNodeId: Uuid?): ReplyTarget {
@@ -361,16 +377,37 @@ class ChatService(
         }
 
     // 只删上次落库时引用、这次落库不再引用的文件；只在内存里出现过的文件宁可漏删也不误删
-    private fun deleteUnreferencedFiles(previous: Conversation, current: Conversation) {
+    private suspend fun deleteUnreferencedFiles(previous: Conversation, current: Conversation) {
         val session = sessionManager.get(current.id)
         val queuedFiles = (session?.inbox?.state?.value?.messages.orEmpty() +
             listOfNotNull(session?.submittingMessage))
             .flatMap { it.parts }.localFileUrls().map { it.toUri() }
         val retainedFiles = (current.files + queuedFiles).toSet()
-        val deletedFiles = previous.files.filter { it !in retainedFiles }
-        if (deletedFiles.isNotEmpty()) {
-            filesManager.deleteChatFiles(deletedFiles)
-            Log.w(TAG, "deleteUnreferencedFiles: $deletedFiles")
+        val candidates = previous.files.filterNot { it in retainedFiles }.mapTo(linkedSetOf()) { it.toString() }
+        deleteUnreferencedConversationFiles(current.id, candidates)
+    }
+
+    /**
+     * A file may be shared by forked conversations or still be held by another live session.
+     * Never remove its bytes or Knowledge scopes while any persisted or in-memory reference remains.
+     */
+    private suspend fun deleteUnreferencedConversationFiles(
+        excludedConversationId: Uuid,
+        candidateUrls: Set<String>,
+    ) {
+        if (candidateUrls.isEmpty()) return
+        val persistedReferences = candidateUrls.filter { conversationRepo.hasFileReference(it) }.toSet()
+        val otherSessions = sessionManager.snapshot().filterNot { it.id == excludedConversationId }
+        val retainedUrls = unreferencedAttachmentUrls(
+            candidates = candidateUrls - persistedReferences,
+            conversations = otherSessions.map { it.state.value },
+            pendingMessages = otherSessions.flatMap { session ->
+                session.inbox.state.value.messages + listOfNotNull(session.submittingMessage)
+            },
+        )
+        if (retainedUrls.isNotEmpty()) {
+            filesManager.deleteChatFiles(retainedUrls.map { it.toUri() })
+            Log.w(TAG, "deleteUnreferencedConversationFiles: $retainedUrls")
         }
     }
 
@@ -422,7 +459,7 @@ class ChatService(
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 // 无法确认引用时保留文件，避免误删。
-                Log.w(TAG, "Failed to clean queued attachments", e)
+                Log.w(TAG, "Failed to clean queued attachments (${e.javaClass.simpleName})")
             }
         }
     }
@@ -476,12 +513,8 @@ class ChatService(
         val session = sessionManager.get(conversationId) ?: return null
         synchronized(session) {
             if (!session.canStartNextTurn) return null
-            return when (val next = session.inbox.takeNext() ?: return null) {
-                is InboxTurn.Message -> {
-                    session.submittingMessage = next.message
-                    sendQueuedMessage(session, next.message)
-                }
-
+            return when (val next = session.inbox.takeNext { session.submittingMessage = it } ?: return null) {
+                is InboxTurn.Message -> sendQueuedMessage(session, next.message)
                 InboxTurn.Notices -> sendQueuedNotices(session)
             }
         }
@@ -498,6 +531,7 @@ class ChatService(
             try {
                 ensureInitialized(session)
                 finishInterruptedPendingTools(session)
+                val previousFileUris = session.state.value.files.map { it.toString() }.toSet()
 
                 val assistant = settingsStore.awaitLoaded().getStoredAssistantOf(session.state.value)
                 val processedContent = queued.parts.replaceUserRegexes(assistant)
@@ -519,6 +553,9 @@ class ChatService(
                 }
                 session.flush()
                 session.submittingMessage = null
+                // Index only newly attached files; deleting a Knowledge source will not cause
+                // every later turn to silently recreate it.
+                indexNewChatFiles(session.state.value, previousFileUris)
 
                 // 开始补全
                 val result = if (queued.answer) runTurn(session) else null
@@ -537,7 +574,7 @@ class ChatService(
                 if (queued.reply == null) _generationDoneFlow.emit(conversationId)
             } catch (e: Exception) {
                 queued.reply?.completeExceptionally(e)
-                e.printStackTrace()
+                Log.w(TAG, "Queued message processing failed (${e.javaClass.simpleName})")
                 reportFailure(session, e, R.string.error_title_send_message)
             }
         }
@@ -692,6 +729,7 @@ class ChatService(
      */
     private suspend fun runTurn(session: ConversationSession, regenerateNodeId: Uuid? = null): TurnResult {
         val conversationId = session.id
+        val previousFileUris = session.state.value.files.map { it.toString() }.toSet()
         // 先清理上一轮状态；确定历史后，仅为真正的续写恢复消息 ID。
         session.replyMessageId.value = null
         // 生成开始前失败时通知只用来取消 Live Update，用不到发送者名称
@@ -798,6 +836,9 @@ class ChatService(
                 }
             }
 
+            // Assistant/tool outputs can create local attachments during this turn.
+            indexNewChatFiles(session.state.value, previousFileUris)
+
             val reason = checkNotNull(finishReason)
             // 等待审批时这一轮还没结束，标题、建议和记忆整理等审批之后再做
             if (reason !is AgentFinishReason.AwaitingApproval) {
@@ -822,10 +863,8 @@ class ChatService(
             // 兜底取消 Live Update 通知（生成开始前失败时上面的 finally 不会执行）
             appEventBus.tryEmit(AppEvent.ChatGenerationEnded(conversationId, senderName, null))
             session.inbox.pause()
-            e.printStackTrace()
+            Log.w(TAG, "Generation failed (${e.javaClass.simpleName})")
             addError(e, conversationId, title = context.getString(R.string.error_title_generation))
-            Logging.log(TAG, "runTurn: $e")
-            Logging.log(TAG, e.stackTraceToString())
             return TurnResult.Failed
         }
     }
@@ -848,7 +887,6 @@ class ChatService(
         Log.w(
             TAG,
             "Provider connection failed, retrying in ${attempt.delay} (${attempt.retry}/${attempt.maxRetries})",
-            attempt.cause,
         )
     }
 
@@ -897,7 +935,7 @@ class ChatService(
                     expectedIncarnation = incarnation,
                 )
             }.onFailure {
-                it.printStackTrace()
+                Log.w(TAG, "Title generation failed (${it.javaClass.simpleName})")
                 addError(
                     error = it,
                     conversationId = conversationId,
@@ -929,7 +967,7 @@ class ChatService(
                     expectedIncarnation = incarnation,
                 )
             }.onFailure {
-                it.printStackTrace()
+                Log.w(TAG, "Suggestion generation failed (${it.javaClass.simpleName})")
             }
         }
     }
@@ -996,7 +1034,7 @@ class ChatService(
                 clearSuggestions = false,
             ) { result ->
                 result.onFailure { e ->
-                    Log.w(TAG, "Auto compression failed", e)
+                    Log.w(TAG, "Auto compression failed (${e.javaClass.simpleName})")
                     // 这一轮的回复已经完成，压缩失败不暂停队列；取消时 addError 会忽略
                     addError(e, session.id, title = context.getString(R.string.error_title_auto_compress))
                 }
@@ -1069,7 +1107,7 @@ class ChatService(
             true
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            Log.w(TAG, "Mid-turn compression failed", e)
+            Log.w(TAG, "Mid-turn compression failed (${e.javaClass.simpleName})")
             addError(e, session.id, title = context.getString(R.string.error_title_auto_compress))
             false
         } finally {
@@ -1359,9 +1397,14 @@ class ChatService(
         val session = sessionManager.getOrCreate(conversationId)
         discardQueuedMessages(session)
         session.replace(newConversation(conversationId), existsInDatabase = false) { previous ->
-            conversationRepo.getConversationById(conversationId)?.let { conversationRepo.deleteConversation(it) }
-            // 数据库那份不知道只在内存里出现过的附件
-            previous?.let { filesManager.deleteChatFiles(it.files) }
+            val candidateUrls = buildSet {
+                previous?.files?.forEach { add(it.toString()) }
+                conversationRepo.getConversationById(conversationId)?.let { persisted ->
+                    persisted.files.forEach { add(it.toString()) }
+                    conversationRepo.deleteConversation(persisted)
+                }
+            }
+            deleteUnreferencedConversationFiles(conversationId, candidateUrls)
         }
         sessionManager.removeIfIdle(session)
         // 后台命令随会话一起终止, 撤销删除也不会恢复; 终止要等宽限期, 不阻塞删除
@@ -1439,11 +1482,13 @@ class ChatService(
         parts: List<UIMessagePart>
     ) {
         if (parts.isEmptyInputMessage()) return
+        val previousFileUris = getConversation(conversationId)?.files?.map { it.toString() }?.toSet().orEmpty()
         val settings = settingsStore.awaitLoaded()
 
-        mutate(conversationId) { conversation ->
+        val updated = mutate(conversationId) { conversation ->
             conversation.editMessage(messageId, parts.replaceUserRegexes(settings.getStoredAssistantOf(conversation)))
         }
+        indexNewChatFiles(updated, previousFileUris)
     }
 
     suspend fun forkConversationAtMessage(
@@ -1452,17 +1497,32 @@ class ChatService(
     ): Conversation {
         val source = withLoadedSession(conversationId) { it.state.value }
         val existingTitles = conversationRepo.getTitlesOfAssistant(source.assistantId)
-        val fork = source.fork(messageId, existingTitles, copyFile = ::copyChatFile)
-            ?: throw NotFoundException("Message not found")
+        val copiedFiles = mutableListOf<android.net.Uri>()
+        val fork = try {
+            source.fork(messageId, existingTitles) { url ->
+                val copied = filesManager.createChatFilesByContents(listOf(url.toUri())).firstOrNull()
+                    ?: throw IllegalStateException("Unable to copy local attachment while forking conversation")
+                copiedFiles += copied
+                copied.toString()
+            } ?: throw NotFoundException("Message not found")
+        } catch (error: Exception) {
+            if (copiedFiles.isNotEmpty()) filesManager.deleteChatFiles(copiedFiles)
+            throw error
+        }
         // 新会话直接落库，打开时再从数据库加载
         val forkConversation = conversationStore.prepareWrite()(fork)
-        conversationRepo.insertConversation(forkConversation)
+        try {
+            conversationRepo.insertConversation(forkConversation)
+        } catch (error: Exception) {
+            if (!conversationRepo.existsConversationById(forkConversation.id) && copiedFiles.isNotEmpty()) {
+                filesManager.deleteChatFiles(copiedFiles)
+            }
+            throw error
+        }
         memoryConsolidationScheduler.onConversationForked(forkConversation)
+        indexNewChatFiles(forkConversation, emptySet())
         return forkConversation
     }
-
-    private fun copyChatFile(url: String): String =
-        filesManager.createChatFilesByContents(listOf(url.toUri())).firstOrNull()?.toString() ?: url
 
     suspend fun selectMessageNode(
         conversationId: Uuid,

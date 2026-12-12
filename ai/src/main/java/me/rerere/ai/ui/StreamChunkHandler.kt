@@ -84,7 +84,11 @@ class StreamChunkHandler(private val model: Model? = null) {
                 if (chunk.id in textPartIndexes) {
                     this
                 } else {
-                    copy(parts = parts + UIMessagePart.Text("", chunk.metadata)).also {
+                    copy(parts = parts + UIMessagePart.Text(
+                        text = "",
+                        metadata = chunk.metadata,
+                        sourcePartId = chunk.sourcePartId,
+                    )).also {
                         textPartIndexes[chunk.id] = parts.size
                     }
                 }
@@ -93,7 +97,10 @@ class StreamChunkHandler(private val model: Model? = null) {
                 val index = textPartIndexes[chunk.id]
                 // 容忍 Provider 未发送 Start：首次收到 Delta 时直接创建对应 part。
                 if (index == null || parts.getOrNull(index) !is UIMessagePart.Text) {
-                    copy(parts = parts + UIMessagePart.Text(chunk.text, chunk.metadata)).also {
+                    copy(parts = parts + UIMessagePart.Text(
+                        text = chunk.text,
+                        metadata = chunk.metadata,
+                    )).also {
                         textPartIndexes[chunk.id] = parts.size
                     }
                 } else {
@@ -373,8 +380,11 @@ private fun UIMessage.appendMessage(delta: UIMessage): UIMessage {
                 if (deltaPart.text.isEmpty()) {
                     acc
                 } else {
-                    val lastPart = acc.lastOrNull()
-                    if (lastPart is UIMessagePart.Text) {
+                    val lastPart = acc.lastOrNull() as? UIMessagePart.Text
+                    // Source-aware text parts must keep their boundaries for citation mapping.
+                    val canMerge = lastPart != null &&
+                        lastPart.sourcePartId == null && deltaPart.sourcePartId == null
+                    if (canMerge && lastPart != null) {
                         acc.dropLast(1) + lastPart.copy(text = lastPart.text + deltaPart.text)
                     } else {
                         acc + deltaPart
@@ -459,6 +469,6 @@ private fun UIMessage.appendMessage(delta: UIMessage): UIMessage {
 
     return copy(
         parts = newParts,
-        annotations = delta.annotations.ifEmpty { annotations },
+        annotations = (annotations + delta.annotations).distinct(),
     )
 }

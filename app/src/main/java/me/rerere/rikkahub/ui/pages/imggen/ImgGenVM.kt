@@ -21,13 +21,14 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import me.rerere.ai.provider.ImageEditParams
 import me.rerere.ai.provider.ImageGenerationParams
+import me.rerere.ai.provider.ProviderCapability
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.ui.ImageGenSize
 import me.rerere.ai.ui.ImageGenerationItem
 import me.rerere.common.android.appTempFolder
 import me.rerere.rikkahub.data.datastore.SettingsStore
-import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.datastore.findProvider
+import me.rerere.rikkahub.data.datastore.getImageGenerationModel
 import me.rerere.rikkahub.data.db.entity.GenMediaEntity
 import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.repository.GenMediaRepository
@@ -154,8 +155,7 @@ class ImgGenVM(
                 _currentGeneratedImages.value = emptyList()
 
                 val settings = settingsStore.awaitLoaded()
-                val model = settings.findModelById(settings.imageGenerationModelId)
-                    ?: throw IllegalStateException("No model selected")
+                val model = settings.getImageGenerationModel()
 
                 val provider = model.findProvider(settings.providers)
                     ?: throw IllegalStateException("Provider not found")
@@ -170,7 +170,7 @@ class ImgGenVM(
                     customBody = model.customBodies
                 )
 
-                val images = providerManager.getProviderByType(provider)
+                val images = providerManager.getProviderByType(provider, ProviderCapability.IMAGE_GENERATION)
                     .generateImage(provider, params)
 
                 collectImageGeneration(
@@ -198,8 +198,7 @@ class ImgGenVM(
                 _currentGeneratedImages.value = emptyList()
 
                 val settings = settingsStore.awaitLoaded()
-                val model = settings.findModelById(settings.imageGenerationModelId)
-                    ?: throw IllegalStateException("No model selected")
+                val model = settings.getImageGenerationModel()
 
                 val provider = model.findProvider(settings.providers)
                     ?: throw IllegalStateException("Provider not found")
@@ -216,7 +215,7 @@ class ImgGenVM(
                     customBody = model.customBodies
                 )
 
-                val images = providerManager.getProviderByType(provider)
+                val images = providerManager.getProviderByType(provider, ProviderCapability.IMAGE_EDITING)
                     .editImage(provider, params)
 
                 collectImageGeneration(

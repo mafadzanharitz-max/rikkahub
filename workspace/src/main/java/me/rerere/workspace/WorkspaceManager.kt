@@ -6,6 +6,7 @@ import java.io.OutputStream
 import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
+import java.util.concurrent.ConcurrentHashMap
 
 class WorkspaceManager(
     private val baseDir: File,
@@ -14,6 +15,21 @@ class WorkspaceManager(
     private val bindMounts: List<WorkspaceBindMount> = emptyList(),
 ) {
     private val fileSystem = WorkspaceFileSystem(config)
+    private val rootfsLocks = ConcurrentHashMap<String, Any>()
+    private val rootfsGates = ConcurrentHashMap<String, RootfsGate>()
+
+    private class RootfsGate {
+        val monitor = java.lang.Object()
+        var activeLeases = 0
+        var maintenance = false
+    }
+
+    /** Serialize installer activation, recovery, startup cleanup and workspace deletion per root. */
+    fun <T> withRootfsLock(root: String, block: () -> T): T {
+        val key = workspaceDir(root).absolutePath
+        val lock = rootfsLocks.computeIfAbsent(key) { Any() }
+        return synchronized(lock, block)
+    }
 
     init {
         baseDir.mkdirs()
@@ -54,6 +70,95 @@ class WorkspaceManager(
         }
     }
 
+    /**
+     * Close admission for new RootFS users. The caller can stop active sessions,
+     * then call awaitIdle() before changing the workspace.
+     */
+    fun requestRootfsMaintenance(root: String): RootfsMaintenance {
+        val key = workspaceDir(root).absolutePath
+        val gate = rootfsGates.computeIfAbsent(key) { RootfsGate() }
+        synchronized(gate.monitor) {
+            while (gate.maintenance) gate.monitor.wait()
+            gate.maintenance = true
+        }
+        return RootfsMaintenance(
+            root = root,
+            awaitIdleAction = { timeoutMillis ->
+                val deadlineNanos = System.nanoTime() +
+                    java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeoutMillis)
+                synchronized(gate.monitor) {
+                    while (gate.activeLeases > 0) {
+                        val remainingNanos = deadlineNanos - System.nanoTime()
+                        if (remainingNanos <= 0) {
+                            throw java.util.concurrent.TimeoutException(
+                                "Timed out waiting for RootFS leases to close for $root " +
+                                    "(active=${gate.activeLeases}); RootFS was not modified."
+                            )
+                        }
+                        val waitMillis = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(remainingNanos)
+                        val waitNanos = (
+                            remainingNanos -
+                                java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(waitMillis)
+                            ).toInt()
+                        gate.monitor.wait(waitMillis, waitNanos)
+                    }
+                }
+            },
+            releaseAction = {
+                synchronized(gate.monitor) {
+                    gate.maintenance = false
+                    gate.monitor.notifyAll()
+                }
+            },
+        )
+    }
+
+    /** Hold a lease for the complete lifetime of a process using this RootFS. */
+    fun acquireRootfsLease(root: String): RootfsLease {
+        val key = workspaceDir(root).absolutePath
+        val gate = rootfsGates.computeIfAbsent(key) { RootfsGate() }
+        synchronized(gate.monitor) {
+            while (gate.maintenance) gate.monitor.wait()
+            gate.activeLeases++
+        }
+        return RootfsLease {
+            synchronized(gate.monitor) {
+                check(gate.activeLeases > 0) { "RootFS lease underflow for $root" }
+                gate.activeLeases--
+                gate.monitor.notifyAll()
+            }
+        }
+    }
+
+    fun <T> withRootfsMaintenance(
+        root: String,
+        maintenance: RootfsMaintenance? = null,
+        block: () -> T,
+    ): T {
+        if (maintenance != null) {
+            require(maintenance.root == root) { "RootFS maintenance token belongs to another workspace" }
+            maintenance.awaitIdle()
+            return withRootfsLock(root, block)
+        }
+        val token = requestRootfsMaintenance(root)
+        return try {
+            token.awaitIdle()
+            withRootfsLock(root, block)
+        } finally {
+            token.close()
+        }
+    }
+
+    /** Run workspace IO only after admission; maintenance cannot delete or replace its paths mid-operation. */
+    fun <T> withRootfsLease(root: String, block: () -> T): T {
+        val lease = acquireRootfsLease(root)
+        return try {
+            block()
+        } finally {
+            lease.close()
+        }
+    }
+
     fun ensureWorkspace(root: String): File {
         val dir = workspaceDir(root)
         filesDir(root).mkdirs()
@@ -73,18 +178,60 @@ class WorkspaceManager(
 
     fun tempDir(root: String): File = File(workspaceDir(root), TEMP_DIR)
 
-    fun hasRootfs(root: String): Boolean = isUsableRootfs(linuxDir(root))
+    fun hasRootfs(root: String): Boolean = rootfsValidationError(root) == null
+
+    fun rootfsValidationError(root: String): String? = rootfsValidationError(linuxDir(root))
 
     fun rootfsShell(root: String): String = rootfsShell(linuxDir(root))
 
-    fun deleteWorkspace(root: String): Boolean = workspaceDir(root).deleteRecursively()
+    fun deleteWorkspace(root: String, maintenance: RootfsMaintenance? = null): Boolean =
+        withRootfsMaintenance(root, maintenance) {
+            workspaceDir(root).deleteRecursively()
+        }
 
     fun listFiles(
         root: String,
         path: String = "",
         area: WorkspaceStorageArea = WorkspaceStorageArea.FILES,
-    ): List<WorkspaceFileEntry> =
-        fileSystem.list(areaDir(root, area), path)
+        extraMounts: List<WorkspaceBindMount> = emptyList(),
+    ): List<WorkspaceFileEntry> {
+        if (area == WorkspaceStorageArea.FILES) {
+            return fileSystem.list(filesDir(root), path)
+        }
+
+        // The LINUX browser must follow the same virtual bind mounts as PRoot.
+        // The physical RootFS contains empty mount-point directories for /workspace
+        // and app-provided mounts; listing those directly hides the real files.
+        requireMountsAvailable(extraMounts)
+        val segments = ArrayDeque<String>()
+        path.replace('\\', '/').split('/').forEach { segment ->
+            when (segment) {
+                "", "." -> Unit
+                ".." -> {
+                    require(segments.isNotEmpty()) { "Path escapes RootFS root: $path" }
+                    segments.removeLast()
+                }
+                else -> segments.addLast(segment)
+            }
+        }
+        val relativePath = segments.joinToString("/")
+        val rootfsPath = if (relativePath.isBlank()) "/" else "/$relativePath"
+        val location = resolveRootfsPath(root, rootfsPath, extraMounts)
+        val prefix = relativePath
+        val listedRelativePath = location.relativePath.trim('/')
+        return fileSystem.list(location.rootDir, location.relativePath).map { entry ->
+            // WorkspaceFileSystem paths are relative to the mounted host directory,
+            // so remove the requested subdirectory before rebuilding the virtual RootFS path.
+            val childPath = if (listedRelativePath.isBlank()) {
+                entry.path
+            } else {
+                entry.path.removePrefix("$listedRelativePath/")
+            }
+            entry.copy(
+                path = listOf(prefix, childPath).filter { it.isNotBlank() }.joinToString("/")
+            )
+        }
+    }
 
     fun readText(
         root: String,
@@ -199,6 +346,74 @@ class WorkspaceManager(
         outputStream.use { out -> file.inputStream().use { it.copyTo(out) } }
     }
 
+    /**
+     * Resolve the effective destination after host-visible symlinks and evaluate every
+     * RootFS alias that can refer to it. Ambiguous aliases fail closed.
+     */
+    fun isWritableRootfsPath(
+        root: String,
+        path: String,
+        extraMounts: List<WorkspaceBindMount> = emptyList(),
+    ): Boolean {
+        return runCatching {
+            requireMountsAvailable(extraMounts)
+            val location = resolveRootfsPath(root, path, extraMounts)
+            val resolved = fileSystem.resolve(location.rootDir, location.relativePath)
+            val effectivePaths = canonicalRootfsPaths(root, resolved, extraMounts)
+            effectivePaths.isNotEmpty() && effectivePaths.all { layout(extraMounts).isWritable(it) }
+        }.getOrDefault(false)
+    }
+
+    /** Write only when the resolved destination remains within a no-approval root. */
+    fun writeWritableRootfsText(
+        root: String,
+        path: String,
+        text: String,
+        overwrite: Boolean,
+        extraMounts: List<WorkspaceBindMount> = emptyList(),
+    ): WorkspaceFileEntry {
+        requireMountsAvailable(extraMounts)
+        val location = resolveRootfsPath(root, path, extraMounts)
+        val resolved = fileSystem.resolve(location.rootDir, location.relativePath)
+        val effectivePaths = canonicalRootfsPaths(root, resolved, extraMounts)
+        require(effectivePaths.isNotEmpty() && effectivePaths.all { layout(extraMounts).isWritable(it) }) {
+            "Resolved write destination requires user approval: $path"
+        }
+        return fileSystem.writeResolved(location.rootDir, resolved, text, overwrite).copy(path = path)
+    }
+
+    private fun canonicalRootfsPaths(
+        root: String,
+        file: File,
+        extraMounts: List<WorkspaceBindMount>,
+    ): List<String> {
+        val canonical = file.canonicalFile
+        val paths = LinkedHashSet<String>()
+
+        fun addMapping(base: File, target: String) {
+            val canonicalBase = base.canonicalFile
+            val prefix = canonicalBase.path.trimEnd(File.separatorChar)
+            val resolvedPath = canonical.path
+            if (resolvedPath == prefix || resolvedPath.startsWith(prefix + File.separator)) {
+                val relative = resolvedPath.removePrefix(prefix).trimStart(File.separatorChar)
+                    .replace(File.separatorChar, '/')
+                val normalizedTarget = target.trimEnd('/').ifEmpty { "/" }
+                paths += when {
+                    relative.isEmpty() -> normalizedTarget
+                    normalizedTarget == "/" -> "/$relative"
+                    else -> "$normalizedTarget/$relative"
+                }
+            }
+        }
+
+        // Include every matching bind alias, not just the lexically selected mount:
+        // nested approval mounts must also constrain a symlink target.
+        mountsOf(extraMounts).forEach { mount -> addMapping(mount.source, mount.target) }
+        addMapping(filesDir(root), ROOTFS_WORKSPACE_DIR)
+        addMapping(linuxDir(root), "/")
+        return paths.toList()
+    }
+
     /** Rootfs 内绝对路径对应的宿主机文件, 不检查是否存在 */
     fun resolveRootfsFile(root: String, path: String, extraMounts: List<WorkspaceBindMount> = emptyList()): File {
         val location = resolveRootfsPath(root, path, extraMounts)
@@ -242,9 +457,14 @@ class WorkspaceManager(
         stdin: ByteArray? = null,
         shellCompatibilityMode: Boolean = false,
         extraMounts: List<WorkspaceBindMount> = emptyList(),
-    ): WorkspaceCommandResult = shellRunner.execute(
-        shellContext(root, command, cwd, timeoutMillis, stdin, shellCompatibilityMode, extraMounts)
-    )
+    ): WorkspaceCommandResult {
+        return withRootfsLease(root) {
+            ensureWorkspace(root)
+            shellRunner.execute(
+                shellContext(root, command, cwd, timeoutMillis, stdin, shellCompatibilityMode, extraMounts)
+            )
+        }
+    }
 
     fun startBackgroundCommand(
         root: String,
@@ -253,10 +473,22 @@ class WorkspaceManager(
         id: String,
         shellCompatibilityMode: Boolean = false,
         extraMounts: List<WorkspaceBindMount> = emptyList(),
-    ): WorkspaceBackgroundCommand = shellRunner.startBackground(
-        shellContext(root, command, cwd, 0, null, shellCompatibilityMode, extraMounts),
-        id,
-    )
+    ): WorkspaceBackgroundCommand {
+        val lease = acquireRootfsLease(root)
+        return try {
+            ensureWorkspace(root)
+            LeasedWorkspaceBackgroundCommand(
+                shellRunner.startBackground(
+                    shellContext(root, command, cwd, 0, null, shellCompatibilityMode, extraMounts),
+                    id,
+                ),
+                lease,
+            )
+        } catch (error: Throwable) {
+            lease.close()
+            throw error
+        }
+    }
 
     private fun shellContext(
         root: String,
@@ -289,7 +521,7 @@ class WorkspaceManager(
     }
 
     /** 交互式终端启动前的准备: 补齐目录, 并按当前网络刷新 Rootfs 的 DNS 等配置 */
-    fun prepareTerminal(root: String, nameservers: List<String>) {
+    fun prepareTerminal(root: String, nameservers: List<String>) = withRootfsLock(root) {
         ensureWorkspace(root)
         bindMounts.forEach { it.source.mkdirs() }
         RootfsPatcher().patch(linuxDir(root), RootfsPatchOptions(nameservers = nameservers))
@@ -299,9 +531,9 @@ class WorkspaceManager(
         root: String,
         shellCompatibilityMode: Boolean,
         extraMounts: List<WorkspaceBindMount> = emptyList(),
-    ): WorkspaceTerminalLaunch? {
+    ): WorkspaceTerminalLaunch? = withRootfsLock(root) {
         requireMountsAvailable(extraMounts)
-        return shellRunner.terminalLaunch(
+        shellRunner.terminalLaunch(
             WorkspaceTerminalContext(
                 filesDir = filesDir(root),
                 linuxDir = linuxDir(root),
@@ -313,7 +545,7 @@ class WorkspaceManager(
     }
 
     private fun requireValidRoot(root: String) {
-        require(root.matches(ROOT_NAME_REGEX)) {
+        require(root.matches(ROOT_NAME_REGEX) && root != "." && root != "..") {
             "Invalid workspace root name: $root"
         }
     }
@@ -328,11 +560,17 @@ class WorkspaceManager(
         for (dir in roots) {
             val root = dir.name
             if (!root.matches(ROOT_NAME_REGEX)) continue
-            // PRoot temp files
-            tempDir(root).let { if (it.exists()) it.deleteRecursively() }
-            // Rootfs /tmp and /var/tmp
-            File(linuxDir(root), "tmp").let { if (it.exists()) it.deleteRecursively() }
-            File(linuxDir(root), "var/tmp").let { if (it.exists()) it.deleteRecursively() }
+            withRootfsMaintenance(root) {
+                // Keep the transactional backup intact until RootfsInstaller recovery has inspected it.
+                val temp = tempDir(root)
+                temp.listFiles()?.filterNot { it.name == "rootfs-backup" }?.forEach { it.deleteRecursively() }
+                // Clear temporary contents without removing required RootFS directories.
+                // Rootfs validation requires /tmp to exist; deleting the directory itself
+                // makes a healthy installation appear broken on the next application launch.
+                listOf("tmp", "var/tmp").forEach { relativePath ->
+                    File(linuxDir(root), relativePath).listFiles()?.forEach { it.deleteRecursively() }
+                }
+            }
         }
     }
 
@@ -353,9 +591,19 @@ class WorkspaceManager(
 
         private val ROOT_NAME_REGEX = Regex("[A-Za-z0-9._-]+")
 
-        /** Rootfs 是否可用, 以 /bin/sh 存在为准 */
-        fun isUsableRootfs(linuxDir: File): Boolean =
-            linuxDir.isDirectory && linuxDir.hasRootfsEntry("bin/sh")
+        /** Return null only when the active RootFS passes every structural and ARMHF check. */
+        fun rootfsValidationError(linuxDir: File): String? {
+            if (!linuxDir.isDirectory) return "RootFS directory is missing or is not a directory: ${linuxDir.absolutePath}"
+            return try {
+                Armv7Rootfs.validate(linuxDir)
+                null
+            } catch (error: Exception) {
+                error.message?.takeIf { it.isNotBlank() }
+                    ?: "RootFS validation failed (${error.javaClass.simpleName})"
+            }
+        }
+
+        fun isUsableRootfs(linuxDir: File): Boolean = rootfsValidationError(linuxDir) == null
 
         /** Rootfs 内使用的 shell: 优先 bash, 没有时 (如 Alpine minirootfs) 回退到 /bin/sh */
         fun rootfsShell(linuxDir: File): String =
@@ -383,3 +631,39 @@ data class RootfsLocation(
     val rootDir: File,
     val relativePath: String,
 )
+
+
+/** Thread-independent lease for a running RootFS process. */
+class RootfsLease internal constructor(private val releaseAction: () -> Unit) : AutoCloseable {
+    private val released = java.util.concurrent.atomic.AtomicBoolean(false)
+    override fun close() {
+        if (released.compareAndSet(false, true)) releaseAction()
+    }
+}
+
+/** Admission barrier used to stop new processes before workspace maintenance. */
+class RootfsMaintenance internal constructor(
+    val root: String,
+    private val awaitIdleAction: (Long) -> Unit,
+    private val releaseAction: () -> Unit,
+) : AutoCloseable {
+    private val closed = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Wait for all RootFS users to release their leases.
+     * A timeout never releases leases or opens admission; callers must close the token explicitly.
+     */
+    fun awaitIdle(timeoutMillis: Long = DEFAULT_AWAIT_IDLE_TIMEOUT_MS) {
+        check(!closed.get()) { "RootFS maintenance token is already closed" }
+        require(timeoutMillis > 0) { "timeoutMillis must be positive" }
+        awaitIdleAction(timeoutMillis)
+    }
+
+    override fun close() {
+        if (closed.compareAndSet(false, true)) releaseAction()
+    }
+
+    private companion object {
+        const val DEFAULT_AWAIT_IDLE_TIMEOUT_MS = 15_000L
+    }
+}

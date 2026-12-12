@@ -45,8 +45,11 @@ interface WorkspaceBackend {
 
     fun exportAbsoluteFile(path: String, outputStream: OutputStream)
 
-    /** 按环境内绝对路径写入 UTF-8 文本, 父目录不存在时自动创建; 返回的条目 path 为绝对路径 */
-    fun writeAbsoluteText(path: String, text: String, overwrite: Boolean): WorkspaceFileEntry
+    /** Resolve the actual destination (including symlinks) and report whether it is in a no-approval root. */
+    fun isWritableAbsolutePath(path: String): Boolean
+
+    /** 按环境内绝对路径写入 UTF-8 文本; approved 表示该次工具调用已获用户批准 */
+    fun writeAbsoluteText(path: String, text: String, overwrite: Boolean, approved: Boolean): WorkspaceFileEntry
 
     /** 宿主机上可直接访问的文件; 没有本地落点的环境返回 null */
     fun localFile(area: WorkspaceStorageArea, path: String): File?

@@ -19,7 +19,9 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import okio.BufferedSource
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.Executors
 
@@ -46,6 +48,19 @@ class OAuthHttpClientTest {
     )
 
     private fun Request.bodyString(): String = Buffer().also { body!!.writeTo(it) }.readUtf8()
+
+    @Test
+    fun `credential-bearing OAuth client refuses redirects`() {
+        val base = OkHttpClient.Builder()
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+
+        val safe = base.withoutCredentialRedirects()
+
+        assertFalse(safe.followRedirects)
+        assertFalse(safe.followSslRedirects)
+    }
 
     @Test
     fun `refresh token uses form encoding by default`() = runBlocking {
@@ -86,6 +101,16 @@ class OAuthHttpClientTest {
     }
 
     @Test
+    fun `state and nonce are fresh url safe random values`() {
+        val states = List(4) { client.generateState() }
+        val nonces = List(4) { client.generateNonce() }
+
+        assertEquals(4, states.toSet().size)
+        assertEquals(4, nonces.toSet().size)
+        assertTrue(nonces.all { it.length >= 40 && it.matches(Regex("[A-Za-z0-9_-]+")) })
+    }
+
+    @Test
     fun `authorization url contains pkce state scope and resources`() {
         val url = client.buildAuthorizationUrl(
             OAuthHttpClient.AuthorizationRequest(
@@ -100,6 +125,7 @@ class OAuthHttpClientTest {
                 scope = "openid profile",
                 resources = listOf("https://mcp.example.com", "https://api.example.com"),
                 additionalParameters = mapOf("prompt" to "consent"),
+                nonce = "oidc-nonce-value",
             )
         ).toHttpUrl()
 
@@ -113,6 +139,7 @@ class OAuthHttpClientTest {
         assertEquals("challenge", url.queryParameter("code_challenge"))
         assertEquals("S256", url.queryParameter("code_challenge_method"))
         assertEquals("expected-state", url.queryParameter("state"))
+        assertEquals("oidc-nonce-value", url.queryParameter("nonce"))
         assertEquals("openid profile", url.queryParameter("scope"))
         assertEquals(
             listOf("https://mcp.example.com", "https://api.example.com"),
@@ -257,4 +284,76 @@ class OAuthHttpClientTest {
 
         assertNotEquals("fake-main", readThread?.name)
     }
+
+    @Test
+    fun `oauth response body is bounded when content length is unknown`() = runBlocking {
+        val oversized = ByteArray(1024 * 1024 + 1) { 'x'.code.toByte() }
+        val client = OAuthHttpClient(
+            OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body(object : ResponseBody() {
+                            override fun contentType() = "application/json".toMediaType()
+                            override fun contentLength() = -1L
+                            override fun source(): BufferedSource = Buffer().write(oversized)
+                        })
+                        .build()
+                }
+                .build()
+        )
+
+        val error = runCatching {
+            client.refreshToken(
+                OAuthHttpClient.RefreshTokenRequest(
+                    tokenEndpoint = "https://auth.example.com/token",
+                    clientId = "client",
+                    refreshToken = "refresh",
+                )
+            )
+        }.exceptionOrNull()
+
+        assertTrue(error is java.io.IOException)
+        assertTrue(error!!.message.orEmpty().contains("1 MiB size limit"))
+    }
+
+    @Test
+    fun `oauth error response body is never included in exception`() = runBlocking {
+        val secret = "refresh-token-must-not-leak"
+        val client = OAuthHttpClient(
+            OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(400)
+                        .message("Bad Request")
+                        .body(
+                            """{"error":"invalid_grant","debug":"$secret"}"""
+                                .toResponseBody("application/json".toMediaType())
+                        )
+                        .build()
+                }
+                .build()
+        )
+
+        val error = runCatching {
+            client.refreshToken(
+                OAuthHttpClient.RefreshTokenRequest(
+                    tokenEndpoint = "https://auth.example.com/token?debug=$secret",
+                    clientId = "client",
+                    refreshToken = secret,
+                )
+            )
+        }.exceptionOrNull()
+
+        assertTrue(error is java.io.IOException)
+        assertTrue(error!!.message.orEmpty().contains("HTTP 400"))
+        assertTrue(!error.message.orEmpty().contains(secret))
+        assertTrue(!error.message.orEmpty().contains("?debug="))
+    }
+
 }

@@ -88,6 +88,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.ui.UIMessage
+import me.rerere.ai.ui.UIMessageAnnotation
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.ui.isEmptyUIMessage
 import me.rerere.ai.util.encodeBase64
@@ -492,6 +493,7 @@ private fun buildMarkdownExport(
                 else -> {}
             }
         }
+        append(formatCitationMarkdown(message.annotations))
         appendLine()
         append("---")
         appendLine()
@@ -629,7 +631,7 @@ private fun ExportedChatMessage(
             it is UIMessagePart.Notice || (!options.includeReasoning && it is UIMessagePart.Reasoning)
         }
     }
-    if (parts.isEmptyUIMessage()) return
+    if (parts.isEmptyUIMessage() && message.annotations.isEmpty()) return
     val context = LocalContext.current
     val settings = LocalSettings.current
     val model = message.modelId?.let { settings.findModelById(it) } ?: message.snapshotModel()
@@ -769,6 +771,35 @@ private fun ExportedChatMessage(
         }
     }
     messageContent()
+    if (message.annotations.isNotEmpty()) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(top = 8.dp),
+        ) {
+            Text(
+                text = "Sources",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            message.annotations.forEach { annotation ->
+                when (annotation) {
+                    is UIMessageAnnotation.UrlCitation -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = annotation.title,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Text(
+                                text = annotation.url,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

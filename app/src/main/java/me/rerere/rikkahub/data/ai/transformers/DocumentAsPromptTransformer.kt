@@ -10,7 +10,9 @@ import me.rerere.document.DocxParser
 import me.rerere.document.EpubParser
 import me.rerere.document.PdfParser
 import me.rerere.document.PptxParser
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 
 object DocumentAsPromptTransformer : InputMessageTransformer {
     override suspend fun transform(
@@ -79,10 +81,33 @@ object DocumentAsPromptTransformer : InputMessageTransformer {
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> parseDocxAsText(file)
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> parsePptxAsText(file)
                 "application/epub+zip" -> parseEpubAsText(file)
-                else -> file.readText()
+                else -> readTextBounded(file)
             }
         }.getOrElse {
             "[ERROR, failed to read file: ${document.fileName}]"
         }
     }
+}
+
+private const val MAX_TEXT_DOCUMENT_BYTES = 2L * 1024 * 1024
+
+private fun readTextBounded(file: File): String {
+    require(file.length() <= MAX_TEXT_DOCUMENT_BYTES) {
+        "Text document exceeds the 2 MiB extraction limit"
+    }
+    val output = ByteArrayOutputStream()
+    file.inputStream().use { input ->
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var total = 0L
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            if (total > MAX_TEXT_DOCUMENT_BYTES) {
+                throw IOException("Text document exceeds the 2 MiB extraction limit")
+            }
+            output.write(buffer, 0, count)
+        }
+    }
+    return output.toString(Charsets.UTF_8.name())
 }

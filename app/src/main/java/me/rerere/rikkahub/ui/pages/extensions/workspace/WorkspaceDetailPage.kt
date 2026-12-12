@@ -255,6 +255,7 @@ fun WorkspaceDetailPage(id: String) {
                         workspace = state.workspace,
                         installProgress = installProgress,
                         onInstallRootfs = { showInstallDialog = true },
+                        onCancelInstall = vm::cancelRootfsInstall,
                         onToolApprovalChange = vm::setToolApproval,
                         onShellCompatibilityModeChange = vm::setShellCompatibilityMode,
                         onStorageMountsChange = vm::setStorageMounts,
@@ -267,6 +268,7 @@ fun WorkspaceDetailPage(id: String) {
                         onSelectArea = vm::selectArea,
                         onGoUp = vm::goUp,
                         onResolveImage = { entry, area -> vm.resolveImageFile(entry, area) },
+                        onIndexFile = vm::indexFile,
                         onOpen = { entry ->
                             when {
                                 entry.isDirectory -> vm.open(entry)
@@ -415,6 +417,7 @@ private fun WorkspaceBasicPage(
     workspace: WorkspaceEntity?,
     installProgress: RootfsInstallProgress?,
     onInstallRootfs: () -> Unit,
+    onCancelInstall: () -> Unit,
     onToolApprovalChange: (String, Boolean) -> Unit,
     onShellCompatibilityModeChange: (Boolean) -> Unit,
     onStorageMountsChange: (List<WorkspaceStorageMount>) -> Unit,
@@ -423,11 +426,15 @@ private fun WorkspaceBasicPage(
     val shellStatus = workspace?.shellStatus
     // 加载完成前按本地工作区展示
     val hasRootfs = workspace?.capabilities()?.rootfs ?: true
-    val installing = installProgress != null || shellStatus == WorkspaceShellStatus.INSTALLING.name
+    // Persisted INSTALLING can survive process death; only live progress disables the action.
+    val installing = installProgress != null
     val rootfsReady = shellStatus == WorkspaceShellStatus.READY.name
     val installButtonText = when {
         installing -> stringResource(R.string.workspace_detail_installing)
         rootfsReady -> stringResource(R.string.workspace_detail_reinstall_rootfs)
+        shellStatus == WorkspaceShellStatus.BROKEN.name ||
+            shellStatus == WorkspaceShellStatus.INTERRUPTED.name ->
+            stringResource(R.string.workspace_detail_retry_rootfs)
         else -> stringResource(R.string.workspace_detail_install_rootfs)
     }
 
@@ -453,6 +460,20 @@ private fun WorkspaceBasicPage(
                         leadingContent = { CardGroupIcon(HugeIcons.ComputerTerminal01) },
                         trailingContent = { ShellStatusBadge(shellStatus) },
                     )
+                }
+                workspace?.shellStatusReason?.takeIf { it.isNotBlank() }?.let { reason ->
+                    item {
+                        Text(
+                            text = reason,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (shellStatus == WorkspaceShellStatus.BROKEN.name) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -485,7 +506,15 @@ private fun WorkspaceBasicPage(
                             Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                             Text(installButtonText)
                         }
-                        installProgress?.let { RootfsProgress(it) }
+                        installProgress?.let { progress ->
+                            RootfsProgress(progress)
+                            TextButton(
+                                onClick = onCancelInstall,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.common_cancel))
+                            }
+                        }
                     }
                     switchItem(
                         checked = workspace?.shellCompatibilityMode ?: false,
@@ -568,7 +597,8 @@ private fun ShellStatusBadge(status: String?) {
     val colorScheme = MaterialTheme.colorScheme
     val (containerColor, contentColor) = when (status) {
         WorkspaceShellStatus.READY.name -> colorScheme.primaryContainer to colorScheme.onPrimaryContainer
-        WorkspaceShellStatus.BROKEN.name -> colorScheme.errorContainer to colorScheme.onErrorContainer
+        WorkspaceShellStatus.BROKEN.name,
+        WorkspaceShellStatus.INTERRUPTED.name -> colorScheme.errorContainer to colorScheme.onErrorContainer
         else -> colorScheme.secondaryContainer to colorScheme.onSecondaryContainer
     }
     Surface(
@@ -724,6 +754,7 @@ private fun WorkspaceFilesPage(
     onSelectArea: (WorkspaceStorageArea) -> Unit,
     onGoUp: () -> Unit,
     onResolveImage: suspend (WorkspaceFileEntry, WorkspaceStorageArea) -> File?,
+    onIndexFile: (WorkspaceFileEntry) -> Unit,
     onOpen: (WorkspaceFileEntry) -> Unit,
     onDelete: (WorkspaceFileEntry) -> Unit,
     onExport: (WorkspaceFileEntry) -> Unit,
@@ -783,6 +814,8 @@ private fun WorkspaceFilesPage(
                         )
                     }
                     state.error?.let { ErrorCard(it) }
+                    state.indexingPath?.let { path -> Text("Indexing $path…", style = MaterialTheme.typography.bodySmall) }
+                    state.knowledgeStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
 
@@ -827,6 +860,7 @@ private fun WorkspaceFilesPage(
                         if (selecting && !entry.isDirectory) toggleSelection(entry) else onOpen(entry)
                     },
                     onDelete = { onDelete(entry) },
+                    onIndex = { onIndexFile(entry) },
                     onExport = { onExport(entry) },
                     onShare = { onShare(entry) },
                 )
@@ -981,6 +1015,7 @@ private fun WorkspaceFileItem(
     onLongClick: () -> Unit,
     onOpen: () -> Unit,
     onDelete: () -> Unit,
+    onIndex: () -> Unit,
     onExport: () -> Unit,
     onShare: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1132,6 +1167,13 @@ private fun WorkspaceFileItem(
                         if (!entry.isDirectory) {
                             add(
                                 ItemAction(
+                                    text = stringResource(R.string.workspace_detail_index_for_ai),
+                                    icon = HugeIcons.FileView,
+                                    onClick = onIndex,
+                                )
+                            )
+                            add(
+                                ItemAction(
                                     text = stringResource(R.string.common_export),
                                     icon = HugeIcons.FileExport,
                                     onClick = onExport,
@@ -1215,10 +1257,11 @@ internal fun WorkspaceEntity.statusLabel(): String =
 internal fun String.toShellStatusLabel(): String = when (this) {
     WorkspaceShellStatus.DISABLED.name -> stringResource(R.string.workspace_detail_shell_disabled)
     WorkspaceShellStatus.INSTALLING.name -> stringResource(R.string.workspace_detail_shell_installing)
+    WorkspaceShellStatus.INTERRUPTED.name -> stringResource(R.string.workspace_detail_shell_interrupted)
     WorkspaceShellStatus.READY.name -> stringResource(R.string.workspace_detail_shell_ready)
     WorkspaceShellStatus.BROKEN.name -> stringResource(R.string.workspace_detail_shell_broken)
     else -> lowercase()
 }
 
 private const val DEFAULT_ROOTFS_URL =
-    "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.3-base-arm64.tar.gz"
+    "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-armhf.tar.gz"

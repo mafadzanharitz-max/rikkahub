@@ -14,6 +14,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import me.rerere.ai.core.InputSchema
+import me.rerere.common.js.QuickJsFetchPolicy
 import me.rerere.common.js.injectFetch
 import me.rerere.search.SearchService.Companion.httpClient
 import me.rerere.search.SearchService.Companion.json
@@ -89,7 +90,11 @@ object CustomJsSearchService : SearchService<SearchServiceOptions.CustomJsOption
         }.onFailure { if (it is CancellationException) throw it }
     }
 
-    private suspend fun executeScript(userScript: String, invocation: String): String =
+    internal suspend fun executeScript(
+        userScript: String,
+        invocation: String,
+        fetchPolicy: QuickJsFetchPolicy? = null,
+    ): String =
         withTimeoutOrNull(30_000) {
             quickJs(Dispatchers.IO) {
                 memoryLimit = 64L * 1024 * 1024
@@ -97,7 +102,7 @@ object CustomJsSearchService : SearchService<SearchServiceOptions.CustomJsOption
                 evaluationTimeoutMillis = 30_000
                 // The previous runtime supplied console even without a log listener.
                 evaluate<Unit>("globalThis.console = { log() {}, info() {}, warn() {}, error() {}, debug() {} }; void 0;")
-                injectFetch(httpClient)
+                injectFetch(httpClient, fetchPolicy)
                 evaluate<Unit>(userScript + "\n;void 0;")
 
                 // Await async functions too, and serialize inside the interruptible engine.

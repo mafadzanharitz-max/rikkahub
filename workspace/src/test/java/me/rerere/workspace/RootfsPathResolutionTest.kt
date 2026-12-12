@@ -1,6 +1,7 @@
 package me.rerere.workspace
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -8,6 +9,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.file.Files
 
 class RootfsPathResolutionTest {
     @get:Rule
@@ -116,6 +118,76 @@ class RootfsPathResolutionTest {
             manager.rootfsFileSize(root, "/skills/../secret.txt")
         }
         assertTrue(error.message!!.contains("escapes workspace root"))
+    }
+
+    @Test
+    fun writableApprovalUsesResolvedSymlinkTargetAndRechecksBeforeWrite() {
+        manager = createManager()
+        val files = manager.filesDir(root)
+        val safeDir = File(files, "safe").apply { mkdirs() }
+        val outsideDir = tempFolder.newFolder("outside-write-target")
+        val alias = File(files, "alias")
+        Files.createSymbolicLink(alias.toPath(), safeDir.toPath())
+
+        assertTrue(manager.isWritableRootfsPath(root, "/workspace/alias/new.txt"))
+        manager.writeWritableRootfsText(root, "/workspace/alias/new.txt", "inside", overwrite = true)
+        assertEquals("inside", File(safeDir, "new.txt").readText())
+
+        Files.delete(alias.toPath())
+        Files.createSymbolicLink(alias.toPath(), outsideDir.toPath())
+        assertFalse(manager.isWritableRootfsPath(root, "/workspace/alias/escaped.txt"))
+        assertThrows(IllegalArgumentException::class.java) {
+            manager.writeWritableRootfsText(root, "/workspace/alias/escaped.txt", "outside", overwrite = true)
+        }
+        assertFalse(File(outsideDir, "escaped.txt").exists())
+    }
+
+    @Test
+    fun symlinkIntoNestedApprovalMountRequiresApproval() {
+        val parent = tempFolder.newFolder("storage-parent")
+        val documents = File(parent, "Documents").apply { mkdirs() }
+        val manager = WorkspaceManager(
+            baseDir = tempFolder.newFolder("symlink-approval-workspaces"),
+            bindMounts = listOf(
+                WorkspaceBindMount(parent, "/storage/emulated/0", writable = true),
+                WorkspaceBindMount(documents, "/storage/emulated/0/Documents", writable = false),
+            ),
+        ).also { it.ensureWorkspace(root) }
+        Files.createSymbolicLink(File(parent, "alias").toPath(), documents.toPath())
+
+        assertFalse(
+            manager.isWritableRootfsPath(root, "/storage/emulated/0/alias/secret.txt")
+        )
+    }
+
+    @Test
+    fun finalSymlinkOutsideWorkspaceCannotBeWrittenWithoutApproval() {
+        manager = createManager()
+        val outside = File(tempFolder.newFolder("outside-final-link"), "target.txt")
+        outside.writeText("original")
+        Files.createSymbolicLink(File(manager.filesDir(root), "linked.txt").toPath(), outside.toPath())
+
+        assertFalse(manager.isWritableRootfsPath(root, "/workspace/linked.txt"))
+        assertThrows(IllegalArgumentException::class.java) {
+            manager.writeWritableRootfsText(root, "/workspace/linked.txt", "blocked", overwrite = true)
+        }
+        assertEquals("original", outside.readText())
+    }
+
+    @Test
+    fun danglingSymlinkCannotRedirectWorkspaceWriteOutsideRoot() {
+        manager = createManager()
+        val outside = File(tempFolder.root, "not-created-outside")
+        Files.createSymbolicLink(File(manager.filesDir(root), "dangling").toPath(), outside.toPath())
+
+        assertFalse(manager.isWritableRootfsPath(root, "/workspace/dangling/new.txt"))
+        assertThrows(IllegalArgumentException::class.java) {
+            manager.writeWritableRootfsText(root, "/workspace/dangling/new.txt", "blocked", overwrite = true)
+        }
+        assertFalse(outside.exists())
+        assertThrows(IllegalArgumentException::class.java) {
+            manager.writeText(root, "dangling/new.txt", "blocked", overwrite = true)
+        }
     }
 
     @Test

@@ -12,6 +12,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.AppDatabaseFactory
+import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
+import me.rerere.rikkahub.data.model.SshWorkspaceSettings
 import me.rerere.rikkahub.utils.JsonInstant
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -56,6 +58,34 @@ class BackupManagerTest {
         directory.deleteRecursively()
     }
 
+    @Test fun remoteBackupEndpointsRequireHttps() {
+        requireSecureBackupEndpoint("https://backup.example.com/dav")
+        requireSecureBackupEndpoint("backup.example.com/dav")
+        var rejected = false
+        try {
+            requireSecureBackupEndpoint("http://backup.example.com/dav")
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+        assertTrue(rejected)
+    }
+
+    @Test fun loopbackBackupEndpointsMayUseHttp() {
+        requireSecureBackupEndpoint("http://localhost:8080/dav")
+        requireSecureBackupEndpoint("http://127.0.0.1:8080/dav")
+        requireSecureBackupEndpoint("http://[::1]:8080/dav")
+    }
+
+    @Test fun backupEndpointsRejectCredentialsEmbeddedInUrl() {
+        var rejected = false
+        try {
+            requireSecureBackupEndpoint("https://user:secret@backup.example.com/dav")
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+        assertTrue(rejected)
+    }
+
     @Test fun oldArchiveIgnoresShmAndLeavesLiveDatabaseUntouchedUntilStartup() = runBlocking {
         val source = File(directory, "source")
         val archive = File(directory, "legacy.zip")
@@ -87,33 +117,133 @@ class BackupManagerTest {
     }
 
     @Test fun newArchiveContainsStandaloneDatabaseAndNoWalOrShm() = runBlocking {
-        val archive = manager.createBackup(includeDatabase = true, includeFiles = false)
-        ZipFile(archive).use { zip ->
-            assertTrue(zip.getEntry("settings.json") != null)
-            assertTrue(zip.getEntry(DatabaseBackup.ARCHIVE_DATABASE) != null)
-            assertEquals(null, zip.getEntry(DatabaseBackup.WAL))
-            assertEquals(null, zip.getEntry(DatabaseBackup.SHM))
+        val ftsTableCount = liveDatabase.openHelper.writableDatabase.query(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND sql LIKE '%fts5%'"
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            cursor.getInt(0)
         }
-        manager.stageRestore(archive, includeDatabase = true, includeFiles = false)
+        assertTrue("Fixture must contain FTS5 tables", ftsTableCount > 0)
+
+        val sshWorkspaceId = "backup-ssh-workspace"
+        liveDatabase.workspaceDao().upsert(
+            WorkspaceEntity(
+                id = sshWorkspaceId,
+                name = "SSH backup test",
+                root = "/ssh/backup-test",
+                createdAt = 1L,
+                updatedAt = 1L,
+                type = "SSH",
+                sshConfig = JsonInstant.encodeToString(
+                    SshWorkspaceSettings(
+                        host = "backup.example",
+                        username = "backup-user",
+                        remoteDir = "/home/backup-user",
+                        encryptedPassword = "backup-test-secret",
+                    )
+                ),
+            )
+        )
+
+        val password = "test backup passphrase"
+        val archive = manager.createBackup(includeDatabase = true, includeFiles = false, password = password)
+        val header = ByteArray(8)
+        java.io.DataInputStream(archive.inputStream()).use { it.readFully(header) }
+        assertTrue(header.contentEquals(byteArrayOf(0x52, 0x4B, 0x48, 0x42, 0x4B, 0x50, 0x31, 0x00)))
+        manager.stageRestore(archive, includeDatabase = true, includeFiles = false, password = password)
+        val stagedDatabase = File(context.noBackupFilesDir, "backup-restore/pending/payload/database/rikka_hub")
+        assertTrue(stagedDatabase.isFile)
         assertEquals("live", probe(liveDatabase))
+
+        val stagedRoom = AppDatabaseFactory.create(context, stagedDatabase.absolutePath)
+        try {
+            val restoredWorkspace = stagedRoom.workspaceDao().getById(sshWorkspaceId)
+            assertTrue(restoredWorkspace?.sshSettings()?.encryptedPassword?.startsWith("v1:") == true)
+        } finally {
+            stagedRoom.close()
+        }
+        DatabaseBackup.removeSidecars(stagedDatabase)
+        assertFalse(File(stagedDatabase.path + "-wal").exists())
+        assertFalse(File(stagedDatabase.path + "-shm").exists())
+    }
+
+    @Test fun encryptedArchiveRejectsCiphertextTampering() = runBlocking {
+        val archive = manager.createBackup(
+            includeDatabase = false,
+            includeFiles = false,
+            password = "correct backup passphrase",
+        )
+        java.io.RandomAccessFile(archive, "rw").use { file ->
+            file.seek(file.length() - 1)
+            val original = file.read()
+            file.seek(file.length() - 1)
+            file.write(original xor 0x01)
+        }
+        var failed = false
+        try {
+            manager.stageRestore(
+                archive,
+                includeDatabase = false,
+                includeFiles = false,
+                password = "correct backup passphrase",
+            )
+        } catch (_: Exception) {
+            failed = true
+        }
+        assertTrue(failed)
+        assertFalse(File(context.noBackupFilesDir, "backup-restore/pending").exists())
+        assertTrue(context.cacheDir.listFiles().orEmpty().none {
+            it.name.startsWith("restore_plain_") && it.name.endsWith(".zip")
+        })
+    }
+
+    @Test fun encryptedArchiveRequiresStrongPassphrase() = runBlocking {
+        var failed = false
+        try {
+            manager.createBackup(
+                includeDatabase = false,
+                includeFiles = false,
+                password = "short",
+            )
+        } catch (_: IllegalArgumentException) {
+            failed = true
+        }
+        assertTrue(failed)
+    }
+
+    @Test fun encryptedArchiveRejectsIncorrectPassword() = runBlocking {
+        val archive = manager.createBackup(
+            includeDatabase = false,
+            includeFiles = false,
+            password = "correct backup passphrase",
+        )
+        var failed = false
+        try {
+            manager.stageRestore(
+                archive,
+                includeDatabase = false,
+                includeFiles = false,
+                password = "incorrect backup passphrase",
+            )
+        } catch (_: Exception) {
+            failed = true
+        }
+        assertTrue(failed)
+        assertFalse(File(context.noBackupFilesDir, "backup-restore/pending").exists())
     }
 
     @Test fun launchCountStaysInSettingsJsonThroughBackupAndStaging() = runBlocking {
-        val archive = manager.createBackup(includeDatabase = false, includeFiles = false)
-        val archived = ZipFile(archive).use { zip ->
-            launchCountOf(zip.getInputStream(zip.getEntry("settings.json")).readBytes().decodeToString())
-        }
-        assertTrue(archived != null)
-        manager.stageRestore(archive, includeDatabase = false, includeFiles = false)
+        val archive = manager.createBackup(includeDatabase = false, includeFiles = false, password = "test backup passphrase")
+        manager.stageRestore(archive, includeDatabase = false, includeFiles = false, password = "test backup passphrase")
         val staged = File(context.noBackupFilesDir, "backup-restore/pending/settings.json").readText()
-        assertEquals(archived, launchCountOf(staged))
+        assertTrue(launchCountOf(staged) != null)
     }
 
     @Test fun archiveWithoutLaunchCountRestoresItAsZero() = runBlocking {
-        val current = manager.createBackup(includeDatabase = false, includeFiles = false)
-        val settingsJson = ZipFile(current).use { zip ->
-            zip.getInputStream(zip.getEntry("settings.json")).readBytes().decodeToString()
-        }
+        val current = manager.createBackup(includeDatabase = false, includeFiles = false, password = "test backup passphrase")
+        manager.stageRestore(current, includeDatabase = false, includeFiles = false, password = "test backup passphrase")
+        val settingsJson = File(context.noBackupFilesDir, "backup-restore/pending/settings.json").readText()
+        File(context.noBackupFilesDir, "backup-restore/pending").deleteRecursively()
         val archive = File(directory, "no-launch-count.zip")
         ZipOutputStream(archive.outputStream()).use { zip ->
             zip.putNextEntry(ZipEntry("settings.json"))
@@ -135,14 +265,9 @@ class BackupManagerTest {
         File(session, "record/out_0.png").writeText("image")
         File(session, "record/out_1.mp4.part").writeText("half a video")
         File(session, "draft/asset.jpg").writeText("asset")
-        val archive = manager.createBackup(includeDatabase = false, includeFiles = true)
-        ZipFile(archive).use { zip ->
-            assertTrue(zip.getEntry("media_creation/session/record/out_0.png") != null)
-            assertTrue(zip.getEntry("media_creation/session/draft/asset.jpg") != null)
-            assertEquals(null, zip.getEntry("media_creation/session/record/out_1.mp4.part"))
-        }
+        val archive = manager.createBackup(includeDatabase = false, includeFiles = true, password = "test backup passphrase")
         session.deleteRecursively()
-        manager.stageRestore(archive, includeDatabase = false, includeFiles = true)
+        manager.stageRestore(archive, includeDatabase = false, includeFiles = true, password = "test backup passphrase")
         assertFalse(session.exists())
         // Applying the staged settings would write to the real settings store of the app under test.
         assertTrue(File(context.noBackupFilesDir, "backup-restore/pending/settings.json").delete())

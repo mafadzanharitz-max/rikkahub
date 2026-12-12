@@ -30,6 +30,7 @@ import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.files.FileFolders
 import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.remote.ModelsDevUpdater
+import me.rerere.rikkahub.data.repository.KnowledgeLifecycleCoordinator
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.data.skills.SkillManager
 import me.rerere.rikkahub.data.sync.BackupManager
@@ -62,6 +63,13 @@ const val MEMORY_DREAM_NOTIFICATION_CHANNEL_ID = "memory_dream"
 class RikkaHubApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Install diagnostics before restore/Koin: either can fail before the previous
+        // late installation point, leaving startup crashes without a recoverable report.
+        CrashHandler.install(this)
+        // If the previous launch crashed during Application startup, let RouteActivity
+        // redirect to the standalone crash-report screen without initializing Koin again.
+        if (CrashHandler.hasCrashed(this) && CrashHandler.getStackTrace(this) != null) return
+
         // Restore files and settings before eager Koin singletons or workers can access them.
         try {
             val restored = runBlocking(Dispatchers.IO) {
@@ -84,9 +92,6 @@ class RikkaHubApp : Application() {
 
         // set cursor window size to 32MB
         DatabaseUtil.setCursorWindowSize(32 * 1024 * 1024)
-
-        // install crash handler
-        CrashHandler.install(this)
 
         // delete temp files
         deleteTempFiles()
@@ -213,10 +218,16 @@ class RikkaHubApp : Application() {
 
     private fun syncManagedFiles() {
         get<AppScope>().launch(Dispatchers.IO) {
+            val coordinator = get<KnowledgeLifecycleCoordinator>()
             runCatching {
                 get<FilesManager>().syncFolder()
-            }.onFailure {
-                Log.e(TAG, "syncManagedFiles failed", it)
+                val result = coordinator.reconcile()
+                Log.i(TAG, "Knowledge startup reconciliation: cleanedSources=${result.cleanedSources}, orphanedManagedFiles=${result.orphanedManagedFiles}")
+            }.onSuccess {
+                coordinator.signalStartupComplete(success = true)
+            }.onFailure { error ->
+                Log.e(TAG, "syncManagedFiles or Knowledge reconciliation failed", error)
+                coordinator.signalStartupComplete(success = false)
             }
         }
     }

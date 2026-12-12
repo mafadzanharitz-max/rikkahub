@@ -18,17 +18,22 @@ class ProviderManager(
     accountCredentials: AccountCredentialProvider,
 ) {
     // 存储已注册的Provider实例
+    // Provider requests carry API keys and user-defined headers; never forward them on redirects.
+    private val credentialClient = client.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
     private val providers = mutableMapOf<String, Provider<*>>()
 
     init {
         ImageEncodeCache.init(context.cacheDir)
 
         // 注册默认Provider
-        registerProvider("openai", OpenAIProvider(client, context))
-        registerProvider("google", GoogleProvider(client, context))
-        registerProvider("claude", ClaudeProvider(client, context))
-        registerProvider("chatgpt", ChatGPTProvider(client, accountCredentials))
-        registerProvider("grok", GrokProvider(client, accountCredentials))
+        registerProvider("openai", OpenAIProvider(credentialClient, context))
+        registerProvider("google", GoogleProvider(credentialClient, context))
+        registerProvider("claude", ClaudeProvider(credentialClient, context))
+        registerProvider("chatgpt", ChatGPTProvider(credentialClient, accountCredentials))
+        registerProvider("grok", GrokProvider(credentialClient, accountCredentials))
     }
 
     /**
@@ -66,5 +71,20 @@ class ProviderManager(
             is ProviderSetting.ChatGPT -> getProvider("chatgpt")
             is ProviderSetting.Grok -> getProvider("grok")
         } as Provider<T>
+    }
+
+    /**
+     * Resolve the adapter and fail before request construction when it cannot perform [capability].
+     * This does not guarantee that a particular model or custom endpoint supports the operation.
+     */
+    fun <T : ProviderSetting> getProviderByType(
+        setting: T,
+        capability: ProviderCapability,
+    ): Provider<T> {
+        val provider = getProviderByType(setting)
+        check(capability in provider.capabilities) {
+            "${setting.name} does not support ${capability.displayName}"
+        }
+        return provider
     }
 }

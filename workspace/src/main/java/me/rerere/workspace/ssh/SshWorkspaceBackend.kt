@@ -3,6 +3,7 @@ package me.rerere.workspace.ssh
 import com.jcraft.jsch.ChannelSftp
 import com.jcraft.jsch.SftpATTRS
 import com.jcraft.jsch.SftpException
+import me.rerere.workspace.BoundedInputStream
 import me.rerere.workspace.WorkspaceBackend
 import me.rerere.workspace.WorkspaceCommandResult
 import me.rerere.workspace.WorkspaceConfig
@@ -87,7 +88,18 @@ class SshWorkspaceBackend(
             withSftp(area, retry = false) { sftp ->
                 sftp.mkdirs(file.parentPath())
                 val target = if (sftp.statOrNull(file) == null) file else sftp.resolveConflict(file)
-                sftp.put(input, target.sftpQuote(), ChannelSftp.OVERWRITE)
+                val temporary = "${file.parentPath()}/.${file.fileName()}.${java.util.UUID.randomUUID()}.partial"
+                try {
+                    sftp.put(
+                        BoundedInputStream(input, workspaceConfig.maxImportBytes),
+                        temporary.sftpQuote(),
+                        ChannelSftp.OVERWRITE,
+                    )
+                    sftp.rename(temporary.sftpQuote(), target.sftpQuote())
+                } catch (failure: Throwable) {
+                    runCatching { sftp.rm(temporary.sftpQuote()) }
+                    throw failure
+                }
                 sftp.requireStat(target, targetPath).toEntry(relativePath(area, target), target.fileName())
             }
         }
@@ -139,11 +151,25 @@ class SshWorkspaceBackend(
         }
     }
 
-    override fun writeAbsoluteText(path: String, text: String, overwrite: Boolean): WorkspaceFileEntry {
+    // SFTP v3 cannot guarantee no-follow resolution for every path component; require
+    // explicit per-call approval for all remote absolute writes.
+    override fun isWritableAbsolutePath(path: String): Boolean = false
+
+    override fun writeAbsoluteText(
+        path: String,
+        text: String,
+        overwrite: Boolean,
+        approved: Boolean,
+    ): WorkspaceFileEntry {
+        require(approved) { "SSH workspace writes require explicit user approval" }
         val file = normalizeAbsolute(path)
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        require(bytes.size <= workspaceConfig.maxWriteBytes) {
+            "Content is too large to write: ${bytes.size} bytes"
+        }
         return pool.use(id, config, retry = false) { connection ->
             connection.sftp { sftp ->
-                sftp.writeBytes(file, text.toByteArray(Charsets.UTF_8), overwrite, path)
+                sftp.writeBytes(file, bytes, overwrite, path)
                     .toEntry(file, file.fileName())
             }
         }

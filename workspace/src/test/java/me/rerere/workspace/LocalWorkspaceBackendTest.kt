@@ -104,6 +104,23 @@ class LocalWorkspaceBackendTest {
     }
 
     @Test
+    fun linuxAreaListsWorkspaceAndBindMountFilesUsingVirtualRootfsPaths() {
+        val (manager, skillsDir) = createManager()
+        val backend = manager.backend(root)
+
+        backend.writeText("notes/a.txt", "hello", overwrite = true)
+        File(skillsDir, "demo.md").writeText("skill")
+
+        val workspaceEntries = backend.listFiles(WorkspaceStorageArea.LINUX, "workspace/notes")
+        assertEquals(listOf("workspace/notes/a.txt"), workspaceEntries.map { it.path })
+        assertEquals(5L, workspaceEntries.single().sizeBytes)
+
+        val bindMountEntries = backend.listFiles(WorkspaceStorageArea.LINUX, "skills")
+        assertEquals(listOf("skills/demo.md"), bindMountEntries.map { it.path })
+        assertEquals(5L, bindMountEntries.single().sizeBytes)
+    }
+
+    @Test
     fun hostShellRunnerHasNoInteractiveTerminal() {
         val (manager, _) = createManager()
         assertEquals(null, manager.terminalLaunch(root, shellCompatibilityMode = false))

@@ -29,6 +29,14 @@ import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.AppDatabaseFactory
 import me.rerere.rikkahub.data.db.fts.MessageFtsManager
+import me.rerere.rikkahub.data.db.fts.ConversationMessageIndexer
+import me.rerere.rikkahub.data.repository.KnowledgeIngestionService
+import me.rerere.rikkahub.data.repository.KnowledgeEmbeddingService
+import me.rerere.rikkahub.data.repository.KnowledgeLifecycleCoordinator
+import me.rerere.rikkahub.data.repository.KnowledgeLifecycleCoordinatorImpl
+import me.rerere.rikkahub.data.repository.KnowledgeFileLifecycle
+import me.rerere.rikkahub.data.repository.KnowledgeLifecycleLockRegistry
+import me.rerere.rikkahub.data.repository.KnowledgeRepository
 import me.rerere.rikkahub.data.remote.ModelsDevUpdater
 import me.rerere.rikkahub.data.remote.RemoteFileStore
 import me.rerere.rikkahub.data.remote.RikkaHubAPI
@@ -43,7 +51,6 @@ import me.rerere.rikkahub.service.memoryDreamKeepAlive
 import me.rerere.search.SearchService
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.logging.HttpLoggingInterceptor
 import org.koin.dsl.module
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -137,6 +144,49 @@ val dataSourceModule = module {
         MessageFtsManager(get())
     }
 
+    single<ConversationMessageIndexer> { get<MessageFtsManager>() }
+
+    single { KnowledgeEmbeddingService(providerManager = get(), settingsStore = get()) }
+
+    single {
+        val embeddingService: KnowledgeEmbeddingService = get()
+        KnowledgeRepository(
+            database = get(),
+            appContext = get(),
+            embedQuery = embeddingService::embedQuery,
+        )
+    }
+
+    single { KnowledgeLifecycleLockRegistry() }
+
+    single {
+        KnowledgeFileLifecycle(database = get(), knowledgeRepository = get(), filesDir = get<Context>().filesDir, locks = get())
+    }
+
+    single {
+        KnowledgeIngestionService(
+            context = get(),
+            workspaceRepository = get(),
+            knowledgeRepository = get(),
+            filesManager = get(),
+            embeddingService = get(),
+        )
+    }
+
+    single<KnowledgeLifecycleCoordinator> {
+        KnowledgeLifecycleCoordinatorImpl(
+            database = get(),
+            knowledgeRepository = get(),
+            filesManager = get(),
+            knowledgeFileLifecycle = get(),
+            lifecycleLocks = get(),
+            workspaceRepository = get(),
+            knowledgeIngestionService = get(),
+            appScope = get(),
+            context = get(),
+        )
+    }
+
     single { McpManager(settingsStore = get(), appScope = get(), filesManager = get()) }
 
     single {
@@ -187,7 +237,8 @@ val dataSourceModule = module {
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.MINUTES)
             .writeTimeout(120, TimeUnit.SECONDS)
-            .followSslRedirects(true)
+            // Do not forward API keys, OAuth tokens, or backup credentials across HTTPS-to-HTTP redirects.
+            .followSslRedirects(false)
             .followRedirects(true)
             .retryOnConnectionFailure(true)
             .addInterceptor { chain ->
@@ -233,10 +284,6 @@ val dataSourceModule = module {
             }
             .addNetworkInterceptor(RequestLoggingInterceptor())
             .addInterceptor(AIRequestInterceptor())
-            .addInterceptor(HttpLoggingInterceptor().apply {
-                redactHeader("Proxy-Authorization")
-                level = HttpLoggingInterceptor.Level.HEADERS
-            })
             .build()
         client.also { SearchService.init(it, get()) }
     }
@@ -273,13 +320,15 @@ val dataSourceModule = module {
 
     single<HttpClient> {
         HttpClient(OkHttp) {
+            // S3 signatures and WebDAV credentials must stay bound to their configured origin.
+            followRedirects = false
             engine {
                 config {
                     connectTimeout(20, TimeUnit.SECONDS)
                     readTimeout(10, TimeUnit.MINUTES)
                     writeTimeout(120, TimeUnit.SECONDS)
-                    followSslRedirects(true)
-                    followRedirects(true)
+                    followSslRedirects(false)
+                    followRedirects(false)
                     retryOnConnectionFailure(true)
                 }
             }

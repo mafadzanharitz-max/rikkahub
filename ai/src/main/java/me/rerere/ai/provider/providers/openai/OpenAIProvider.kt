@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -15,12 +16,15 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import me.rerere.ai.provider.ProviderHttpException
 import me.rerere.ai.provider.EmbeddingGenerationParams
 import me.rerere.ai.provider.EmbeddingGenerationResult
 import me.rerere.ai.provider.ImageEditParams
 import me.rerere.ai.provider.ImageGenerationParams
 import me.rerere.ai.provider.Model
+import me.rerere.ai.provider.Modality
 import me.rerere.ai.provider.Provider
+import me.rerere.ai.provider.ProviderCapability
 import me.rerere.ai.provider.ProviderQuota
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.ai.provider.TextGenerationParams
@@ -49,10 +53,32 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 
 private const val TAG = "OpenAIProvider"
 
+internal fun buildEmbeddingRequestBody(params: EmbeddingGenerationParams): JsonObject =
+    buildJsonObject {
+        put("model", params.model.modelId)
+        if (params.input.size == 1) {
+            put("input", params.input.first())
+        } else {
+            putJsonArray("input") {
+                params.input.forEach { add(JsonPrimitive(it)) }
+            }
+        }
+        params.dimensions?.let { put("dimensions", it) }
+        params.inputType?.let { put("input_type", it) }
+    }.mergeCustomBody(params.customBody)
+
 class OpenAIProvider(
     private val client: OkHttpClient,
     context: Context? = null
 ) : Provider<ProviderSetting.OpenAI> {
+    override val capabilities = setOf(
+        ProviderCapability.TEXT_GENERATION,
+        ProviderCapability.EMBEDDING_GENERATION,
+        ProviderCapability.IMAGE_GENERATION,
+        ProviderCapability.IMAGE_EDITING,
+    )
+    override val inputModalities = setOf(Modality.TEXT, Modality.IMAGE)
+
     private val keyRoulette = if (context != null) KeyRoulette.lru(context) else KeyRoulette.default()
 
     private val chatCompletionsAPI = ChatCompletionsAPI(client = client, keyRoulette = keyRoulette)
@@ -69,22 +95,24 @@ class OpenAIProvider(
                 .build()
 
             val response = client.newCall(request).await()
-            if (!response.isSuccessful) {
-                error("Failed to get models: ${response.code} ${response.body?.string()}")
-            }
+            response.use { response ->
+                if (!response.isSuccessful) {
+                    throw ProviderHttpException(response.code)
+                }
 
-            val bodyStr = response.body?.string() ?: ""
-            val bodyJson = json.parseToJsonElement(bodyStr).jsonObject
-            val data = bodyJson["data"]?.jsonArray ?: return@withContext emptyList()
+                val bodyStr = response.body?.string() ?: ""
+                val bodyJson = json.parseToJsonElement(bodyStr).jsonObject
+                val data = bodyJson["data"]?.jsonArray ?: return@use emptyList()
 
-            data.mapNotNull { modelJson ->
-                val modelObj = modelJson.jsonObject
-                val id = modelObj["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                data.mapNotNull { modelJson ->
+                    val modelObj = modelJson.jsonObject
+                    val id = modelObj["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
 
-                Model(
-                    modelId = id,
-                    displayName = id,
-                )
+                    Model(
+                        modelId = id,
+                        displayName = id,
+                    )
+                }
             }
         }
 
@@ -136,19 +164,7 @@ class OpenAIProvider(
         require(params.input.isNotEmpty()) { "Embedding input cannot be empty" }
 
         val key = keyRoulette.next(providerSetting.apiKey, providerSetting.id.toString())
-        val requestBody = json.encodeToString(
-            buildJsonObject {
-                put("model", params.model.modelId)
-                if (params.input.size == 1) {
-                    put("input", params.input.first())
-                } else {
-                    putJsonArray("input") {
-                        params.input.forEach { add(JsonPrimitive(it)) }
-                    }
-                }
-                params.dimensions?.let { put("dimensions", it) }
-            }.mergeCustomBody(params.customBody)
-        )
+        val requestBody = json.encodeToString(buildEmbeddingRequestBody(params))
 
         val request = Request.Builder()
             .url("${providerSetting.baseUrl}/embeddings")
@@ -159,25 +175,27 @@ class OpenAIProvider(
             .build()
 
         val response = client.newCall(request).await()
-        if (!response.isSuccessful) {
-            error("Failed to generate embedding: ${response.code} ${response.body?.string()}")
+        response.use { response ->
+            if (!response.isSuccessful) {
+                throw ProviderHttpException(response.code)
+            }
+
+            val bodyStr = response.body?.string() ?: ""
+            val bodyJson = json.parseToJsonElement(bodyStr).jsonObject
+            val data = bodyJson["data"]?.jsonArray ?: error("No data in response")
+            val model = bodyJson["model"]?.jsonPrimitive?.contentOrNull ?: params.model.modelId
+
+            val embeddings = data.map { embeddingJson ->
+                val embeddingArray = embeddingJson.jsonObject["embedding"]?.jsonArray
+                    ?: error("No embedding in response")
+                embeddingArray.map { it.jsonPrimitive.content.toFloat() }
+            }
+
+            EmbeddingGenerationResult(
+                model = model,
+                embeddings = embeddings
+            )
         }
-
-        val bodyStr = response.body?.string() ?: ""
-        val bodyJson = json.parseToJsonElement(bodyStr).jsonObject
-        val data = bodyJson["data"]?.jsonArray ?: error("No data in response")
-        val model = bodyJson["model"]?.jsonPrimitive?.contentOrNull ?: params.model.modelId
-
-        val embeddings = data.map { embeddingJson ->
-            val embeddingArray = embeddingJson.jsonObject["embedding"]?.jsonArray
-                ?: error("No embedding in response")
-            embeddingArray.map { it.jsonPrimitive.content.toFloat() }
-        }
-
-        EmbeddingGenerationResult(
-            model = model,
-            embeddings = embeddings
-        )
     }
 
     override suspend fun generateImage(
@@ -221,10 +239,12 @@ class OpenAIProvider(
 
         val items = withContext(Dispatchers.IO) {
             val response = client.newCall(request).await()
-            if (!response.isSuccessful) {
-                error("Failed to generate image: ${response.code} ${response.body?.string()}")
+            response.use { response ->
+                if (!response.isSuccessful) {
+                    throw ProviderHttpException(response.code)
+                }
+                parseImageResponse(response.body.string())
             }
-            parseImageResponse(response.body.string())
         }
 
         items.forEach { emit(it) }
@@ -292,10 +312,12 @@ class OpenAIProvider(
 
         val items = withContext(Dispatchers.IO) {
             val response = client.newCall(request).await()
-            if (!response.isSuccessful) {
-                error("Failed to edit image: ${response.code} ${response.body?.string()}")
+            response.use { response ->
+                if (!response.isSuccessful) {
+                    throw ProviderHttpException(response.code)
+                }
+                parseImageResponse(response.body.string())
             }
-            parseImageResponse(response.body.string())
         }
 
         items.forEach { emit(it) }
@@ -346,10 +368,12 @@ class OpenAIProvider(
             .build()
 
         val response = client.newCall(request).await()
-        if (!response.isSuccessful) {
-            error("Failed to edit image: ${response.code} ${response.body?.string()}")
+        response.use { response ->
+            if (!response.isSuccessful) {
+                throw ProviderHttpException(response.code)
+            }
+            parseImageResponse(response.body.string())
         }
-        parseImageResponse(response.body.string())
     }
 
     private suspend fun parseImageResponse(bodyStr: String): List<ImageGenerationItem> {
@@ -381,18 +405,20 @@ class OpenAIProvider(
             .build()
 
         val response = client.newCall(request).await()
-        if (!response.isSuccessful) {
-            error("Failed to download generated image: ${response.code} ${response.body.string()}")
+        return response.use { response ->
+            if (!response.isSuccessful) {
+                throw ProviderHttpException(response.code)
+            }
+
+            val body = response.body
+            val mimeType = body.contentType()?.toString() ?: "image/png"
+            val base64 = Base64.encode(body.bytes())
+
+            ImageGenerationItem(
+                data = base64,
+                mimeType = mimeType
+            )
         }
-
-        val body = response.body
-        val mimeType = body.contentType()?.toString() ?: "image/png"
-        val base64 = Base64.encode(body.bytes())
-
-        return ImageGenerationItem(
-            data = base64,
-            mimeType = mimeType
-        )
     }
 
     private fun File.imageMediaType(): String = when (extension.lowercase()) {

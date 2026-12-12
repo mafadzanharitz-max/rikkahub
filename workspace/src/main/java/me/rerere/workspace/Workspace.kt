@@ -55,6 +55,7 @@ data class WorkspaceCapabilities(
 enum class WorkspaceShellStatus {
     DISABLED,
     INSTALLING,
+    INTERRUPTED,
     READY,
     BROKEN,
 }
@@ -83,6 +84,7 @@ data class WorkspaceConfig(
     val maxWriteBytes: Long = 2 * 1024 * 1024,
     val maxListEntries: Int = 500,
     val maxSearchResults: Int = 100,
+    val maxImportBytes: Long = 50 * 1024 * 1024,
 )
 
 data class WorkspaceFileEntry(

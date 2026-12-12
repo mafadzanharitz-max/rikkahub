@@ -11,6 +11,103 @@ import kotlin.uuid.Uuid
 class UIMessageSerializationTest {
 
     @Test
+    fun `URL citations survive message serialization`() {
+        val citation = UIMessageAnnotation.UrlCitation(
+            title = "Official documentation",
+            url = "https://example.com/docs",
+        )
+        val message = UIMessage.assistant("See the source.").copy(
+            annotations = listOf(citation),
+        )
+
+        val decoded = Json.decodeFromString<UIMessage>(Json.encodeToString(message))
+
+        assertEquals(listOf(citation), decoded.annotations)
+    }
+
+    @Test
+    fun `URL citation offsets survive message serialization`() {
+        val citation = UIMessageAnnotation.UrlCitation(
+            title = "Docs",
+            url = "https://example.com",
+            startIndex = 3,
+            endIndex = 12,
+        )
+        val message = UIMessage.assistant("See docs").copy(annotations = listOf(citation))
+
+        val decoded = Json.decodeFromString<UIMessage>(Json.encodeToString(message))
+
+        assertEquals(listOf(citation), decoded.annotations)
+    }
+
+    @Test
+    fun `citation and text source identities survive serialization`() {
+        val text = UIMessagePart.Text(
+            text = "docs",
+            sourcePartId = "msg_1:text:0",
+        )
+        val citation = UIMessageAnnotation.UrlCitation(
+            title = "Docs",
+            url = "https://example.com",
+            startIndex = 5,
+            endIndex = 9,
+            sourcePartId = "msg_1:text:0",
+        )
+        val message = UIMessage.assistant("").copy(
+            parts = listOf(text),
+            annotations = listOf(citation),
+        )
+
+        val decoded = Json.decodeFromString<UIMessage>(Json.encodeToString(message))
+
+        assertEquals(text, decoded.parts.single())
+        assertEquals(citation, decoded.annotations.single())
+    }
+
+    @Test
+    fun `legacy text parts decode without source identity`() {
+        val legacy = """{"role":"assistant","parts":[{"type":"text","text":"old"}]}"""
+
+        val text = Json.decodeFromString<UIMessage>(legacy)
+            .parts.single() as UIMessagePart.Text
+
+        assertNull(text.sourcePartId)
+    }
+
+    @Test
+    fun `legacy URL citations without offsets remain readable`() {
+        val legacy = """
+            {
+              "role": "assistant",
+              "parts": [],
+              "annotations": [
+                {
+                  "type": "url_citation",
+                  "title": "Docs",
+                  "url": "https://example.com"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val citation = Json.decodeFromString<UIMessage>(legacy).annotations.single()
+            as UIMessageAnnotation.UrlCitation
+
+        assertEquals("Docs", citation.title)
+        assertEquals("https://example.com", citation.url)
+        assertNull(citation.startIndex)
+        assertNull(citation.endIndex)
+        assertNull(citation.sourcePartId)
+    }
+
+    @Test
+    fun `messages stored before annotations existed decode without citations`() {
+        val legacy = """{"id":"00000000-0000-0000-0000-000000000001","role":"assistant","parts":[]}"""
+
+        assertTrue(Json.decodeFromString<UIMessage>(legacy).annotations.isEmpty())
+    }
+
+    @Test
     fun `synthetic marker is not serialized`() {
         val message = UIMessage.user("internal").copy(isSynthetic = true)
 

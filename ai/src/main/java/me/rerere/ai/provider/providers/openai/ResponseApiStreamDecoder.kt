@@ -15,6 +15,7 @@ import me.rerere.ai.ui.OpenAIReasoningMetadata
 import me.rerere.ai.ui.ReasoningType
 import me.rerere.ai.ui.ServerToolStatus
 import me.rerere.ai.ui.StreamChunk
+import me.rerere.ai.ui.UIMessageAnnotation
 import me.rerere.ai.ui.toMetadata
 import me.rerere.ai.util.json
 import me.rerere.ai.util.parseErrorDetail
@@ -48,6 +49,9 @@ internal class ResponseApiStreamDecoder : StreamChunkDecoder {
         val contentReasoningId = itemId?.let { "$it:reasoning:content:$contentIndex" }
 
         return when (chunkType) {
+            "response.output_text.annotation.added" -> payload["annotation"]
+                .toResponseUrlCitation(sourcePartId = textId)
+                ?.let { listOf(StreamChunk.Annotations(listOf(it))) }.orEmpty()
             "response.output_text.delta" -> state.textDelta(
                 textId ?: error("item_id not found"),
                 payload["delta"]?.jsonPrimitive?.contentOrNull ?: "",
@@ -290,10 +294,11 @@ internal class ResponseApiStreamDecoder : StreamChunkDecoder {
                 val segment = textSegmentCounts.merge(id, 1, Int::plus)!! - 1
                 val partId = if (segment == 0) id else "$id#$segment"
                 openTexts[id] = partId
-                add(StreamChunk.TextStart(partId))
+                add(StreamChunk.TextStart(partId, sourcePartId = id))
             }
         }
-        fun textDelta(id: String, text: String) = startText(id) + StreamChunk.TextDelta(openTexts.getValue(id), text)
+        fun textDelta(id: String, text: String) = startText(id) +
+            StreamChunk.TextDelta(openTexts.getValue(id), text)
         fun endText(id: String): List<StreamChunk> {
             interruptedTextIds.remove(id)
             return listOfNotNull(openTexts.remove(id)?.let(StreamChunk::TextEnd))
@@ -412,4 +417,22 @@ internal class ResponseApiStreamDecoder : StreamChunkDecoder {
             }
         }
     }
+}
+
+internal fun JsonElement?.toResponseUrlCitation(
+    sourcePartId: String? = null,
+): UIMessageAnnotation.UrlCitation? {
+    val annotation = this?.jsonObjectOrNull ?: return null
+    if (annotation["type"]?.jsonPrimitive?.contentOrNull != "url_citation") return null
+    // Responses API memakai bidang url/title langsung; bentuk bersarang tetap diterima
+    // untuk kesesuaian dengan format Chat Completions.
+    val citation = annotation["url_citation"]?.jsonObjectOrNull ?: annotation
+    val url = citation["url"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) ?: return null
+    return UIMessageAnnotation.UrlCitation(
+        title = citation["title"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) ?: url,
+        url = url,
+        startIndex = citation["start_index"]?.jsonPrimitive?.intOrNull,
+        endIndex = citation["end_index"]?.jsonPrimitive?.intOrNull,
+        sourcePartId = sourcePartId,
+    )
 }

@@ -10,12 +10,15 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
+import me.rerere.rikkahub.data.sync.copyBackupStreamToFile
+import me.rerere.rikkahub.data.sync.MAX_BACKUP_ARCHIVE_BYTES
 import io.ktor.http.HttpMethod
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.jvm.javaio.toInputStream
 import io.ktor.utils.io.readAvailable
 import io.ktor.util.cio.readChannel
 import kotlinx.coroutines.Dispatchers
+import me.rerere.rikkahub.data.sync.runCatchingCancellable
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 import java.io.File
@@ -27,6 +30,7 @@ import kotlin.time.Duration
 
 private const val TAG = "S3Client"
 
+
 class S3Client(
     private val config: S3Config,
     private val httpClient: HttpClient,
@@ -36,7 +40,7 @@ class S3Client(
         data: ByteArray,
         contentType: String = "application/octet-stream",
     ): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val path = "/${key.trimStart('/')}"
             val signed = AwsSignatureV4.sign(
                 config = config,
@@ -55,12 +59,11 @@ class S3Client(
             }
 
             if (!response.status.isSuccess()) {
-                val errorBody = response.bodyAsText()
-                Log.e(TAG, "putObject failed: ${response.status} - $errorBody")
-                throw S3Exception("Failed to put object: ${response.status}", errorBody)
+                Log.e(TAG, "putObject failed: ${response.status}")
+                throw S3Exception("Failed to put object: ${response.status}", "")
             }
 
-            Log.d(TAG, "putObject success: $key")
+            Log.d(TAG, "putObject succeeded")
             Unit
         }
     }
@@ -70,7 +73,7 @@ class S3Client(
         file: File,
         contentType: String = "application/octet-stream",
     ): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val path = "/${key.trimStart('/')}"
             val fileSha256 = file.sha256Hex()
             val signed = AwsSignatureV4.sign(
@@ -92,18 +95,17 @@ class S3Client(
             }
 
             if (!response.status.isSuccess()) {
-                val errorBody = response.bodyAsText()
-                Log.e(TAG, "putObject(file) failed: ${response.status} - $errorBody")
-                throw S3Exception("Failed to put object: ${response.status}", errorBody)
+                Log.e(TAG, "putObject(file) failed: ${response.status}")
+                throw S3Exception("Failed to put object: ${response.status}", "")
             }
 
-            Log.d(TAG, "putObject(file) success: $key (${file.length()} bytes)")
+            Log.d(TAG, "putObject(file) succeeded")
             Unit
         }
     }
 
     suspend fun getObject(key: String): Result<ByteArray> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val path = "/${key.trimStart('/')}"
             val signed = AwsSignatureV4.sign(
                 config = config,
@@ -119,9 +121,8 @@ class S3Client(
             }
 
             if (!response.status.isSuccess()) {
-                val errorBody = response.bodyAsText()
-                Log.e(TAG, "getObject failed: ${response.status} - $errorBody")
-                throw S3Exception("Failed to get object: ${response.status}", errorBody)
+                Log.e(TAG, "getObject failed: ${response.status}")
+                throw S3Exception("Failed to get object: ${response.status}", "")
             }
 
             val channel = response.bodyAsChannel()
@@ -130,7 +131,7 @@ class S3Client(
     }
 
     suspend fun getObjectStream(key: String): Result<InputStream> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val path = "/${key.trimStart('/')}"
             val signed = AwsSignatureV4.sign(
                 config = config,
@@ -146,9 +147,8 @@ class S3Client(
             }
 
             if (!response.status.isSuccess()) {
-                val errorBody = response.bodyAsText()
-                Log.e(TAG, "getObjectStream failed: ${response.status} - $errorBody")
-                throw S3Exception("Failed to get object stream: ${response.status}", errorBody)
+                Log.e(TAG, "getObjectStream failed: ${response.status}")
+                throw S3Exception("Failed to get object stream: ${response.status}", "")
             }
 
             response.bodyAsChannel().toInputStream()
@@ -156,7 +156,7 @@ class S3Client(
     }
 
     suspend fun downloadObjectToFile(key: String, targetFile: File): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val path = "/${key.trimStart('/')}"
             val signed = AwsSignatureV4.sign(
                 config = config,
@@ -164,7 +164,7 @@ class S3Client(
                 path = path,
             )
 
-            Log.d(TAG, "GET (download to file): $key")
+            Log.d(TAG, "GET download-to-file request")
 
             httpClient.prepareRequest(signed.url) {
                 method = HttpMethod.Get
@@ -173,15 +173,16 @@ class S3Client(
                 }
             }.execute { response ->
                 if (!response.status.isSuccess()) {
-                    val errorBody = response.bodyAsText()
-                    Log.e(TAG, "downloadObjectToFile failed: ${response.status} - $errorBody")
-                    throw S3Exception("Failed to download object: ${response.status}", errorBody)
+                    Log.e(TAG, "downloadObjectToFile failed: ${response.status}")
+                    throw S3Exception("Failed to download object: ${response.status}", "")
                 }
 
+                val contentLength = response.headers["content-length"]?.toLongOrNull()
+                require(contentLength == null || contentLength in 0..MAX_BACKUP_ARCHIVE_BYTES) {
+                    "Backup archive exceeds the maximum download size"
+                }
                 response.bodyAsChannel().toInputStream().use { input ->
-                    targetFile.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
+                    copyBackupStreamToFile(input, targetFile)
                 }
                 Log.d(TAG, "downloadObjectToFile success: downloaded ${targetFile.length()} bytes")
             }
@@ -190,7 +191,7 @@ class S3Client(
     }
 
     suspend fun deleteObject(key: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val path = "/${key.trimStart('/')}"
             val signed = AwsSignatureV4.sign(
                 config = config,
@@ -206,18 +207,17 @@ class S3Client(
             }
 
             if (!response.status.isSuccess()) {
-                val errorBody = response.bodyAsText()
-                Log.e(TAG, "deleteObject failed: ${response.status} - $errorBody")
-                throw S3Exception("Failed to delete object: ${response.status}", errorBody)
+                Log.e(TAG, "deleteObject failed: ${response.status}")
+                throw S3Exception("Failed to delete object: ${response.status}", "")
             }
 
-            Log.d(TAG, "deleteObject success: $key")
+            Log.d(TAG, "deleteObject succeeded")
             Unit
         }
     }
 
     suspend fun headObject(key: String): Result<S3ObjectMetadata> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val path = "/${key.trimStart('/')}"
             val signed = AwsSignatureV4.sign(
                 config = config,
@@ -252,7 +252,7 @@ class S3Client(
         maxKeys: Int = 1000,
         continuationToken: String? = null,
     ): Result<S3ListResult> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val queryParams = mutableMapOf(
                 "list-type" to "2",
                 "max-keys" to maxKeys.toString(),
@@ -276,9 +276,8 @@ class S3Client(
             }
 
             if (!response.status.isSuccess()) {
-                val errorBody = response.bodyAsText()
-                Log.e(TAG, "listObjects failed: ${response.status} - $errorBody")
-                throw S3Exception("Failed to list objects: ${response.status}", errorBody)
+                Log.e(TAG, "listObjects failed: ${response.status}")
+                throw S3Exception("Failed to list objects: ${response.status}", "")
             }
 
             val xmlBody = response.bodyAsText()

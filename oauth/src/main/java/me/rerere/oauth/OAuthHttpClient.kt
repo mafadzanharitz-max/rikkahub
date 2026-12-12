@@ -22,6 +22,7 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.ResponseBody
 import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -29,10 +30,54 @@ import java.util.Base64
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+private const val MAX_OAUTH_RESPONSE_BYTES = 1024L * 1024L
+
+private fun readBoundedOAuthResponse(body: ResponseBody): String {
+    val declaredLength = body.contentLength()
+    if (declaredLength > MAX_OAUTH_RESPONSE_BYTES) {
+        throw IOException("OAuth response exceeds the 1 MiB size limit")
+    }
+    val output = java.io.ByteArrayOutputStream()
+    body.byteStream().use { input ->
+        val buffer = ByteArray(8192)
+        var totalBytes = 0L
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            if (count == 0) {
+                val next = input.read()
+                if (next < 0) break
+                if (totalBytes >= MAX_OAUTH_RESPONSE_BYTES) {
+                    throw IOException("OAuth response exceeds the 1 MiB size limit")
+                }
+                output.write(next)
+                totalBytes++
+                continue
+            }
+            if (totalBytes > MAX_OAUTH_RESPONSE_BYTES - count.toLong()) {
+                throw IOException("OAuth response exceeds the 1 MiB size limit")
+            }
+            output.write(buffer, 0, count)
+            totalBytes += count
+        }
+    }
+    return String(output.toByteArray(), Charsets.UTF_8)
+}
+
 /** OAuth 2.x 的通用 HTTP、PKCE、授权码和刷新令牌客户端。 */
+/**
+ * Build a client for OAuth requests whose body or headers contain credentials.
+ * Redirects are disabled so 307/308 responses cannot forward tokens to another endpoint.
+ */
+fun OkHttpClient.withoutCredentialRedirects(): OkHttpClient = newBuilder()
+    .followRedirects(false)
+    .followSslRedirects(false)
+    .build()
+
 class OAuthHttpClient(
     private val httpClient: OkHttpClient,
 ) {
+    private val credentialHttpClient = httpClient.withoutCredentialRedirects()
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
@@ -110,6 +155,7 @@ class OAuthHttpClient(
         val scope: String? = null,
         val resources: List<String> = emptyList(),
         val additionalParameters: Map<String, String> = emptyMap(),
+        val nonce: String? = null,
     )
 
     data class AuthorizationCodeTokenRequest(
@@ -161,6 +207,12 @@ class OAuthHttpClient(
         return base64Url(bytes)
     }
 
+    /** Fresh OIDC nonce for binding an ID token to one authorization attempt. */
+    fun generateNonce(): String {
+        val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        return base64Url(bytes)
+    }
+
     fun buildAuthorizationUrl(request: AuthorizationRequest): String {
         val base = request.authorizationEndpoint.toHttpUrlOrNull()
             ?: error("非法的授权端点: ${request.authorizationEndpoint}")
@@ -173,6 +225,7 @@ class OAuthHttpClient(
             .addQueryParameter("state", request.state)
             .apply {
                 if (!request.scope.isNullOrBlank()) addQueryParameter("scope", request.scope)
+                if (!request.nonce.isNullOrBlank()) addQueryParameter("nonce", request.nonce)
                 request.resources.forEach { addQueryParameter("resource", it) }
                 request.additionalParameters.forEach { (name, value) -> addQueryParameter(name, value) }
             }
@@ -264,7 +317,7 @@ class OAuthHttpClient(
                 .build()
             // 响应体在回调所在的调度器上读，调用方可能在主线程，读网络放到 IO
             val (code, body) = withContext(Dispatchers.IO) {
-                executeRaw(httpRequest).use { it.code to it.body.string() }
+                executeRaw(httpRequest, credentialHttpClient).use { it.code to it.body.string() }
             }
             if (code in 200..299) return json.decodeFromString(TokenResponse.serializer(), body)
             val error = runCatching {
@@ -275,10 +328,15 @@ class OAuthHttpClient(
                 "slow_down" -> interval += 5
                 "access_denied" -> throw DeviceAuthorizationException(error, "Authorization was denied")
                 "expired_token" -> throw DeviceAuthorizationException(error, "Device code expired")
-                else -> throw DeviceAuthorizationException(
-                    error ?: "http_$code",
-                    "HTTP $code for ${request.tokenEndpoint}: ${body.take(300)}",
-                )
+                else -> {
+                    val safeError = error
+                        ?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,64}")) }
+                        ?: "oauth_error"
+                    throw DeviceAuthorizationException(
+                        safeError,
+                        "OAuth device authorization failed (HTTP $code, $safeError)",
+                    )
+                }
             }
         }
         throw DeviceAuthorizationException("expired_token", "Device code expired")
@@ -290,23 +348,27 @@ class OAuthHttpClient(
             .header("Accept", "application/json")
             .post(body)
             .build()
-        val text = execute(request)
+        val text = execute(request, credentialHttpClient)
         return json.decodeFromString(TokenResponse.serializer(), text)
     }
 
-    private suspend fun execute(request: Request): String {
-        executeRaw(request).use { response ->
-            val body = response.body.string()
+    private suspend fun execute(request: Request, client: OkHttpClient = httpClient): String {
+        executeRaw(request, client).use { response ->
+            val body = readBoundedOAuthResponse(response.body)
             if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code} for ${request.url}: ${body.take(300)}")
+                // OAuth error bodies are untrusted and may echo authorization codes,
+                // tokens, account identifiers, or other credentials. Never include them
+                // (or query parameters) in exceptions that callers may log.
+                val endpoint = request.url.let { "${it.host}${it.encodedPath}" }
+                throw IOException("OAuth request failed (HTTP ${response.code}) at $endpoint")
             }
             return body
         }
     }
 
-    private suspend fun executeRaw(request: Request): Response =
+    private suspend fun executeRaw(request: Request, client: OkHttpClient = httpClient): Response =
         suspendCancellableCoroutine { continuation ->
-            val call = httpClient.newCall(request)
+            val call = client.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
@@ -314,7 +376,7 @@ class OAuthHttpClient(
                 }
 
                 override fun onResponse(call: Call, response: Response) {
-                    if (continuation.isActive) continuation.resume(response) else response.close()
+                    continuation.resume(response) { _, _, _ -> response.close() }
                 }
             })
         }

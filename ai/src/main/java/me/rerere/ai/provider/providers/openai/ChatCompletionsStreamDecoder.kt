@@ -39,46 +39,48 @@ internal class ChatCompletionsStreamDecoder : StreamChunkDecoder {
         if (finished) return DecodeResult(completed = true)
         if (event.data == "[DONE]") return DecodeResult(finish(), completed = true)
 
+        // SSE data fields are joined with newlines by the event reader. Parse the
+        // complete event payload so pretty-printed JSON remains one valid object.
+        if (event.data.isBlank()) return DecodeResult()
+        val payload = json.parseToJsonElement(event.data.trim()).jsonObjectOrNull
+            ?: return DecodeResult()
+
         val chunks = buildList {
-            event.data.trim().split("\n").filter(String::isNotBlank).forEach { line ->
-                // 部分中转会在流中夹杂 `data: null` 之类的非对象行，直接跳过
-                val payload = json.parseToJsonElement(line).jsonObjectOrNull ?: return@forEach
-                payload["error"]?.let { throw it.parseErrorDetail() }
-                responseId = payload["id"]?.jsonPrimitive?.contentOrNull ?: responseId
-                responseModel = payload["model"]?.jsonPrimitive?.contentOrNull ?: responseModel
+            payload["error"]?.let { throw it.parseErrorDetail() }
+            responseId = payload["id"]?.jsonPrimitive?.contentOrNull ?: responseId
+            responseModel = payload["model"]?.jsonPrimitive?.contentOrNull ?: responseModel
 
-                payload["choices"]?.jsonArrayOrNull?.firstOrNull()?.jsonObjectOrNull?.let { choice ->
-                    (choice["delta"]?.jsonObjectOrNull ?: choice["message"]?.jsonObjectOrNull)?.let { message ->
-                        val messageWithoutTools = JsonObject(message.filterKeys { it != "tool_calls" })
-                        addAll(streamState.append(parseMessage(messageWithoutTools), responseId))
+            payload["choices"]?.jsonArrayOrNull?.firstOrNull()?.jsonObjectOrNull?.let { choice ->
+                (choice["delta"]?.jsonObjectOrNull ?: choice["message"]?.jsonObjectOrNull)?.let { message ->
+                    val messageWithoutTools = JsonObject(message.filterKeys { it != "tool_calls" })
+                    addAll(streamState.append(parseMessage(messageWithoutTools), responseId))
 
-                        message["tool_calls"]?.jsonArrayOrNull?.forEachIndexed { fallbackIndex, element ->
-                            val toolCall = element.jsonObjectOrNull ?: return@forEachIndexed
-                            val index = toolCall["index"]?.jsonPrimitive?.intOrNull ?: fallbackIndex
-                            val toolId = toolCall["id"]?.jsonPrimitive?.contentOrNull
-                                ?.also { toolIdsByIndex[index] = it }
-                                ?: toolIdsByIndex.getOrPut(index) {
-                                    "${responseId ?: "response"}:tool-$index"
-                                }
-                            val function = toolCall["function"]?.jsonObjectOrNull
-                            addAll(streamState.append(
-                                UIMessage(
-                                    role = MessageRole.ASSISTANT,
-                                    parts = listOf(UIMessagePart.Tool(
-                                        toolCallId = toolId,
-                                        toolName = function?.get("name")?.jsonPrimitive?.contentOrNull ?: "",
-                                        input = function?.get("arguments")?.jsonPrimitive?.contentOrNull ?: "",
-                                        output = emptyList(),
-                                    )),
-                                ),
-                                responseId,
-                            ))
-                        }
+                    message["tool_calls"]?.jsonArrayOrNull?.forEachIndexed { fallbackIndex, element ->
+                        val toolCall = element.jsonObjectOrNull ?: return@forEachIndexed
+                        val index = toolCall["index"]?.jsonPrimitive?.intOrNull ?: fallbackIndex
+                        val toolId = toolCall["id"]?.jsonPrimitive?.contentOrNull
+                            ?.also { toolIdsByIndex[index] = it }
+                            ?: toolIdsByIndex.getOrPut(index) {
+                                "${responseId ?: "response"}:tool-$index"
+                            }
+                        val function = toolCall["function"]?.jsonObjectOrNull
+                        addAll(streamState.append(
+                            UIMessage(
+                                role = MessageRole.ASSISTANT,
+                                parts = listOf(UIMessagePart.Tool(
+                                    toolCallId = toolId,
+                                    toolName = function?.get("name")?.jsonPrimitive?.contentOrNull ?: "",
+                                    input = function?.get("arguments")?.jsonPrimitive?.contentOrNull ?: "",
+                                    output = emptyList(),
+                                )),
+                            ),
+                            responseId,
+                        ))
                     }
-                    choice["finish_reason"]?.jsonPrimitive?.contentOrNull?.let { finishReason = it }
                 }
-                parseUsage(payload["usage"] as? JsonObject)?.let { add(StreamChunk.Usage(it)) }
+                choice["finish_reason"]?.jsonPrimitive?.contentOrNull?.let { finishReason = it }
             }
+            parseUsage(payload["usage"] as? JsonObject)?.let { add(StreamChunk.Usage(it)) }
         }
         return DecodeResult(chunks)
     }
@@ -154,16 +156,18 @@ internal class ChatCompletionsStreamDecoder : StreamChunkDecoder {
 
     private fun parseAnnotations(array: JsonArray): List<UIMessageAnnotation> = array.mapNotNull { element ->
         val annotation = element.jsonObjectOrNull ?: return@mapNotNull null
-        val type = annotation["type"]?.jsonPrimitive?.contentOrNull ?: error("type is null")
-        when (type) {
-            "url_citation" -> UIMessageAnnotation.UrlCitation(
-                title = annotation["url_citation"]?.jsonObjectOrNull
-                    ?.get("title")?.jsonPrimitive?.contentOrNull ?: "",
-                url = annotation["url_citation"]?.jsonObjectOrNull
-                    ?.get("url")?.jsonPrimitive?.contentOrNull ?: "",
-            )
-            else -> error("unknown annotation type: $type")
+        if (annotation["type"]?.jsonPrimitive?.contentOrNull != "url_citation") {
+            return@mapNotNull null
         }
+        val citation = annotation["url_citation"]?.jsonObjectOrNull ?: return@mapNotNull null
+        val url = citation["url"]?.jsonPrimitive?.contentOrNull
+            ?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+        UIMessageAnnotation.UrlCitation(
+            title = citation["title"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) ?: url,
+            url = url,
+            startIndex = citation["start_index"]?.jsonPrimitive?.intOrNull,
+            endIndex = citation["end_index"]?.jsonPrimitive?.intOrNull,
+        )
     }
 
     private fun parseUsage(usage: JsonObject?): TokenUsage? {

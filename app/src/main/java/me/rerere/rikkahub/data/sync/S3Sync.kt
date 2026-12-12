@@ -5,6 +5,7 @@ import android.util.Log
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import me.rerere.rikkahub.data.sync.requireSecureBackupEndpoint
 import me.rerere.rikkahub.data.sync.s3.S3Client
 import me.rerere.rikkahub.data.sync.s3.S3Config
 import me.rerere.rikkahub.utils.fileSizeToString
@@ -19,7 +20,9 @@ class S3Sync(
     private val httpClient: HttpClient,
 ) {
     private fun getS3Client(config: S3Config): S3Client {
-        return S3Client(config, httpClient)
+        val secureConfig = config.withHttpsByDefault()
+        requireSecureBackupEndpoint(secureConfig.endpoint)
+        return S3Client(secureConfig, httpClient)
     }
 
     suspend fun testS3(config: S3Config) = withContext(Dispatchers.IO) {
@@ -29,21 +32,20 @@ class S3Sync(
         Log.i(TAG, "testS3: Connection successful")
     }
 
-    suspend fun backupToS3(config: S3Config) = withContext(Dispatchers.IO) {
-        val file = prepareBackupFile(config)
-        val client = getS3Client(config)
-        val key = "rikkahub_backups/${file.name}"
-
-        client.putObject(
-            key = key,
-            file = file,
-            contentType = "application/zip"
-        ).getOrThrow()
-
-        Log.i(TAG, "backupToS3: Uploaded ${file.name} (${file.length().fileSizeToString()})")
-
-        // Clean up temp file
-        file.delete()
+    suspend fun backupToS3(config: S3Config, password: String) = withContext(Dispatchers.IO) {
+        val file = prepareBackupFile(config, password)
+        try {
+            val client = getS3Client(config)
+            val key = "rikkahub_backups/${file.name}"
+            client.putObject(
+                key = key,
+                file = file,
+                contentType = "application/octet-stream"
+            ).getOrThrow()
+            Log.i(TAG, "Backup uploaded (${file.length().fileSizeToString()})")
+        } finally {
+            file.delete()
+        }
     }
 
     suspend fun listBackupFiles(config: S3Config): List<S3BackupItem> = withContext(Dispatchers.IO) {
@@ -54,7 +56,7 @@ class S3Sync(
         ).getOrThrow()
 
         result.objects
-            .filter { it.key.startsWith("rikkahub_backups/backup_") && it.key.endsWith(".zip") }
+            .filter { it.key.startsWith("rikkahub_backups/backup_") && (it.key.endsWith(".zip") || it.key.endsWith(".rkhb")) }
             .map { obj ->
                 S3BackupItem(
                     key = obj.key,
@@ -66,19 +68,19 @@ class S3Sync(
             .sortedByDescending { it.lastModified }
     }
 
-    suspend fun restoreFromS3(config: S3Config, item: S3BackupItem) = withContext(Dispatchers.IO) {
+    suspend fun restoreFromS3(config: S3Config, item: S3BackupItem, password: String) = withContext(Dispatchers.IO) {
         val client = getS3Client(config)
         val backupFile = File.createTempFile("restore-", ".zip", context.cacheDir)
 
         try {
             // Download backup file directly to file to avoid OOM
-            Log.i(TAG, "restoreFromS3: Downloading ${item.displayName}")
+            Log.i(TAG, "Downloading remote backup")
             client.downloadObjectToFile(item.key, backupFile).getOrThrow()
 
             Log.i(TAG, "restoreFromS3: Downloaded ${backupFile.length().fileSizeToString()}")
 
             // Restore from backup file
-            restoreFromBackupFile(backupFile, config)
+            restoreFromBackupFile(backupFile, config, password)
         } finally {
             // Clean up temp file
             if (backupFile.exists()) {
@@ -91,18 +93,20 @@ class S3Sync(
     suspend fun deleteS3BackupFile(config: S3Config, item: S3BackupItem) = withContext(Dispatchers.IO) {
         val client = getS3Client(config)
         client.deleteObject(item.key).getOrThrow()
-        Log.i(TAG, "deleteS3BackupFile: Deleted ${item.key}")
+        Log.i(TAG, "Remote backup deleted")
     }
 
-    suspend fun prepareBackupFile(config: S3Config): File = backupManager.createBackup(
+    suspend fun prepareBackupFile(config: S3Config, password: String): File = backupManager.createBackup(
         includeDatabase = S3Config.BackupItem.DATABASE in config.items,
         includeFiles = S3Config.BackupItem.FILES in config.items,
+        password = password,
     )
 
-    private suspend fun restoreFromBackupFile(backupFile: File, config: S3Config) = backupManager.stageRestore(
+    private suspend fun restoreFromBackupFile(backupFile: File, config: S3Config, password: String) = backupManager.stageRestore(
         archive = backupFile,
         includeDatabase = S3Config.BackupItem.DATABASE in config.items,
         includeFiles = S3Config.BackupItem.FILES in config.items,
+        password = password,
     )
 
 }

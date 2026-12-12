@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.ui.toast.ToastType
 import kotlinx.coroutines.Dispatchers
@@ -56,30 +58,36 @@ fun ImportExportTab(
     var isRestoring by remember { mutableStateOf(false) }
     var showImportConfirmDialog by remember { mutableStateOf(false) }
     var deepSeekImportResult by remember { mutableStateOf<DeepSeekImportResult?>(null) }
+    var passwordDialogPurpose by remember { mutableStateOf<String?>(null) }
+    var backupPassword by remember { mutableStateOf("") }
+    var localRestorePassword by remember { mutableStateOf("") }
 
     // 导入类型：local、chatbox、cherry、deepseek
     var importType by remember { mutableStateOf("local") }
 
     // 创建文件保存的launcher
     val createDocumentLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/zip")
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
+        if (uri == null) localRestorePassword = ""
         uri?.let { targetUri ->
             scope.launch {
                 isExporting = true
                 runCatching {
                     // 导出文件
-                    val exportFile = vm.exportToFile()
-
-                    // 复制到用户选择的位置
-                    context.contentResolver.openOutputStream(targetUri)?.use { outputStream ->
-                        FileInputStream(exportFile).use { inputStream ->
-                            inputStream.copyTo(outputStream)
+                    val exportFile = vm.exportToFile(localRestorePassword)
+                    try {
+                        // 复制到用户选择的位置
+                        val outputStream = requireNotNull(context.contentResolver.openOutputStream(targetUri)) {
+                            "Cannot open the selected backup destination"
                         }
+                        outputStream.use { output ->
+                            FileInputStream(exportFile).use { input -> input.copyTo(output) }
+                        }
+                    } finally {
+                        // 清理临时文件，即使复制失败也不保留归档副本
+                        exportFile.delete()
                     }
-
-                    // 清理临时文件
-                    exportFile.delete()
 
                     toaster.show(
                         context.getString(R.string.backup_page_backup_success),
@@ -93,6 +101,7 @@ fun ImportExportTab(
                     )
                 }
                 isExporting = false
+                localRestorePassword = ""
             }
         }
     }
@@ -101,6 +110,7 @@ fun ImportExportTab(
     val openDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
+        if (uri == null) localRestorePassword = ""
         uri?.let { sourceUri ->
             scope.launch {
                 isRestoring = true
@@ -111,17 +121,17 @@ fun ImportExportTab(
                             val tempFile =
                                 File(context.cacheDir, "temp_restore_${System.currentTimeMillis()}.zip")
 
-                            context.contentResolver.openInputStream(sourceUri)?.use { inputStream ->
-                                FileOutputStream(tempFile).use { outputStream ->
-                                    inputStream.copyTo(outputStream)
+                            try {
+                                val inputStream = requireNotNull(context.contentResolver.openInputStream(sourceUri)) {
+                                    "Cannot read the selected backup file"
                                 }
+                                inputStream.use { input ->
+                                    FileOutputStream(tempFile).use { output -> input.copyTo(output) }
+                                }
+                                vm.restoreFromLocalFile(tempFile, localRestorePassword)
+                            } finally {
+                                tempFile.delete()
                             }
-
-                            // 从临时文件恢复
-                            vm.restoreFromLocalFile(tempFile)
-
-                            // 清理临时文件
-                            tempFile.delete()
                         }
 
                         "chatbox" -> {
@@ -192,6 +202,7 @@ fun ImportExportTab(
                     )
                 }
                 isRestoring = false
+                localRestorePassword = ""
             }
         }
     }
@@ -221,7 +232,7 @@ fun ImportExportTab(
                     {
                         val timestamp = LocalDateTime.now()
                             .format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
-                        createDocumentLauncher.launch("rikkahub_backup_$timestamp.zip")
+                        passwordDialogPurpose = "export"
                     }
                 } else null,
                 headlineContent = { Text(stringResource(R.string.backup_page_local_backup_export)) },
@@ -266,7 +277,7 @@ fun ImportExportTab(
                 onClick = if (!isRestoring) {
                     {
                         importType = "deepseek"
-                        openDocumentLauncher.launch(arrayOf("application/zip"))
+                        openDocumentLauncher.launch(arrayOf("application/octet-stream", "application/zip"))
                     }
                 } else null,
                 headlineContent = { Text(stringResource(R.string.backup_page_import_from_deepseek)) },
@@ -331,6 +342,48 @@ fun ImportExportTab(
         )
     }
 
+    if (passwordDialogPurpose != null) {
+        AlertDialog(
+            onDismissRequest = { passwordDialogPurpose = null; backupPassword = "" },
+            title = { Text(if (passwordDialogPurpose == "export") "Protect backup" else "Unlock backup") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("New .rkhb backups need a password of at least 10 characters. Leave blank only for older unencrypted .zip backups. RikkaHub does not store the password.")
+                    OutlinedTextField(
+                        value = backupPassword,
+                        onValueChange = { backupPassword = it },
+                        label = { Text("Backup password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = passwordDialogPurpose == "import" || passwordDialogPurpose == "restore" || backupPassword.length >= 10,
+                    onClick = {
+                        if (passwordDialogPurpose == "export") {
+                            localRestorePassword = backupPassword
+                            createDocumentLauncher.launch(
+                                "rikkahub_backup_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) + ".rkhb"
+                            )
+                        } else {
+                            localRestorePassword = backupPassword
+                            openDocumentLauncher.launch(arrayOf("application/octet-stream", "application/zip"))
+                        }
+                        passwordDialogPurpose = null
+                        backupPassword = ""
+                    }
+                ) { Text(stringResource(R.string.confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { passwordDialogPurpose = null; backupPassword = "" }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
     if (showImportConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showImportConfirmDialog = false },
@@ -341,7 +394,7 @@ fun ImportExportTab(
                     onClick = {
                         showImportConfirmDialog = false
                         importType = "local"
-                        openDocumentLauncher.launch(arrayOf("application/zip"))
+                        passwordDialogPurpose = "import"
                     }
                 ) {
                     Text(stringResource(R.string.confirm))

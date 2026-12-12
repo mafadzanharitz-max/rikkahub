@@ -113,6 +113,7 @@
   <string name="assistant_page_remove_background">移除背景</string>
   <string name="assistant_page_save">保存</string>
   <string name="assistant_page_search_placeholder">搜尋助理</string>
+  <string name="assistant_page_clear_search">清除搜尋</string>
   <string name="assistant_page_select_background">選擇背景圖片</string>
   <string name="assistant_page_select_from_gallery">從相簿選擇</string>
   <string name="assistant_page_stream_output">串流輸出</string>
@@ -1881,4 +1882,9 @@
   <string name="backup_page_import_deepseek_complete">DeepSeek 匯入完成</string>
   <string name="backup_page_import_deepseek_summary">已匯入 %1$d 個對話\n略過 %2$d 個已存在的對話\n略過 %3$d 個空對話\n%4$d 個附件未包含在匯出檔中或無法匯入，已保留檔案名稱提示。</string>
   <string name="backup_page_import_deepseek_missing_attachment">[附件未包含在匯出檔中或無法匯入：%1$s]</string>
+  <string name="chat_page_scroll_to_top">捲動至頂端</string>
+  <string name="chat_page_scroll_up">向上捲動</string>
+  <string name="chat_page_scroll_down">向下捲動</string>
+  <string name="chat_message_branch_previous">上一個回覆</string>
+  <string name="chat_message_branch_next">下一個回覆</string>
 </resources>

@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.jsonObject
 import me.rerere.ai.provider.AccountCredentialProvider
+import me.rerere.ai.provider.ChatGPTRegistration
 import me.rerere.ai.provider.OAuthCredential
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.common.http.await
@@ -65,45 +66,153 @@ class ProviderAccountManager(
         redirectHost = ChatGPTAuth.CALLBACK_HOST,
     )
     private val loginJobs = ConcurrentHashMap<Uuid, Job>()
+    private val loginAttempts = AccountLoginAttemptTracker()
+    private val loginLock = Any()
     private val refreshLocks = ConcurrentHashMap<Uuid, Mutex>()
 
     private val _loginStatus = MutableStateFlow<Map<Uuid, AccountLoginStatus>>(emptyMap())
     val loginStatus: StateFlow<Map<Uuid, AccountLoginStatus>> = _loginStatus.asStateFlow()
 
     fun startLogin(providerId: Uuid, context: Context) {
-        val provider = findAccount(providerId) ?: return
-        loginJobs.remove(providerId)?.cancel()
-        setStatus(providerId, AccountLoginStatus.Authorizing)
-        val job = appScope.launch {
-            try {
-                val credential = when (provider) {
-                    is ProviderSetting.ChatGPT -> loginChatGPT(context.applicationContext)
-                    is ProviderSetting.Grok -> loginGrok(providerId, context.applicationContext)
+        synchronized(loginLock) {
+            val provider = findAccount(providerId) ?: return
+            val attempt = loginAttempts.begin(providerId) ?: return
+            loginJobs.remove(providerId)?.cancel()
+            setStatus(providerId, AccountLoginStatus.Authorizing)
+            val job = appScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                try {
+                    val credential = when (provider) {
+                        is ProviderSetting.ChatGPT -> loginChatGPT(provider, attempt, context.applicationContext)
+                        is ProviderSetting.Grok -> loginGrok(providerId, context.applicationContext)
+                    }
+                    persistLoginCredential(provider, attempt, credential)
+                    if (loginAttempts.isCurrent(providerId, attempt)) setStatus(providerId, null)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (loginAttempts.isCurrent(providerId, attempt)) {
+                        Log.e(TAG, "Login failed for ${provider.name}", e)
+                        setStatus(
+                            providerId,
+                            AccountLoginStatus.Failed(e.message ?: e.javaClass.simpleName)
+                        )
+                    }
                 }
-                persistCredential(providerId, credential)
-                setStatus(providerId, null)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "Login failed for ${provider.name}", e)
-                setStatus(
-                    providerId,
-                    AccountLoginStatus.Failed(e.message ?: e.javaClass.simpleName)
-                )
             }
+            loginJobs[providerId] = job
+            job.invokeOnCompletion { loginJobs.remove(providerId, job) }
+            job.start()
         }
-        loginJobs[providerId] = job
-        job.invokeOnCompletion { loginJobs.remove(providerId, job) }
     }
 
     fun cancelLogin(providerId: Uuid) {
-        loginJobs.remove(providerId)?.cancel()
-        setStatus(providerId, null)
+        synchronized(loginLock) {
+            // A UI cancellation must not cancel an explicit sign-out already in progress.
+            if (loginAttempts.isLoggingOut(providerId)) return
+            loginAttempts.invalidate(providerId)
+            loginJobs.remove(providerId)?.cancel()
+            setStatus(providerId, null)
+        }
     }
 
-    suspend fun logout(providerId: Uuid) {
-        cancelLogin(providerId)
-        persistCredential(providerId, null)
+    suspend fun logout(providerId: Uuid): Boolean = withContext(NonCancellable) {
+        // Block credential use before waiting for refresh-token rotation.
+        val logoutAttempt = synchronized(loginLock) {
+            val attempt = loginAttempts.beginLogout(providerId)
+            loginJobs.remove(providerId)?.cancel()
+            setStatus(providerId, null)
+            attempt
+        }
+        val refreshLock = refreshLocks.computeIfAbsent(providerId) { Mutex() }
+        try {
+            refreshLock.withLock {
+                val providerToRevoke = synchronized(loginLock) {
+                    if (!loginAttempts.isCurrent(providerId, logoutAttempt)) return@withLock true
+                    settingsStore.settingsFlow.value.providers
+                        .find { it.id == providerId } as? ProviderSetting.Account
+                }
+                val credential = providerToRevoke?.credential
+                val refreshToken = credential?.refreshToken
+                val remoteRevocationConfirmed = if (credential == null) {
+                    true
+                } else if (refreshToken.isNullOrBlank()) {
+                    false
+                } else {
+                    when (providerToRevoke) {
+                        is ProviderSetting.ChatGPT -> {
+                            val clientId = credential.oauthClientId
+                            if (clientId.isNullOrBlank()) false
+                            else runCatching {
+                                ChatGPTAuth.revokeRefreshToken(client, refreshToken, clientId)
+                            }.getOrDefault(false)
+                        }
+                        is ProviderSetting.Grok -> runCatching {
+                            GrokAuth.revokeRefreshToken(client, refreshToken)
+                        }.getOrDefault(false)
+                        else -> false
+                    }
+                }
+                if (!remoteRevocationConfirmed) {
+                    // Android's Log is not available in local JVM tests; UI reports this condition too.
+                    runCatching { Log.w(TAG, "Remote account session revocation was not confirmed") }
+                }
+
+                // Keep the credential persisted until remote revocation has been attempted.
+                // If the process dies during the network request, the user can retry sign-out.
+                var localSignOutCompleted = false
+                settingsStore.update { old ->
+                    synchronized(loginLock) {
+                        if (!loginAttempts.isCurrent(providerId, logoutAttempt)) {
+                            old
+                        } else {
+                            val current = old.providers.firstOrNull { it.id == providerId }
+                            when {
+                                current == null || current !is ProviderSetting.Account -> {
+                                    localSignOutCompleted = true
+                                    old
+                                }
+                                providerToRevoke == null ||
+                                    current::class != providerToRevoke::class ||
+                                    current.credential != credential -> {
+                                    localSignOutCompleted = false
+                                    old
+                                }
+                                else -> {
+                                    localSignOutCompleted = true
+                                    old.copy(
+                                        providers = old.providers.map { provider ->
+                                            if (provider.id != providerId) provider
+                                            else when (provider) {
+                                                is ProviderSetting.ChatGPT -> {
+                                                    val currentCredential = provider.credential
+                                                    val registration = provider.registration
+                                                        ?: currentCredential?.oauthClientId?.let { clientId ->
+                                                            ChatGPTRegistration(
+                                                                clientId = clientId,
+                                                                issuer = currentCredential.issuer,
+                                                                subject = currentCredential.subject,
+                                                                email = currentCredential.email,
+                                                            )
+                                                        }
+                                                    provider.copy(credential = null, registration = registration)
+                                                }
+                                                is ProviderSetting.Account -> provider.withCredential(null)
+                                                else -> provider
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                remoteRevocationConfirmed && localSignOutCompleted
+            }
+        } finally {
+            synchronized(loginLock) {
+                loginAttempts.finishLogout(providerId, logoutAttempt)
+            }
+        }
     }
 
     /**
@@ -114,10 +223,20 @@ class ProviderAccountManager(
         setting: ProviderSetting.Account,
         rejectedAccessToken: String?,
     ): OAuthCredential {
-        // 绝大多数请求的 token 都还有效，直接返回，不用切线程排队拿锁
-        findAccount(setting.id)?.credential
-            ?.takeUnless { it.needsRefresh(rejectedAccessToken) }
-            ?.let { return it }
+        // Linearize the cached-token fast path with logout's generation change. Without this
+        // monitor, logout can begin and wait for refreshLock while this path still returns the
+        // credential that logout is about to revoke.
+        val cached = synchronized(loginLock) {
+            check(!loginAttempts.isLoggingOut(setting.id)) {
+                "${setting.name}: sign-out in progress"
+            }
+            val current = findAccount(setting.id)
+            check(current != null && current::class == setting::class) {
+                "${setting.name}: provider is no longer available or has changed"
+            }
+            current.credential?.takeUnless { it.needsRefresh(rejectedAccessToken) }
+        }
+        cached?.let { return it }
         return appScope.async(Dispatchers.IO) {
             refreshIfNeeded(setting, rejectedAccessToken)
         }.await()
@@ -132,16 +251,46 @@ class ProviderAccountManager(
     ): OAuthCredential {
         val lock = refreshLocks.computeIfAbsent(setting.id) { Mutex() }
         return lock.withLock {
-            val latest = findAccount(setting.id) ?: setting
-            val credential = latest.credential ?: error("${latest.name}: not signed in")
+            // Recheck after acquiring the lock: logout may have started while this caller waited.
+            // Keep the cached-token return linearized with logout's marker as well.
+            val cached = synchronized(loginLock) {
+                check(!loginAttempts.isLoggingOut(setting.id)) {
+                    "${setting.name}: sign-out in progress"
+                }
+                val latest = findAccount(setting.id)
+                    ?.takeIf { it::class == setting::class }
+                    ?: error("${setting.name}: provider is no longer available or has changed")
+                latest.credential?.takeUnless { it.needsRefresh(rejectedAccessToken) }
+            }
+            if (cached != null) return@withLock cached
+
+            // Persist a rotated token first (so logout can revoke it), then reject the stale caller.
+            val snapshot = synchronized(loginLock) {
+                check(!loginAttempts.isLoggingOut(setting.id)) {
+                    "${setting.name}: sign-out in progress"
+                }
+                val latest = findAccount(setting.id)
+                    ?.takeIf { it::class == setting::class }
+                    ?: error("${setting.name}: provider is no longer available or has changed")
+                val credential = latest.credential ?: error("${latest.name}: not signed in")
+                Triple(loginAttempts.current(setting.id), latest, credential)
+            }
+            val refreshAttempt = snapshot.first
+            val latest = snapshot.second
+            val credential = snapshot.third
             if (!credential.needsRefresh(rejectedAccessToken)) return@withLock credential
 
             val refreshToken = credential.refreshToken
                 ?: error("${latest.name}: session expired, please sign in again")
             val refreshed = try {
                 when (latest) {
-                    is ProviderSetting.ChatGPT -> ChatGPTAuth.toCredential(
-                        token = oauthClient.refreshToken(ChatGPTAuth.refreshRequest(refreshToken)),
+                    is ProviderSetting.ChatGPT -> ChatGPTAuth.refreshedCredential(
+                        token = oauthClient.refreshToken(
+                            ChatGPTAuth.refreshRequest(
+                                refreshToken,
+                                credential.oauthClientId ?: error("Missing SIWC client registration"),
+                            )
+                        ),
                         previous = credential,
                     )
 
@@ -159,49 +308,102 @@ class ProviderAccountManager(
                 )
             }
             // 刷新期间用户可能退出或换了账号，这时结果作废，不能把旧会话写回去
-            if (!replaceCredential(latest.id, expected = credential, credential = refreshed)) {
+            if (!replaceCredential(latest, expected = credential, credential = refreshed)) {
                 error("${latest.name}: sign-in changed during refresh, please try again")
+            }
+            synchronized(loginLock) {
+                if (loginAttempts.isLoggingOut(latest.id) ||
+                    !loginAttempts.isCurrent(latest.id, refreshAttempt)
+                ) {
+                    error("${latest.name}: sign-in changed during refresh, please try again")
+                }
             }
             refreshed
         }
     }
 
-    private suspend fun loginChatGPT(context: Context): OAuthCredential =
-        withContext(Dispatchers.IO) {
-            val pkce = oauthClient.generatePkce()
-            val state = oauthClient.generateState()
-            val session = chatGPTCallbackServer.openSession(context, state)
-            try {
-                val authorizationUrl = oauthClient.buildAuthorizationUrl(
-                    ChatGPTAuth.authorizationRequest(
-                        pkce = pkce,
-                        state = state,
-                        redirectUri = session.redirectUri
-                    )
-                )
-                withContext(Dispatchers.Main) {
-                    CustomTabsOAuthAuthorizationLauncher.launch(context, authorizationUrl)
-                }
-                val callback =
-                    session.awaitCallback(AUTHORIZATION_TIMEOUT) ?: error("Authorization timed out")
-                callback.error?.let { code ->
-                    error(listOfNotNull(code, callback.errorDescription).joinToString(": "))
-                }
-                val code = callback.code ?: error("No authorization code returned")
-                val token = oauthClient.exchangeAuthorizationCode(
-                    OAuthHttpClient.AuthorizationCodeTokenRequest(
-                        tokenEndpoint = ChatGPTAuth.TOKEN_ENDPOINT,
-                        clientId = ChatGPTAuth.CLIENT_ID,
-                        code = code,
-                        codeVerifier = pkce.verifier,
-                        redirectUri = session.redirectUri,
-                    )
-                )
-                ChatGPTAuth.toCredential(token, previous = null)
-            } finally {
-                withContext(NonCancellable) { session.close() }
-            }
+    private suspend fun loginChatGPT(
+        provider: ProviderSetting.ChatGPT,
+        attempt: Long,
+        context: Context,
+    ): OAuthCredential = withContext(Dispatchers.IO) {
+        val previous = provider.credential
+        val registration = provider.registration ?: previous?.oauthClientId?.let { clientId ->
+            ChatGPTRegistration(
+                clientId = clientId,
+                issuer = previous.issuer,
+                subject = previous.subject,
+                email = previous.email,
+            )
         }
+        val returningRegistration = registration != null
+        val clientId = registration?.clientId ?: ChatGPTAuth.DYNAMIC_CLIENT_ID
+        val pkce = oauthClient.generatePkce()
+        val state = oauthClient.generateState()
+        val nonce = oauthClient.generateNonce()
+        val hostId = ChatGPTAuth.getOrCreateHostId(context)
+        val session = chatGPTCallbackServer.openSession(context, state)
+        try {
+            val authorizationUrl = oauthClient.buildAuthorizationUrl(
+                ChatGPTAuth.authorizationRequest(
+                    pkce = pkce,
+                    state = state,
+                    nonce = nonce,
+                    redirectUri = session.redirectUri,
+                    clientId = clientId,
+                    hostId = hostId,
+                    previous = previous,
+                    registration = registration,
+                )
+            )
+            withContext(Dispatchers.Main) {
+                CustomTabsOAuthAuthorizationLauncher.launch(context, authorizationUrl)
+            }
+            val callback = session.awaitCallback(AUTHORIZATION_TIMEOUT)
+                ?: error("Authorization timed out")
+            callback.error?.let { code ->
+                error(listOfNotNull(code, callback.errorDescription).joinToString(": "))
+            }
+            require(callback.issuer == null || callback.issuer == ChatGPTAuth.ISSUER) {
+                "Authorization callback issuer mismatch"
+            }
+            val issuedClientId = if (returningRegistration) {
+                require(callback.clientId == null || callback.clientId == clientId) {
+                    "Authorization callback changed the saved SIWC client registration"
+                }
+                clientId
+            } else {
+                callback.clientId?.takeIf { it.isNotBlank() }
+                    ?: error("SIWC registration callback did not return an issued client ID")
+            }
+            val issuedRegistration = ChatGPTRegistration(
+                clientId = issuedClientId,
+                issuer = callback.issuer ?: registration?.issuer,
+                subject = registration?.subject,
+                email = registration?.email,
+            )
+            // Persist the server-issued SIWC client ID before exchanging the one-time code.
+            // A failed/expired authorization code must not discard the dynamic registration.
+            persistChatGPTRegistration(provider, attempt, issuedRegistration)
+
+            val code = callback.code ?: error("No authorization code returned")
+            val token = oauthClient.exchangeAuthorizationCode(
+                OAuthHttpClient.AuthorizationCodeTokenRequest(
+                    tokenEndpoint = ChatGPTAuth.TOKEN_ENDPOINT,
+                    clientId = issuedClientId,
+                    code = code,
+                    codeVerifier = pkce.verifier,
+                    redirectUri = session.redirectUri,
+                    resources = listOf(ChatGPTAuth.RESOURCE),
+                )
+            )
+            val idToken = token.idToken ?: error("SIWC token response did not include an ID token")
+            val identity = ChatGPTAuth.verifyIdToken(client, idToken, issuedClientId, nonce)
+            ChatGPTAuth.toCredential(token, identity, previous, issuedClientId, registration)
+        } finally {
+            withContext(NonCancellable) { session.close() }
+        }
+    }
 
     // 登录由 appScope（主线程）发起，网络请求和读响应体都放到 IO
     private suspend fun loginGrok(providerId: Uuid, context: Context): OAuthCredential =
@@ -236,23 +438,69 @@ class ProviderAccountManager(
         }
     }.onFailure { Log.w(TAG, "Failed to fetch Grok userinfo", it) }.getOrNull()
 
-    private suspend fun persistCredential(providerId: Uuid, credential: OAuthCredential?) {
+    /** Persist SIWC's issued dynamic client registration independently of token exchange. */
+    private suspend fun persistChatGPTRegistration(
+        expected: ProviderSetting.ChatGPT,
+        attempt: Long,
+        registration: ChatGPTRegistration,
+    ) {
         settingsStore.update { old ->
-            old.copy(
-                providers = old.providers.map { provider ->
-                    if (provider.id == providerId && provider is ProviderSetting.Account) {
-                        provider.withCredential(credential)
-                    } else {
-                        provider
+            check(loginAttempts.isCurrent(expected.id, attempt)) {
+                "Account login was cancelled or superseded"
+            }
+            var matched = false
+            val providers = old.providers.map { provider ->
+                if (provider.id != expected.id) provider
+                else {
+                    check(provider is ProviderSetting.ChatGPT) {
+                        "ChatGPT provider was removed or changed during login"
                     }
+                    val current = provider.registration
+                    check(current == null || current.clientId == registration.clientId) {
+                        "SIWC client registration changed during login"
+                    }
+                    matched = true
+                    provider.copy(registration = registration)
                 }
-            )
+            }
+            check(matched) { "ChatGPT provider was removed during login" }
+            old.copy(providers = providers)
+        }
+    }
+
+    /**
+     * A browser login can finish after the user cancels, starts another login, removes the
+     * provider, or switches its account type. Validate the generation inside the settings
+     * transaction so a stale token response cannot resurrect an obsolete session.
+     */
+    private suspend fun persistLoginCredential(
+        expected: ProviderSetting.Account,
+        attempt: Long,
+        credential: OAuthCredential,
+    ) {
+        settingsStore.update { old ->
+            check(loginAttempts.isCurrent(expected.id, attempt)) {
+                "Account login was cancelled or superseded"
+            }
+            var matched = false
+            val providers = old.providers.map { provider ->
+                if (provider.id != expected.id) provider
+                else {
+                    check(provider is ProviderSetting.Account && provider::class == expected::class) {
+                        "Account provider was removed or changed during login"
+                    }
+                    matched = true
+                    provider.withCredential(credential)
+                }
+            }
+            check(matched) { "Account provider was removed during login" }
+            old.copy(providers = providers)
         }
     }
 
     /** 设置里的凭据仍是 [expected] 时才替换，返回是否替换了 */
     private suspend fun replaceCredential(
-        providerId: Uuid,
+        expectedProvider: ProviderSetting.Account,
         expected: OAuthCredential,
         credential: OAuthCredential,
     ): Boolean {
@@ -260,8 +508,8 @@ class ProviderAccountManager(
         settingsStore.update { old ->
             old.copy(
                 providers = old.providers.map { provider ->
-                    if (provider.id == providerId && provider is ProviderSetting.Account &&
-                        provider.credential == expected) {
+                    if (provider.id == expectedProvider.id && provider is ProviderSetting.Account &&
+                        provider::class == expectedProvider::class && provider.credential == expected) {
                         replaced = true
                         provider.withCredential(credential)
                     } else {
@@ -292,8 +540,55 @@ class ProviderAccountManager(
  * 编辑期间后台可能已经刷新过 token，旧凭据写回会把轮换后的 refresh token 覆盖掉。
  */
 fun ProviderSetting.preserveCredential(latest: ProviderSetting): ProviderSetting =
-    if (this is ProviderSetting.Account && latest is ProviderSetting.Account) {
-        withCredential(latest.credential)
-    } else {
-        this
+    when {
+        this is ProviderSetting.ChatGPT && latest is ProviderSetting.ChatGPT ->
+            copy(credential = latest.credential, registration = latest.registration)
+        this is ProviderSetting.Account && latest is ProviderSetting.Account ->
+            withCredential(latest.credential)
+        else -> this
     }
+
+
+/** Per-provider login generation. A newer login or cancellation invalidates older results. */
+internal class AccountLoginAttemptTracker {
+    private val generations = HashMap<Uuid, Long>()
+    private val logoutAttempts = HashMap<Uuid, Long>()
+
+    @Synchronized
+    fun begin(providerId: Uuid): Long? {
+        if (providerId in logoutAttempts) return null
+        val next = (generations[providerId] ?: 0L) + 1L
+        generations[providerId] = next
+        return next
+    }
+
+    @Synchronized
+    fun invalidate(providerId: Uuid): Long {
+        val next = (generations[providerId] ?: 0L) + 1L
+        generations[providerId] = next
+        return next
+    }
+
+    @Synchronized
+    fun beginLogout(providerId: Uuid): Long {
+        val next = (generations[providerId] ?: 0L) + 1L
+        generations[providerId] = next
+        logoutAttempts[providerId] = next
+        return next
+    }
+
+    @Synchronized
+    fun isLoggingOut(providerId: Uuid): Boolean = providerId in logoutAttempts
+
+    @Synchronized
+    fun finishLogout(providerId: Uuid, attempt: Long) {
+        if (logoutAttempts[providerId] == attempt) logoutAttempts.remove(providerId)
+    }
+
+    @Synchronized
+    fun current(providerId: Uuid): Long = generations[providerId] ?: 0L
+
+    @Synchronized
+    fun isCurrent(providerId: Uuid, attempt: Long): Boolean =
+        generations[providerId] == attempt
+}

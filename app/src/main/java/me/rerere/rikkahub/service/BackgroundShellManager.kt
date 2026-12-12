@@ -5,6 +5,8 @@ import android.util.Log
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +47,41 @@ private const val NOTICE_TAIL_BYTES = 2 * 1024L
 private const val LOG_TAIL_BYTES = 32 * 1024L
 
 private const val COMMAND_PREVIEW_CHARS = 80
+
+/**
+ * Serializes the check-and-start transaction. The lock is released as soon as the
+ * new task has been registered; it is not held for the process lifetime.
+ */
+internal class BackgroundShellStartGate(
+    private val maxRunningPerConversation: Int = MAX_RUNNING_PER_CONVERSATION,
+) {
+    private val mutex = Mutex()
+
+    suspend fun <T> withExclusive(block: suspend () -> T): T =
+        mutex.withLock { block() }
+
+    suspend fun <T> withSlot(runningCount: () -> Int, start: suspend () -> T): T =
+        withExclusive {
+            val running = runningCount()
+            require(running < maxRunningPerConversation) {
+                "$running background commands are already running. Wait for one to finish or stop one with workspace_shell_kill."
+            }
+            start()
+        }
+}
+
+/**
+ * A started process must be handed to its lifecycle owner even if the requesting
+ * coroutine is cancelled while the blocking start operation is returning.
+ *
+ * Check cancellation before creating the resource; after that point, finish the
+ * start-and-register transaction non-cancellably so no Process/RootFS lease is lost
+ * to withContext's prompt cancellation when returning to the caller.
+ */
+internal suspend fun <T> withBackgroundStartHandoff(start: suspend () -> T): T {
+    currentCoroutineContext().ensureActive()
+    return withContext(NonCancellable) { start() }
+}
 
 enum class BackgroundShellStatus {
     RUNNING,
@@ -125,6 +162,7 @@ class BackgroundShellManager(
     }
 
     private val handles = ConcurrentHashMap<String, Handle>()
+    private val startGate = BackgroundShellStartGate()
     private val readMutex = Mutex()
 
     private val _tasks = MutableStateFlow<Map<String, BackgroundShellTask>>(emptyMap())
@@ -141,37 +179,46 @@ class BackgroundShellManager(
         workspaceId: String,
         command: String,
         cwd: String,
-    ): BackgroundShellTask {
-        val running = tasksOf(conversationId).count { it.status == BackgroundShellStatus.RUNNING }
-        require(running < MAX_RUNNING_PER_CONVERSATION) {
-            "$running background commands are already running. Wait for one to finish or stop one with workspace_shell_kill."
-        }
-        val id = newId()
-        val backgroundCommand = workspaceRepository.startBackgroundCommand(workspaceId, command, cwd, id)
-        val task = BackgroundShellTask(
-            id = id,
-            conversationId = conversationId,
-            workspaceId = workspaceId,
-            command = command,
-            logPath = backgroundCommand.logPath,
-            startedAt = System.currentTimeMillis(),
-        )
-        val handle = Handle(backgroundCommand)
-        handles[id] = handle
-        _tasks.update { it + (id to task) }
-        BackgroundShellForegroundService.acquire(context, id, conversationId)
-        // 每个命令一个守护线程等待退出, 不占用协程的 IO 线程池
-        thread(name = "background-shell-$id", isDaemon = true) {
-            val exitCode = try {
-                backgroundCommand.waitFor()
-            } catch (e: Exception) {
-                Log.e(TAG, "waitFor failed: $id", e)
-                -1
+    ): BackgroundShellTask = startGate.withSlot(
+        runningCount = {
+            tasksOf(conversationId).count { it.status == BackgroundShellStatus.RUNNING }
+        },
+    ) {
+        withBackgroundStartHandoff {
+            val id = newId()
+            check(BackgroundShellForegroundService.acquire(context, id, conversationId)) {
+                "Android did not allow the background shell foreground service to start; command was not launched."
             }
-            onExit(id, handle, exitCode)
+            val backgroundCommand = try {
+                workspaceRepository.startBackgroundCommand(workspaceId, command, cwd, id)
+            } catch (e: Exception) {
+                BackgroundShellForegroundService.release(context, id)
+                throw e
+            }
+            val task = BackgroundShellTask(
+                id = id,
+                conversationId = conversationId,
+                workspaceId = workspaceId,
+                command = command,
+                logPath = backgroundCommand.logPath,
+                startedAt = System.currentTimeMillis(),
+            )
+            val handle = Handle(backgroundCommand)
+            handles[id] = handle
+            _tasks.update { it + (id to task) }
+            // 每个命令一个守护线程等待退出, 不占用协程的 IO 线程池
+            thread(name = "background-shell-$id", isDaemon = true) {
+                val exitCode = try {
+                    backgroundCommand.waitFor()
+                } catch (e: Exception) {
+                    Log.e(TAG, "waitFor failed: $id", e)
+                    -1
+                }
+                onExit(id, handle, exitCode)
+            }
+            Log.i(TAG, "start: $id, conversation=$conversationId, workspace=$workspaceId")
+            task
         }
-        Log.i(TAG, "start: $id, conversation=$conversationId, workspace=$workspaceId")
-        return task
     }
 
     /** 读取上次之后的新输出; [waitMillis] 大于 0 时先等待命令结束, 超时后照常返回 */
@@ -227,15 +274,18 @@ class BackgroundShellManager(
     /** 删除工作区前终止在其中运行的后台命令, 避免进程继续写入将被删除的目录 */
     suspend fun killWorkspace(workspaceId: String) = killAll { it.workspaceId == workspaceId }
 
-    private suspend fun killAll(predicate: (BackgroundShellTask) -> Boolean) {
-        val ids = _tasks.value.values.filter(predicate).map { it.id }.toSet()
-        if (ids.isEmpty()) return
-        _tasks.update { it - ids }
-        val removed = ids.mapNotNull(handles::remove)
-        coroutineScope {
-            removed.forEach { handle -> launch { terminate(handle) } }
+    private suspend fun killAll(predicate: (BackgroundShellTask) -> Boolean) =
+        startGate.withExclusive {
+            // Serialize cleanup with start-and-register so a process cannot appear just
+            // after the cleanup snapshot and outlive its conversation/workspace owner.
+            val ids = _tasks.value.values.filter(predicate).map { it.id }.toSet()
+            if (ids.isEmpty()) return@withExclusive
+            _tasks.update { it - ids }
+            val removed = ids.mapNotNull(handles::remove)
+            coroutineScope {
+                removed.forEach { handle -> launch { terminate(handle) } }
+            }
         }
-    }
 
     // 终止过程不受调用方取消影响, 否则进程可能只收到 SIGTERM 而留在后台
     private suspend fun terminate(handle: Handle) {

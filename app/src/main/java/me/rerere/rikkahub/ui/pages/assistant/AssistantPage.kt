@@ -7,6 +7,7 @@ import me.rerere.hugeicons.stroke.Search01
 import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.Tick01
+import me.rerere.hugeicons.stroke.RefreshCw
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -126,11 +127,16 @@ fun AssistantPage(vm: AssistantVM = koinViewModel()) {
                     BackButton()
                 },
                 actions = {
-                    IconButton(
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (DEFAULT_ASSISTANTS_IDS.any { id -> settings.assistants.none { it.id == id } }) {
+                            TextButton(onClick = vm::restoreMissingDefaultAssistants) { Text("Restore default") }
+                        }
+                        IconButton(
                         onClick = {
                             createState.open(Assistant())
                         }) {
                         Icon(HugeIcons.Add01, stringResource(R.string.assistant_page_add))
+                        }
                     }
                 },
                 scrollBehavior = scrollBehavior,
@@ -173,7 +179,7 @@ fun AssistantPage(vm: AssistantVM = koinViewModel()) {
                 trailingIcon = {
                     if (searchQuery.isNotBlank()) {
                         IconButton(onClick = { searchQuery = "" }) {
-                            Icon(HugeIcons.Cancel01, contentDescription = null)
+                            Icon(HugeIcons.Cancel01, contentDescription = stringResource(R.string.assistant_page_clear_search))
                         }
                     }
                 },
@@ -232,6 +238,7 @@ fun AssistantPage(vm: AssistantVM = koinViewModel()) {
                             onDelete = {
                                 deleteTarget = assistant
                             },
+                            onReset = { vm.resetDefaultAssistant(assistant) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .animateItem()
@@ -421,6 +428,7 @@ private fun AssistantItem(
     onEdit: () -> Unit,
     onCopy: () -> Unit,
     onDelete: () -> Unit,
+    onReset: () -> Unit,
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -494,7 +502,12 @@ private fun AssistantItem(
             }
 
             ItemActionMenu(
-                actions = listOf(
+                actions = listOfNotNull(
+                    if (assistant.id in DEFAULT_ASSISTANTS_IDS) ItemAction(
+                        text = "Reset default",
+                        icon = HugeIcons.RefreshCw,
+                        onClick = onReset,
+                    ) else null,
                     ItemAction(
                         text = stringResource(R.string.assistant_page_clone),
                         icon = HugeIcons.Copy01,

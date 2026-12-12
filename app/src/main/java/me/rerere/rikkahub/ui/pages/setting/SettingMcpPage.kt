@@ -73,6 +73,7 @@ import me.rerere.rikkahub.data.ai.mcp.McpCommonOptions
 import me.rerere.rikkahub.data.ai.mcp.McpManager
 import me.rerere.rikkahub.data.ai.mcp.McpServerConfig
 import me.rerere.rikkahub.data.ai.mcp.McpStatus
+import me.rerere.rikkahub.data.ai.mcp.serverUrl
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.ItemAction
 import me.rerere.rikkahub.ui.components.ui.ItemActionMenu
@@ -92,6 +93,7 @@ fun SettingMcpPage(vm: SettingVM = koinViewModel()) {
     val mcpConfigs = settings.mcpServers
     val navController = LocalNavController.current
     var showImportDialog by remember { mutableStateOf(false) }
+    var showPresets by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         topBar = {
@@ -103,6 +105,7 @@ fun SettingMcpPage(vm: SettingVM = koinViewModel()) {
                     BackButton()
                 },
                 actions = {
+                    TextButton(onClick = { showPresets = true }) { Text("Presets") }
                     IconButton(
                         onClick = {
                             showImportDialog = true
@@ -190,6 +193,52 @@ fun SettingMcpPage(vm: SettingVM = koinViewModel()) {
             }
         }
     }
+
+    if (showPresets) {
+        val presets = listOf(
+            McpPreset("Parallel.ai", "https://mcp.parallel.ai/mcp", "Requires an API key; usage follows account limits", false),
+            McpPreset("Exa Search", "https://mcp.exa.ai/mcp", "Keyless search/fetch has free rate limits; OAuth or API key raises limits", true),
+            McpPreset("Firecrawl", "https://mcp.firecrawl.dev/v2/mcp", "Keyless scrape/search/parse are rate-limited; other tools need an API key", true),
+            McpPreset("GitMCP", "https://gitmcp.io/docs", "Public documentation and code search; no key advertised", true),
+            McpPreset("AWS Knowledge", "https://knowledge-mcp.global.api.aws", "Public AWS documentation endpoint; no AWS account required", true),
+            McpPreset("Microsoft Learn", "https://learn.microsoft.com/api/mcp", "Public Microsoft Learn documentation endpoint", true),
+        )
+        AlertDialog(
+            onDismissRequest = { showPresets = false },
+            title = { Text("Built-in MCP presets") },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    presets.forEach { preset ->
+                        TextButton(
+                            onClick = {
+                                val exists = mcpConfigs.any { it.serverUrl.trimEnd('/') == preset.url.trimEnd('/') }
+                                if (!exists) {
+                                    val config = McpServerConfig.StreamableHTTPServer(
+                                        commonOptions = McpCommonOptions(name = preset.name, enable = preset.enable),
+                                        url = preset.url,
+                                    )
+                                    vm.updateSettings { latest -> latest.copy(mcpServers = latest.mcpServers + config) }
+                                }
+                                showPresets = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(preset.name, style = MaterialTheme.typography.titleSmall)
+                                Text(preset.url, style = MaterialTheme.typography.bodySmall)
+                                Text(preset.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPresets = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
     if (showImportDialog) {
         McpImportModal(
             onDismiss = { showImportDialog = false },
@@ -470,3 +519,5 @@ private fun McpImportModal(
         }
     }
 }
+
+private data class McpPreset(val name: String, val url: String, val note: String, val enable: Boolean)

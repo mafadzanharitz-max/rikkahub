@@ -1,7 +1,7 @@
 package me.rerere.rikkahub.data.ai.transformers
 
 import android.content.Context
-import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.serializer
@@ -9,8 +9,10 @@ import kotlinx.serialization.json.Json
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.provider.Modality
 import me.rerere.ai.provider.Model
+import me.rerere.ai.provider.ModelType
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.TextGenerationParams
+import me.rerere.ai.provider.validateInputModalities
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.common.cache.LruCache
@@ -25,8 +27,6 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import java.io.File
 import kotlin.time.Duration.Companion.days
-
-private const val TAG = "OcrTransformer"
 
 object OcrTransformer : InputMessageTransformer, KoinComponent {
     private val cache by lazy {
@@ -85,26 +85,32 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
     suspend fun performOcr(part: UIMessagePart.Image): String = runCatching {
         // Check cache first
         cache.get(part.url)?.let { cachedResult ->
-            Log.i(TAG, "performOcr: Using cached result for ${part.url}")
             return cachedResult
         }
 
         val settings = get<SettingsStore>().settingsFlow.value
-        val model = settings.findModelById(settings.ocrModelId) ?: return "[Image]"
+        val model = settings.findModelById(settings.ocrModelId, ModelType.CHAT) ?: return "[Image]"
         val providerSetting = model.findProvider(settings.providers) ?: return "[Image]"
+        val adapter = get<ProviderManager>().getProviderByType(providerSetting)
+        val requestMessages = listOf(
+            UIMessage.system(settings.ocrPrompt),
+            UIMessage(
+                role = MessageRole.USER,
+                parts = listOf(UIMessagePart.Image(part.url))
+            )
+        )
+        validateInputModalities(
+            messages = requestMessages,
+            model = model,
+            adapterInputModalities = adapter.inputModalities,
+        )
         val provider = get<UsageRecorder>().wrap(
-            get<ProviderManager>().getProviderByType(providerSetting),
+            adapter,
             UsageTag(UsageSource.OCR),
         )
         val result = provider.generateText(
             providerSetting = providerSetting,
-            messages = listOf(
-                UIMessage.system(settings.ocrPrompt),
-                UIMessage(
-                    role = MessageRole.USER,
-                    parts = listOf(UIMessagePart.Image(part.url))
-                )
-            ),
+            messages = requestMessages,
             params = TextGenerationParams(
                 model = model,
                 customHeaders = model.customHeaders,
@@ -112,7 +118,6 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
             ),
         )
         val content = result.message.toText().ifBlank { "[ERROR, OCR failed]" }
-        Log.i(TAG, "performOcr: $content")
         val ocrResult = """
             <image_file_ocr>
                $content
@@ -123,7 +128,13 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
         // Cache the result
         cache.put(part.url, ocrResult)
         return ocrResult
-    }.getOrElse {
+    }.getOrElseRethrowCancellation {
         "[ERROR, OCR failed: $it]"
     }
 }
+
+internal fun <T> Result<T>.getOrElseRethrowCancellation(onFailure: (Throwable) -> T): T =
+    getOrElse { error ->
+        if (error is CancellationException) throw error
+        onFailure(error)
+    }

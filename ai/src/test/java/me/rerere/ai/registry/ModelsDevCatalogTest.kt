@@ -203,4 +203,17 @@ class ModelsDevCatalogTest {
             ModelRegistry.MODEL_INPUT_MODALITIES.getData("o3-mini")
         )
     }
+
+    @Test
+    fun mimeSpecificAudioAndVideoModalitiesAreNormalized() {
+        val catalog = ModelsDevCatalog.decode(
+            """{"google":{"models":{"gemini-audio-video":{"modalities":{"input":["text","image/jpeg","audio/mp3","video/mp4","application/pdf"],"output":["text","audio/mp3"]}}}}}"""
+                .byteInputStream()
+        )
+
+        val info = catalog.find("gemini-audio-video")!!
+        assertEquals(setOf(Modality.TEXT, Modality.IMAGE, Modality.AUDIO, Modality.VIDEO), info.inputModalities)
+        assertEquals(setOf(Modality.TEXT, Modality.AUDIO), info.outputModalities)
+    }
+
 }

@@ -16,6 +16,73 @@ class StreamChunkHandlerTest {
     private val model = Model(modelId = "test-model")
 
     @Test
+    fun `streaming annotations merge across chunks and deduplicate`() {
+        val first = UIMessageAnnotation.UrlCitation("First", "https://example.com/1")
+        val second = UIMessageAnnotation.UrlCitation("Second", "https://example.com/2")
+        val handler = StreamChunkHandler(model)
+        var messages = listOf(UIMessage.user("hello"))
+
+        messages = handler.handle(messages, StreamChunk.Annotations(listOf(first)))
+        messages = handler.handle(messages, StreamChunk.Annotations(listOf(first, second)))
+
+        assertEquals(listOf(first, second), messages.last().annotations)
+    }
+
+    @Test
+    fun `non streaming response appends citations from subsequent assistant steps`() {
+        val first = UIMessageAnnotation.UrlCitation(
+            "First",
+            "https://example.com/1",
+            sourcePartId = "msg_1:text:0",
+        )
+        val second = UIMessageAnnotation.UrlCitation(
+            "Second",
+            "https://example.com/2",
+            sourcePartId = "msg_2:text:0",
+        )
+        val messages = listOf(
+            UIMessage.user("hello"),
+            UIMessage.assistant("Step one").copy(annotations = listOf(first)),
+        )
+        val result = TextGenerationResult(
+            id = "resp-2",
+            model = model.modelId,
+            message = UIMessage.assistant("Step two").copy(annotations = listOf(second)),
+        )
+
+        val combined = messages.handleTextGenerationResult(result, model).last()
+
+        assertEquals(listOf(first, second), combined.annotations)
+    }
+
+    @Test
+    fun `non streaming merge keeps text parts from different source identities separate`() {
+        val first = UIMessagePart.Text(
+            text = "First",
+            sourcePartId = "msg_1:text:0",
+        )
+        val second = UIMessagePart.Text(
+            text = "Second",
+            sourcePartId = "msg_1:text:1",
+        )
+        val messages = listOf(
+            UIMessage.user("hello"),
+            UIMessage.assistant("").copy(parts = listOf(first)),
+        )
+        val result = TextGenerationResult(
+            id = "resp-2",
+            model = model.modelId,
+            message = UIMessage.assistant("").copy(parts = listOf(second)),
+        )
+
+        val combined = messages.handleTextGenerationResult(result, model).last()
+        val textParts = combined.parts.filterIsInstance<UIMessagePart.Text>()
+
+        assertEquals(listOf("First", "Second"), textParts.map { it.text })
+        assertEquals(listOf("msg_1:text:0", "msg_1:text:1"), textParts.map { it.sourcePartId })
+    }
+
+    @Test
     fun `text lifecycle should create and update assistant message`() {
         var messages = listOf(UIMessage.user("hello"))
         val handler = StreamChunkHandler(model)

@@ -33,6 +33,24 @@ import java.util.concurrent.TimeUnit
 import kotlin.io.encoding.Base64
 import kotlin.uuid.Uuid
 
+internal const val MAX_MCP_IMAGE_BYTES = 20L * 1024 * 1024
+internal const val MAX_MCP_IMAGE_BASE64_CHARS = ((MAX_MCP_IMAGE_BYTES + 2) / 3) * 4
+
+internal fun requireMcpImageDataWithinLimit(encodedLength: Long) {
+    require(encodedLength >= 0 && encodedLength <= MAX_MCP_IMAGE_BASE64_CHARS) {
+        "MCP image exceeds the 20 MiB limit"
+    }
+}
+
+internal fun decodeMcpImageData(encoded: String): ByteArray {
+    requireMcpImageDataWithinLimit(encoded.length.toLong())
+    val decoded = Base64.decode(encoded)
+    require(decoded.size.toLong() <= MAX_MCP_IMAGE_BYTES) {
+        "MCP image exceeds the 20 MiB limit"
+    }
+    return decoded
+}
+
 /**
  * MCP 子系统的公共入口。
  *
@@ -48,11 +66,14 @@ class McpManager(
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.MINUTES)
         .writeTimeout(120, TimeUnit.SECONDS)
-        .followSslRedirects(true)
-        .followRedirects(true)
+        // Never follow HTTPS-to-HTTP redirects: MCP requests may carry credentials.
+        .followSslRedirects(false)
+        .followRedirects(false)
         .build()
 
     private val httpClient = HttpClient(OkHttp) {
+        // MCP requests may carry arbitrary user-defined secret headers.
+        followRedirects = false
         engine {
             preconfigured = okHttpClient
         }
@@ -73,7 +94,7 @@ class McpManager(
     private val oauthCoordinator = McpOAuthCoordinator(
         settingsStore = settingsStore,
         appScope = appScope,
-        oauthClient = OAuthHttpClient(okHttpClient),
+        oauthClient = OAuthHttpClient(McpOAuthNetworkPolicy.newSafeClient(okHttpClient)),
         discoveryClient = McpOAuthDiscoveryClient(okHttpClient),
         callbackServer = oauthCallbackServer,
         authorizationLauncher = CustomTabsOAuthAuthorizationLauncher,
@@ -114,13 +135,28 @@ class McpManager(
             }
     }
 
-    suspend fun callTool(serverId: Uuid, toolName: String, args: JsonObject): List<UIMessagePart> {
+    suspend fun callTool(
+        serverId: Uuid,
+        toolName: String,
+        args: JsonObject,
+        approved: Boolean,
+    ): List<UIMessagePart> {
         val result = try {
-            sessionRegistry.callTool(serverId, toolName, args)
+            sessionRegistry.callTool(serverId, toolName, args, approved)
         } catch (e: CancellationException) {
             throw e
         } catch (e: McpClientUnavailableException) {
             return listOf(UIMessagePart.Text("Failed to execute MCP tool: ${e.message ?: e.javaClass.name}"))
+        } catch (e: Exception) {
+            // MCP SDK exceptions can contain remote response bodies, credential-bearing URLs,
+            // or echoed authorization data. AgentLoop otherwise exposes exception messages and
+            // stack traces to the conversation, so keep this boundary deliberately generic.
+            val errorType = e.javaClass.simpleName.ifBlank { "UnknownError" }
+            return listOf(
+                UIMessagePart.Text(
+                    "MCP tool execution failed ($errorType). Remote error details were withheld for security."
+                )
+            )
         }
         return result.content.map { content ->
             when (content) {
@@ -151,7 +187,7 @@ class McpManager(
     }
 
     private suspend fun convertImageContentToFilePart(image: ImageContent): UIMessagePart.Image {
-        val bytes = Base64.decode(image.data)
+        val bytes = decodeMcpImageData(image.data)
         val extension = android.webkit.MimeTypeMap.getSingleton()
             .getExtensionFromMimeType(image.mimeType) ?: "bin"
         val entity = filesManager.saveUploadFromBytes(

@@ -10,7 +10,6 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -64,14 +63,20 @@ private fun createSettingsDataStore(context: Context): DataStore<Preferences> {
     val file = context.preferencesDataStoreFile(SETTINGS_STORE_NAME)
     return PreferenceDataStoreFactory.create(
         corruptionHandler = ReplaceFileCorruptionHandler { exception ->
-            // 文件已损坏无法解析, 先留一份原文件用于排查/抢救, 再重建为空
-            Log.e(TAG, "Settings datastore corrupted, resetting", exception)
-            runCatching {
-                file.copyTo(File(file.parentFile, "${file.name}.corrupt-${System.currentTimeMillis()}"))
-            }.onFailure {
-                Log.e(TAG, "Failed to backup corrupted settings file", it)
-            }
-            emptyPreferences()
+            // Preserve the unreadable file for recovery, but never replace user settings with
+            // empty defaults: doing so would silently turn corruption into permanent data loss.
+            val preserved = File(file.parentFile, "${file.name}.corrupt-${System.currentTimeMillis()}")
+            runCatching { file.copyTo(preserved) }
+                .onSuccess {
+                    Log.e(TAG, "Settings datastore is corrupted; a recovery copy was preserved")
+                }
+                .onFailure {
+                    Log.e(TAG, "Settings datastore is corrupted and recovery-copy preservation failed")
+                }
+            throw CorruptionException(
+                "Settings datastore is corrupted; refusing to reset user data",
+                exception,
+            )
         },
         migrations = listOf(
             PreferenceStoreV1Migration(),
@@ -143,9 +148,13 @@ class SettingsStore internal constructor(
         val SEARCH_SERVICES = stringPreferencesKey("search_services")
         val SEARCH_COMMON = stringPreferencesKey("search_common")
         val SEARCH_SELECTED = intPreferencesKey("search_selected")
+        val SEARCH_MULTI_ENABLED = booleanPreferencesKey("search_multi_enabled")
+        val SEARCH_MULTI_SERVICES = stringPreferencesKey("search_multi_services")
 
         // MCP
         val MCP_SERVERS = stringPreferencesKey("mcp_servers")
+        val KNOWLEDGE_ENABLED = booleanPreferencesKey("knowledge_enabled")
+        val KNOWLEDGE_EMBEDDING_MODEL = stringPreferencesKey("knowledge_embedding_model")
 
         // WebDAV
         val WEBDAV_CONFIG = stringPreferencesKey("webdav_config")
@@ -204,7 +213,7 @@ class SettingsStore internal constructor(
         .retryWhen { cause, attempt ->
             val shouldRetry = cause is IOException && cause !is CorruptionException && attempt < READ_MAX_RETRIES
             if (shouldRetry) {
-                Log.w(TAG, "Failed to read settings, retrying (${attempt + 1}/$READ_MAX_RETRIES)", cause)
+                Log.w(TAG, "Failed to read settings; retrying (${attempt + 1}/$READ_MAX_RETRIES, ${cause.javaClass.simpleName})")
                 delay((100L shl attempt.toInt()).milliseconds)
             }
             shouldRetry
@@ -229,12 +238,17 @@ class SettingsStore internal constructor(
         // 整份设置的 JSON 解码很重，不能放在主线程
         scope.launch(Dispatchers.Default) {
             state.value = try {
-                preferencesFlow.first().toSettings().normalized()
+                val preferences = preferencesFlow.first()
+                val loaded = preferences.toSettings().normalized()
+                // Encrypt legacy plaintext credentials before exposing the loaded settings to the app.
+                // This is an atomic DataStore edit; a failed migration must not silently downgrade security.
+                dataStore.edit { it.encryptLegacySensitiveSettings() }
+                loaded
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 // 读不出设置就不能带着占位值继续运行：界面上是一份默认设置，而任何修改都落不了盘
-                Log.e(TAG, "Failed to load settings", e)
+                Log.e(TAG, "Failed to load settings (${e.javaClass.simpleName})")
                 Runtime.getRuntime().halt(1)
                 throw e
             }

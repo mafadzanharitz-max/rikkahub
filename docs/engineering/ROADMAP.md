@@ -1,0 +1,417 @@
+# RikkaHub — Roadmap Resmi 8 Jalur
+
+**Repository:** `mafadzanharitz-max/rikkahub`  
+**Branch resmi jangka panjang:** `armv7/mainline`  
+**Target:** Android minimum API 27, ARMv7 `armeabi-v7a`  
+**Audit repository:** 2026-12-11  
+**Source revision audit historis (2026-12-09):** `50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334`  
+**Source/test revision terbaru yang divalidasi CI Release (Build #454, 2026-12-11):** `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`  
+**HEAD branch live terverifikasi sebelum sinkronisasi dokumen (2026-12-11):** `0615bbd9bce115e3f3a0f2368032bc10c129c554`
+
+Dokumen ini adalah satu-satunya daftar ruang lingkup RikkaHub ARMv7. **Jumlah jalur resmi selalu tepat delapan.** Tidak ada sub-jalur, child task, pecahan milestone, atau backlog teknis paralel. Temuan teknis menjadi bukti untuk status jalur induknya, bukan pekerjaan baru yang ditambahkan ke daftar.
+
+## Aturan status dan pencoretan
+
+- **OPEN** — jalur belum dikerjakan atau belum ada implementasi yang dapat dibuktikan.
+- **IN PROGRESS** — sebagian kemampuan sudah ada, tetapi penerimaan jalur belum terpenuhi.
+- **BLOCKED** — penerimaan terhalang masalah terverifikasi.
+- **NOT VERIFIED** — bukti yang tersedia belum cukup untuk menyatakan selesai atau gagal.
+- **DONE / CLOSED** — seluruh kriteria penerimaan jalur terpenuhi dan buktinya tercatat.
+
+Jika jalur berstatus DONE / CLOSED, judul jalur wajib dicoret dengan Markdown strikethrough dan tidak lagi dihitung sebagai pekerjaan aktif. Jangan mempertahankan pekerjaan yang telah selesai sebagai backlog. Bukti historis tetap disimpan di dokumen penerimaan atau commit terkait.
+
+Jangan membuat persentase berdasarkan perkiraan. Gunakan metode penghitungan progres berbasis unit kriteria di bawah; jumlah jalur DONE/CLOSED tetap dilaporkan terpisah dari kemajuan implementasi.
+
+## Metode penghitungan progres R1–R8
+
+Mulai checkpoint 2026-12-10, setiap laporan wajib menampilkan persentase perkembangan masing-masing R1–R8. Persentase dihitung dari bukti penerimaan, bukan perkiraan.
+
+1. Uraikan kriteria penerimaan yang sudah tercantum pada setiap jalur menjadi unit kriteria yang independen dan dapat diverifikasi. Ini hanya metode pengukuran, bukan penambahan sub-jalur/backlog.
+2. Bobot setiap unit kriteria sama di dalam jalur.
+3. Nilai tiap unit: **0%** belum ada kemajuan terverifikasi; **25%** investigasi/desain dan titik integrasi telah dibuktikan; **50%** implementasi source tersedia; **75%** integrasi dan tes otomatis relevan telah dijalankan serta lulus di lingkungan remote; **100%** seluruh bukti penerimaan unit terpenuhi.
+4. Tes yang baru ditambahkan tetapi belum dijalankan tidak dihitung sebagai tes lulus. Build APK tidak membuktikan runtime perangkat.
+5. Persentase jalur = rata-rata unit kriteria pada jalur tersebut. **Indeks progres R1–R8** = rata-rata sederhana delapan persentase jalur, dengan bobot jalur sama. Indeks ini bukan persentase jumlah kode, estimasi jam kerja, atau klaim bahwa seluruh produk sudah siap.
+6. Jika suatu kriteria secara eksplisit membutuhkan perangkat fisik, nilainya tidak boleh 100% sebelum bukti perangkat tersedia. Kriteria yang tidak membutuhkan perangkat dapat mencapai 100% melalui bukti remote/end-to-end yang sesuai.
+7. Jika teks penerimaan belum cukup terurai untuk penilaian objektif, tulis **BELUM DIHITUNG** sampai kriteria dapat dinilai tanpa mengarang scope.
+8. Setiap laporan menyertakan tanggal, source HEAD, persentase per jalur, indeks keseluruhan, dan alasan utama sisa progres. Angka hanya berubah ketika bukti baru diverifikasi. Status DONE/CLOSED tetap mensyaratkan seluruh kriteria penerimaan terpenuhi.
+
+Format laporan wajib: `R1 xx% | R2 xx% | R3 xx% | R4 xx% | R5 xx% | R6 xx% | R7 xx% | R8 xx%`, lalu indeks progres R1–R8.
+
+## Aturan keputusan pemasangan APK untuk tes perangkat
+
+Setiap laporan Release wajib menetapkan satu klasifikasi:
+- **WAJIB DIPASANG** — kriteria penerimaan membutuhkan runtime/perilaku Samsung Android 8.1/ARMv7 dan belum ada bukti perangkat yang sah untuk perubahan terkait.
+- **OPSIONAL** — tes perangkat bermanfaat, tetapi bukan gate penerimaan saat ini.
+- **TIDAK PERLU DIPASANG** — perubahan hanya dokumentasi/CI atau seluruh kriteria terkait dapat dibuktikan remote tanpa penerimaan perangkat baru.
+- **JANGAN DIPASANG** — artifact gagal, source commit tidak cocok, signature/identitas tidak terverifikasi, atau ada risiko integritas/kompatibilitas yang belum diselesaikan.
+
+Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut build dan source commit, alasan, uji minimal, hasil yang diamati, metode instalasi aman, serta apakah dapat dilewati. Jangan meminta clear data, uninstall, reset, atau instalasi bersih tanpa alasan teknis terbukti dan persetujuan pemilik. Tidak ada build yang perlu dipasang harus dinyatakan secara eksplisit. Pemilik tidak diminta menjalankan build/compile/dependency/tes berat/Termux; pekerjaan berat tetap remote. APK Debug tidak digunakan untuk pemasangan rutin.
+
+## Delapan jalur resmi
+
+| ID | Jalur dan pemilik tunggal | Status audit 2026-12-09 |
+|---|---|---|
+| R1 | Platform Android, ARMv7, packaging, signing, Release dan kompatibilitas instalasi | **IN PROGRESS** |
+| R2 | Database, migrasi Room/SQLite, percakapan, backup/restore dan portabilitas data | **IN PROGRESS** |
+| R3 | Knowledge dan RAG, ingestion, indexing, FTS, scope, revision dan lifecycle sumber | **IN PROGRESS** |
+| R4 | Search lokal/eksternal, agregasi, ranking, citation dan provenance | **IN PROGRESS** |
+| R5 | Agent Runtime, tools, Skills, Phone Use, Workspace dan execution lifecycle | **IN PROGRESS** |
+| R6 | Provider/model resolution, routing, capability, fallback dan usage attribution | **IN PROGRESS** |
+| R7 | MCP dan A2A, discovery, transport, session, tool trust dan protokol authorization | **IN PROGRESS** |
+| R8 | Workflow Engine generik sebagai kemampuan produk multi-langkah | **IN PROGRESS** |
+
+### R1 — Platform Android, ARMv7, dan Release
+
+**Bukti Release terbaru — Build #447 (2026-12-11):** workflow run [#447 / 48717684015](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/48717684015) berhasil pada branch `armv7/mainline`, source commit `6752ac8f3ad57dbec1884d493c2e7e3395e49808`. Branch live telah diverifikasi menunjuk tepat ke commit tersebut. Job `build-armv7a` sukses; langkah Release APK, validasi ELF ARMv7, verifikasi APK signature dan sertifikat permanen, upload artifact, serta cleanup signing sementara seluruhnya selesai dengan sukses. Artifact Release `RikkaHub-3.3.0-ARMv7a-release` ID `16489369348` tersedia; ukuran 15.307.293 byte, SHA-256 arsip `a6b9bb1738c76ccab874d718245bdae8d82f09fe46d39100cf0d718697c69fce`, kedaluwarsa 2026-12-14. Artifact diagnostics ID `16489950299` tersedia. Build #447 melanjutkan baseline #436; konfigurasi target tetap application ID `me.rerere.rikkahub`, minSdk 27, versionName `3.3.0`, ABI `armeabi-v7a`. Hasil ini membuktikan Release gate CI, bukan penerimaan perangkat fisik baru.
+
+**Batas penerimaan dan keputusan pemasangan:** Build #436 membuktikan Release gate dan tes JVM pada source commit tersebut; ia tidak dengan sendirinya membuktikan runtime perangkat. Pada 2026-12-10, CHIEF mengonfirmasi bahwa Build #436 berhasil dipasang pada Samsung Android 8.1, aplikasi terbuka dan berjalan normal tanpa black screen/crash, serta percakapan lama dan data tersimpan tetap utuh setelah pembaruan. Ini memenuhi bukti penerimaan perangkat untuk install-over, startup, dan preservasi data pada perangkat pemilik. **Build #436 tidak perlu dipasang ulang.** Pemasangan build berikutnya bukan kewajiban otomatis; klasifikasikan berdasarkan perubahan dan kriteria yang perlu dibuktikan. Status R1 tetap **IN PROGRESS** karena kriteria platform/packaging/kompatibilitas lainnya dan validasi source terbaru masih harus dipenuhi. Build #426 dipertahankan hanya sebagai bukti historis dan bukan lagi bukti Release utama R1.
+
+### R2 — Database dan Portabilitas Data
+
+**Bukti selesai:** repository memiliki Room/SQLite database, rangkaian migrasi, DAO, backup/import/export. Build #426 lulus pada source SHA `3e6027fd30436a0fb0a66d81782f5ca16dd1e1e3`, tetapi bukan validasi source HEAD yang diaudit sekarang.
+
+**Perbaikan source dan regression test pada revision `50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334`:**
+- `Migration_11_12` membaca payload legacy melalui potongan `substr()` berukuran terbatas agar satu nilai besar tidak harus masuk ke satu CursorWindow. ID node dan `selectIndex` dipertahankan. JSON root yang rusak, elemen non-object, `messages` yang bukan array, ID/index invalid, atau kegagalan SQL membatalkan transaksi; kolom sumber hanya dikosongkan setelah seluruh node berhasil disalin.
+- Tes JVM/Robolectric mencakup preservasi ID/branch, rollback untuk JSON rusak dan node invalid, serta payload campuran Unicode sekitar 3 MiB untuk memeriksa batas chunk SQLite. Tes Android instrumentation lama juga diperketat agar semua 5.000 node pada fixture besar wajib termigrasi.
+- `migrateToolNodes` tidak lagi membuang node TOOL orphan atau hasil yang tidak cocok. Hasil yang tidak dapat dipasangkan, termasuk yang terpisah oleh node raw yang tidak terbaca, tetap dipertahankan; duplikat ToolResult dengan ID sama juga tidak dibuang ketika hanya satu hasil dipakai untuk merge. Tes unit AI dan regression test Room untuk batas migrasi 15→16 ditambahkan.
+- `BackupManager` tidak lagi membuka snapshot dengan `android.database.sqlite.SQLiteDatabase`. Pembuatan backup dan restore sekarang melakukan rewrite kredensial SSH melalui `SupportSQLiteDatabase` dari `AppDatabaseFactory`, yaitu koneksi Requery SQLite yang sama dengan ekstensi native produksi. Snapshot di-checkpoint dan sidecar dibersihkan sebelum diarsipkan/dipublikasikan. Tes instrumentation memastikan fixture memiliki FTS5, memasukkan SSH workspace dengan kredensial uji, lalu memeriksa kredensial hasil restore telah kembali menjadi ciphertext Keystore `v1:`.
+
+**Validasi remote terbaru — Build #449 (2026-12-11):** workflow run [#449 / 48732060074](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/48732060074) pada branch `armv7/mainline`, commit `609e9fed800f39de1e9bcc43c97eabf7e73bd7d8`, menjalankan Android instrumentation API 28 dan seluruh **48/48 test lulus** (0 failure, 0 error, 0 skipped; exit code 0). XML hasil instrumentasi dari artifact diagnostics `16496210841` telah diunduh dan diperiksa. Suite yang terkonfirmasi: `UsageRecordDAOTest` 1/1, `MessageFtsManagerTest` 3/3, `Migration_11_12_Test` 7/7, `Migration_30_31_Test` 1/1, `Migration_32_33_Test` 2/2, `KnowledgeGlobalRevisionTest` 7/7, `KnowledgeRepositoryReconcileTest` 4/4, `MediaCreationRepositoryTest` 7/7, `BackupManagerTest` 12/12, `DatabaseBackupTest` 3/3, dan `ExampleInstrumentedTest` 1/1. `BackupManagerTest.newArchiveContainsStandaloneDatabaseAndNoWalOrShm` lulus; tes tersebut memeriksa fixture FTS5, backup terenkripsi, staging restore, pembukaan database hasil staging melalui `AppDatabaseFactory`, dan ciphertext kredensial SSH Keystore `v1:` setelah restore. Hasil #449 memperbarui bukti #447 (47/47) menjadi 48/48 pada source yang lebih baru. Artifact diagnostics berukuran 789.545 byte, SHA-256 arsip `e4c87ce5bfc303d5033744ea2e25ad230f96d717290ba113281b9b0d4b19342a`, kedaluwarsa 2026-12-18. **Batas bukti:** emulator API 28 menjalankan image x86 dengan jalur ARMv7 translation dan mengiklankan `armeabi-v7a`; ini bukan eksekusi native pada perangkat ARMv7 fisik dan bukan uji API 27. R2 tetap **IN PROGRESS**; kelulusan 48 instrumentation tests menutup bukti untuk skenario yang tercakup, bukan seluruh acceptance jalur database.
+
+**Batas risiko:** migrasi 11→12 sekarang fail-closed. Database schema-11 dengan payload rusak mempertahankan data dan membatalkan transaksi, tetapi upgrade tidak dapat selesai sampai payload diperbaiki/dipulihkan. Pembacaan chunk mengurangi batas CursorWindow, tetapi payload tetap dirakit dan diparse di memori; fixture 3 MiB bukan bukti untuk ukuran arbitrer. Tidak ada bukti bahwa database schema-38 milik pemilik proyek terdampak oleh jalur migrasi historis tersebut.
+
+
+**Perbaikan lanjutan setelah revision `50b39c7` — preservasi urutan node unreadable:**
+- `ConversationRepository.updateConversation()` kini membaca snapshot urutan node lama di dalam transaksi sebelum penggantian row. Payload JSON hanya dipertahankan penuh untuk row yang gagal decode; row readable menyimpan metadata ID/urutan sebagai anchor agar tidak menggandakan seluruh payload ke memori.
+- Node unreadable ditempatkan kembali sebelum readable successor terdekat yang masih ada; bila successor hilang, dipasang setelah predecessor terdekat; bila keduanya hilang, digunakan posisi lama yang dibatasi ke rentang daftar baru. Urutan relatif beberapa node unreadable tetap dipertahankan dan seluruh `node_index` dinormalisasi.
+- Sembilan regression test mencakup beberapa node unreadable di tengah percakapan, percakapan yang seluruh node-nya unreadable, append node baru, penghapusan predecessor/successor, reorder readable nodes, fallback tanpa anchor, preservasi urutan beberapa node unreadable di ujung percakapan, raw JSON/`select_index`, serta ID duplikat.
+- Source commits `c6c3cd50ddb858ea7cf1c80fca3667b3489355bb` dan `479a61f239c57beda2ee1f5f930a1ad011dd6ed8` (perbaikan consecutive trailing unreadable rows); test commits `37230988f69c697abd460928049e48d37d0685ac`, `31cd46f873508dad668b26f16c8435bc6d6c3c39`, dan `5ef4a76d9f563e8a2516888d3a3743435eca02b4`. **Koreksi status tes:** `UnreadableMessageNodePreservationTest` telah dijalankan pada Build #436 dan lulus 9/9. Tes tersebut berada pada source commit `7118e2c30bc44df4614116e0dbd326b3887deb24`; klaim historis bahwa tes belum dijalankan sudah superseded oleh hasil run ini. R2 tetap **IN PROGRESS** karena acceptance backup/restore instrumentation dan jalur database lainnya belum lengkap.
+
+### R3 — Knowledge dan RAG
+
+**Bukti selesai:** ingestion dokumen, chunking, embedding, scope/revision, transaksi repository, FTS5, serta lifecycle/reconciliation sudah ada. Tes host SQLite memeriksa SQL scope dan migrasi Knowledge; tes Android instrumentation untuk repository/reconciliation juga tersedia di source.
+
+**Validasi runtime terbaru — Build #449 (2026-12-11):** `KnowledgeGlobalRevisionTest` lulus 7/7 pada Android API 28 emulator x86 dengan ARMv7 translation. Test `lexicalSearchUsesProductionSimpleTokenizerAndReturnsSnippet` secara langsung memanggil `repository.searchGuarded("needle", limit = 4)` terhadap database yang dibuat melalui `AppDatabaseFactory`, lalu memverifikasi hasil chunk/source/content dan snippet tidak kosong. Ini menutup celah sebelumnya berupa belum adanya bukti eksekusi positif lexical retrieval melalui konfigurasi FTS5/tokenizer produksi pada Android runtime yang menyediakan jalur ARMv7 translation. `KnowledgeRepositoryReconcileTest` juga lulus 4/4 pada run yang sama.
+
+**Belum diterima:** emulator tersebut bukan perangkat ARMv7 fisik dan berjalan pada API 28, bukan API minimum 27. Bukti ini tidak membuktikan native execution pada Samsung ARMv7/API 27, seluruh jalur retrieval hybrid/vector, atau penerimaan keseluruhan R3. R3 tetap **IN PROGRESS**.
+
+### R4 — Search dan Citation
+
+**Bukti selesai:** MultiSearchEngine membatasi konkurensi, mengisolasi kegagalan provider, menggabungkan hasil dengan Reciprocal Rank Fusion, dan memiliki regression tests. Penerimaan perangkat Multi-Search Engine Build #287 telah dicatat sebagai diterima pemilik perangkat.
+
+**Belum diterima:** pencarian lokal percakapan dan external web-search adalah jalur berbeda. Bukti yang tersedia belum menutup seluruh alur provider → tool → pesan percakapan → citation tap/navigation dan provenance sumber. Penerimaan Multi-Search Engine tidak otomatis menutup seluruh jalur R4.
+
+### R5 — Agent Runtime dan Execution Surfaces
+
+**Bukti selesai:** AgentLoop dan integrasi ChatToolFactory tersedia. AgentLoop memiliki 25 regression tests yang mencakup multi-step, streaming/non-streaming, tool approval/resumption, cancellation, retry, sanitasi error, dan step limit. Integrasi Skills, Workspace, local tools, dan Phone Use juga ditemukan.
+
+**Belum diterima:** bukti unit test AgentLoop tidak sama dengan penerimaan seluruh lifecycle tool di aplikasi. Audit end-to-end atas permission, cancellation, state persistence/resumption, dan batas execution seluruh execution surfaces belum ditutup. Phone Use memang dibatasi platform oleh implementasi saat ini: tidak tersedia pada Play flavor dan memerlukan Android 11/API 30 atau lebih tinggi; fitur ini tidak boleh diklaim berjalan pada target API 27.
+
+### R6 — Provider Routing dan AI Control Plane
+
+**Bukti implementasi yang telah diperiksa pada source terbaru:**
+- `ProviderManager` mendaftarkan lima adapter: OpenAI, Google, Claude, ChatGPT, dan Grok. `Model.findProvider()` menghormati status enabled pada provider pemilik model; override yang enabled diprioritaskan, sedangkan override disabled jatuh kembali ke provider pemilik yang masih enabled.
+- Kontrak `ProviderCapability` kini mendeklarasikan dukungan adapter-level untuk text generation, embedding, image generation, dan image editing. OpenAI mendeklarasikan keempat operasi; Google, Claude, ChatGPT, dan Grok hanya text generation pada source yang diperiksa. Ini bukan jaminan dukungan model tertentu atau custom endpoint.
+- `ProviderManager.getProviderByType(setting, capability)` menolak operasi yang tidak didukung adapter. Image generation/editing dan tiga jalur Knowledge embedding telah menggunakan preflight capability.
+- Pemilihan model memory consolidation memeriksa provider aktif dan TOOL ability untuk kandidat memory/fast; model chat fallback harus memiliki provider aktif. Regression tests untuk fallback provider disabled telah ditambahkan.
+- `UsageRecorder` membungkus provider text request dan mencatat provider/model yang benar-benar dipakai; stream usage digabungkan dan dicatat di `finally`, termasuk ketika stream dibatalkan setelah usage diterima. Cakupan ini hanya `generateText`/`streamText`; `EmbeddingGenerationResult` tidak membawa usage dan `generateEmbedding` tidak dicatat oleh wrapper saat ini.
+- Callsite text yang diperiksa langsung mencakup chat/compression, title/suggestions, memory consolidation, OCR, dan translation. Translation memiliki jalur streaming prompt biasa serta jalur Qwen MT non-streaming dengan custom body tersendiri. OCR dan translation meneruskan `CancellationException`; text request dicatat melalui `UsageRecorder`.
+- Jalur image generation/editing memeriksa capability adapter. Pemeriksaan lanjutan menemukan bahwa model yang dipilih untuk image generation dapat diubah tipenya dari halaman konfigurasi provider tanpa membersihkan `imageGenerationModelId`. `Settings.getImageGenerationModel()` kini menolak referensi stale yang menunjuk ke model CHAT/EMBEDDING; kedua entry point generate/edit menggunakan resolver tersebut. Empat regression test ditambahkan untuk IMAGE valid, CHAT, EMBEDDING, dan model hilang.
+- Pemeriksaan yang sama menemukan referensi model CHAT lain juga dapat menjadi stale setelah tipe model diubah. Resolver bertipe kini membatasi global/assistant/conversation chat model, fast model, memory model, translation model, dan OCR model ke `ModelType.CHAT`; conversation yang model snapshot-nya tidak lagi CHAT mengikuti fallback assistant yang sudah berlaku untuk model terhapus. Knowledge embedding tetap memvalidasi `EMBEDDING` secara eksplisit. Dua regression test ditambahkan untuk typed lookup yang cocok dan mismatch. `ModelListState.currentModel` juga menyembunyikan pilihan lama yang tidak lagi cocok dengan tipe selector; dua regression test menutup model cocok dan mismatch pada UI state.
+
+**Perbaikan multimodal parsial pada source HEAD `7e94f3ac56596c2315c3dc684af53147b7ffdedf` (sebelum pembaruan dokumen):** Claude Messages dan OpenAI Responses kini menolak pesan yang memuat part Video/Audio dengan error eksplisit sebelum serialisasi, bukan menghilangkannya diam-diam. Google GenerateContent dan Interactions kini meneruskan kegagalan encoding Video/Audio sebagai `IllegalArgumentException`, bukan mengubahnya menjadi part null melalui `getOrNull()`. Tiga regression test ditambahkan untuk penolakan Claude/Responses dan kegagalan encoding Google. Ini belum memberi dukungan Video/Audio pada adapter Claude/Responses; ini mencegah silent data loss.
+
+**Perbaikan multimodal pada source/test revision `14a9e33381aded9fc14f5ab27145fb9c4aa8baa3` (2026-12-10):** `Modality` kini merepresentasikan TEXT/IMAGE/AUDIO/VIDEO. `ModelsDevCatalog` menormalisasi nilai umum dan MIME-specific seperti `image/jpeg`, `audio/mp3`, dan `video/mp4`; registry serta model editor menampilkan modality tersebut. Kontrak terpisah `Provider.inputModalities` menyatakan kemampuan serialisasi adapter: Google TEXT/IMAGE/AUDIO/VIDEO; Claude, OpenAI, ChatGPT, dan Grok TEXT/IMAGE. Ini bukan jaminan dukungan model atau custom endpoint.
+
+**Validasi dan MIME:** `ChatRequestFactory.buildStep()` memvalidasi modality setelah seluruh input transformer dan notice expansion, sehingga OCR gambar lokal tetap berjalan sebelum validasi. Pemeriksaan mencakup media dari pesan USER/TOOL dan media bersarang di output Tool; media keluaran assistant tidak salah diklasifikasikan sebagai input pengguna. Cakupan preflight ini masih belum mencakup seluruh direct provider callsite; jalur OCR langsung kini juga memvalidasi IMAGE terhadap metadata model dan kemampuan serialisasi adapter sebelum request dikirim. `FilesManager` meneruskan MIME sumber secara sinkron melalui `ChatFileAttachment`; `ChatInputState` menyimpannya pada part Video/Audio. Field MIME memiliki default historis `video/mp4` / `audio/mp3` agar pesan tersimpan lama tetap dapat didekode; attachment baru dengan MIME sumber yang tidak diketahui membawa nilai kosong dan gagal secara eksplisit. Google GenerateContent dan Interactions memakai MIME aktual dari encoder, bukan literal tetap. Encoder memvalidasi tipe MIME konkret dan mempertahankan batas file media 50 MiB untuk Video maupun Audio. Audit lanjutan menemukan jalur Audio sebelumnya masih memakai encoder tanpa batas; commit `a519ba0b53d04223f168a18944f6c87785c451d8` menyamakan jalur Audio dengan encoder berbatas dan menambahkan regression test file >50 MiB untuk keduanya. Dukungan model dan endpoint Google tetap harus dinyatakan akurat pada metadata model; serializer adapter saja tidak cukup.
+
+**Kesenjangan adapter/model discovery — keputusan dan perbaikan:** adapter Google belum mengimplementasikan `generateEmbedding()` / `EMBEDDING_GENERATION`, sementara Knowledge saat ini hanya menerima embedding model dari provider OpenAI-compatible. Keputusan pemilik: sembunyikan model Google yang hanya mendukung `embedContent` sampai adapter dan integrasi Knowledge benar-benar tersedia. Commit `be5d79de04e3e1564a5c8965b2796ff02b5661b1` membatasi `GoogleProvider.listModels()` ke model dengan `generateContent`; model yang mendukung chat sekaligus embedding tetap tampil sebagai CHAT. Google Embedding belum didukung dan tidak boleh ditawarkan sebagai opsi siap pakai. Dukungan penuh dapat dipertimbangkan kemudian melalui keputusan ruang lingkup terpisah.
+
+**Belum diterima:** belum ada router generik yang menyatukan resolusi model/provider, model-level capability/modality validation, mode request, fallback policy, dan usage attribution untuk seluruh callsite. Pemetaan callsite text yang telah diverifikasi mencakup chat/compression, title/suggestions, memory consolidation, OCR, dan translation. Title/suggestions, memory, serta translation membentuk input teks; OCR memiliki preflight IMAGE tersendiri. Pemeriksaan repository-wide direct-call graph tetap belum lengkap; preflight multimodal diterapkan di `ChatRequestFactory.buildStep()` untuk chat/compression dan pada callsite OCR langsung; cakupan seluruh direct provider callsite tetap belum terbukti. Media Generation memiliki provider manager tersendiri di modul `mediagen`, terpisah dari lima adapter `ProviderManager` yang menjadi cakupan kontrak R6 saat ini. Fallback lintas provider otomatis belum diimplementasikan dan tidak boleh ditambahkan sebelum batas aman pre-output, kompatibilitas stream/tools, cancellation, auth/rate-limit/invalid request, message identity, serta atribusi provider aktual dibuktikan. R6 tetap **IN PROGRESS**.
+
+**Validasi terkini — Build #436:** tes pada source commit `7118e2c30bc44df4614116e0dbd326b3887deb24` telah dieksekusi dan lulus. Artefak XML mengonfirmasi `GoogleModelListingTest` 9/9, `InputModalityValidatorTest` 4/4, `FileEncoderExifTransformTest` 8/8, `GoogleRequestMessageTest` 10/10, `InteractionsApiTest` 13/13, `ChatInputStateTest` 6/6, dan `ModelTypeResolutionTest` 2/2. Seluruh job CI Build #436 sukses; total suite 1.502 test case, 0 failure, 0 error, 2 skipped. Ini membuktikan regression tests tersebut lulus pada JVM/CI, bukan validasi request live ke seluruh endpoint/provider. R6 tetap **IN PROGRESS** karena router generik, coverage direct callsite, fallback policy, dan usage attribution menyeluruh belum diterima.
+
+**Temuan lanjutan — batas endpoint Google dan metadata modality offline (2026-12-10):**
+- `GoogleProvider.listModels()` selalu meminta `models?pageSize=100` dan menyaring hanya `generateContent`. Ketika `useInteractionsApi` aktif, `generateText`/`streamText` beralih ke Interactions API, tetapi discovery tidak berubah dan tidak memeriksa apakah model tersebut tercantum sebagai model yang didukung Interactions API. Dokumentasi resmi Interactions API mencantumkan subset model yang lebih sempit daripada katalog GenerateContent. Ini adalah mismatch model-versus-endpoint yang terkonfirmasi pada jalur discovery; dampak request untuk tiap model belum direproduksi.
+- `app/src/main/assets/models_dev.json` yang dibundel saat audit tidak menyatakan AUDIO/VIDEO untuk entri Google Gemini yang diperiksa. `ModelsDevCatalog` dapat memetakan MIME audio/video menjadi modality, dan `ModelsDevUpdater` mengganti katalog dari models.dev saat refresh berhasil. Data upstream models.dev untuk `gemini-3.8-flash` kini mencantumkan MIME audio/video, sedangkan metadata bundled snapshot belum. Dengan demikian, deteksi modality offline dapat berbeda dari metadata setelah refresh; ini adalah batas freshness/fallback, bukan bukti bahwa serializer Google gagal.
+- Dokumentasi resmi Google menyatakan `gemini-3.8-flash` menerima input audio dan video pada GenerateContent API serta Interactions API. Hal tersebut tidak boleh digeneralisasi ke seluruh model Google atau seluruh endpoint. Referensi: https://docs.cloud.google.com/gemini/platform/models/capabilities/interactions ; https://docs.cloud.google.com/gemini/platform/models/gemini/3-8-flash ; https://github.com/anomalyco/models.dev/blob/dev/models/google/gemini-3.8-flash.toml.
+- Belum ada patch source. Sebelum filter endpoint dibuat, perlu memetakan ID model resmi yang tersedia di discovery API dan daftar Interactions API, termasuk perlakuan custom base URL dan Vertex AI. Hindari allowlist spekulatif yang memblokir model valid atau mengizinkan model yang tidak didukung.
+### R7 — MCP dan A2A
+
+**Bukti selesai:** MCP memiliki session registry, lifecycle mutex, endpoint HTTPS/loopback policy, pemeriksaan ulang konfigurasi sebelum pemanggilan tool, batas ukuran image, schema reference expansion, serta pengujian keamanan. **MCP OAuth sudah diterima dan dikunci CLOSED / LOCKED** melalui keputusan pemilik proyek.
+
+**Koreksi audit:** tes `McpToolSchemaTest` pada HEAD membuktikan tool remote yang baru ditemukan dibuat nonaktif dan memerlukan approval. Catatan lama yang menyebut default aktif tanpa approval sudah tidak berlaku.
+
+**Belum diterima:** A2A belum terverifikasi; pemeriksaan nama/path repository saja tidak cukup untuk membuktikan implementasi protokol. Validasi collision nama tool MCP pada gabungan server/tool juga belum memiliki bukti penerimaan lengkap. MCP OAuth tetap terkunci dan tidak boleh dimasukkan kembali sebagai pekerjaan aktif.
+
+### R8 — Workflow Engine
+
+**Keputusan produk CHIEF 😎 (2026-12-12):** RikkaHub harus dapat menyelesaikan satu tujuan besar melalui beberapa langkah AI yang direncanakan, bukan hanya menjawab satu pertanyaan. CHIEF 😎 menyetujui arsitektur Workflow Engine berikut sebagai dasar acceptance R8.
+
+**Arsitektur yang disetujui:**
+- Workflow Orchestrator terpisah mengelola perencanaan, penjadwalan, state, evaluasi, dan recovery. AgentLoop tetap menjadi execution engine untuk langkah agent/tool; R8 tidak mengganti atau menduplikasi loop R5.
+- R8 menggunakan kontrak workstream yang sudah ada: R2 untuk persistensi, R3 Knowledge, R4 Search, R5 Agent Runtime/tools, R6 provider/model control, R7 MCP/A2A hanya ketika protokol/fitur terkait tersedia, dan R1 sebagai batas platform.
+- Eksekusi awal berurutan dengan conditional branching terbatas. Parallel execution, unbounded loops, dan arbitrary code execution tidak termasuk acceptance awal.
+- Jenis langkah: AI Task, Knowledge Task, Search Task, Tool Task, Condition, Evaluation, dan Approval.
+- Status workflow: DRAFT, PLANNED, RUNNING, WAITING_APPROVAL, PAUSED, FAILED, COMPLETED, CANCELLED. Status langkah: PENDING, RUNNING, SUCCEEDED, FAILED, SKIPPED, WAITING_APPROVAL, CANCELLED.
+- Persistensi minimum: definisi dan versi workflow, run/status, eksekusi/attempt tiap langkah, input/output yang diperlukan, catatan approval, serta riwayat transisi/hasil.
+- Recovery harus memeriksa hasil terakhir sebelum resume/retry/reconciliation. Efek samping eksternal tidak boleh diulang secara buta; gunakan idempotency key atau bukti bahwa aksi sebelumnya belum terjadi. Outcome yang tidak diketahui masuk reconciliation, bukan retry otomatis. Tidak menjanjikan exactly-once untuk layanan eksternal arbitrer.
+- Approval terikat pada workflow run, step, dan parameter; perubahan parameter membatalkan approval lama. Cancellation, authorization, invalid request, dan permanent failure harus dihormati.
+- UX: tujuan → rencana yang dapat diperiksa → review/approval → progres per langkah → approval untuk tindakan berisiko → pause/resume/cancel → hasil dan riwayat.
+
+**Acceptance R8 (sembilan unit pengukuran berbobot sama; bukan sub-jalur/backlog):**
+1. Goal decomposition: tujuan diubah menjadi rencana terstruktur yang tervalidasi dan dapat diperiksa.
+2. Step orchestration: langkah dan dependensi dijalankan dalam urutan yang benar.
+3. Input/output contract: input, output, dan hasil setiap langkah divalidasi.
+4. Condition/evaluation: keputusan lanjut, skip, atau berhenti mengikuti kondisi/evaluasi yang ditetapkan.
+5. Approval and control: approval, pause, resume, dan cancel bekerja dengan batas otorisasi yang benar.
+6. Persistence and recovery: state tersimpan konsisten dan proses dapat dipulihkan setelah penghentian aplikasi/proses.
+7. Side-effect safety: retry/recovery tidak menggandakan efek samping eksternal; outcome ambigu direkonsiliasi.
+8. Existing-workstream integration: Knowledge, Search, Agent Runtime, AI Control Plane, dan MCP/A2A yang tersedia digunakan melalui kontrak dan permission masing-masing.
+9. Result and history: hasil akhir serta riwayat eksekusi dapat diperiksa pengguna.
+
+**Batas scope:** urutan awal dan conditional branching terbatas diterima; tidak ada parallel execution, loop tak terbatas, arbitrary code execution, atau penambahan workstream. Kelompok CLOSED/LOCKED tetap tertutup. Acceptance di atas adalah dasar R8; implementasi, integrasi, tes, dan penerimaan tetap harus dibuktikan terpisah.
+
+**Status:** IN PROGRESS — desain dan titik integrasi telah ditetapkan; implementasi produk belum dibuktikan.
+
+## 2026-12-11 — Acceptance units R1–R8 dan pengukuran berbasis bukti
+
+**Snapshot repository:** live ref `refs/heads/armv7/mainline` diverifikasi sebelum perubahan dokumen pada `0615bbd9bce115e3f3a0f2368032bc10c129c554`. Source/test baseline Build #454 tetap `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`; keduanya memiliki fungsi berbeda. Working tree lokal tidak dapat dibuktikan melalui GitHub API.
+
+**Metode pemetaan:** unit di bawah adalah pemecahan pengukuran dari scope dan acceptance yang sudah tercatat pada delapan jalur, bukan sub-jalur atau backlog baru. Bobot unit sama dalam setiap jalur. Level bukti: 0 = belum ada progres terverifikasi; 25 = investigasi/titik integrasi dibuktikan; 50 = implementasi source tersedia; 75 = integrasi dan tes otomatis relevan lulus remote; 100 = seluruh bukti penerimaan unit terpenuhi. Status CLOSED/LOCKED tidak dimasukkan sebagai pekerjaan aktif baru.
+
+### Matriks unit acceptance
+
+| Jalur | Unit pengukuran independen | Level | Dasar bukti dan batas |
+|---|---|---:|---|
+| R1 | Target identity/config: package, minSdk API 27, ABI ARMv7 | 75% | Konfigurasi dan Release CI tervalidasi; bukan runtime perangkat terbaru. |
+| R1 | Release packaging, optimized APK, signing/certificate, artifact | 75% | Build #454 Release gate dan signature/certificate checks sukses. |
+| R1 | Native ELF/ARMv7 validation | 75% | Validator ELF 27/27 dan native components CI; bukan native runtime fisik. |
+| R1 | Runtime native pada API 27/ARMv7 untuk source/test baseline terbaru | 50% | Implementasi tersedia; bukti perangkat Build #436 lebih lama. API 28 x86 + translation tidak memenuhi unit ini. |
+| R1 | Install-over, startup, dan preservasi data pada source baseline terbaru | 50% | Penerimaan fisik Build #436 terdokumentasi; belum diulang pada source #454. |
+| R2 | Migrasi schema dan preservasi data legacy | 75% | Migration regression suites dan instrumentation tercatat lulus pada bukti CI terkait. |
+| R2 | Integritas percakapan/node, termasuk unreadable rows | 75% | UnreadableMessageNodePreservationTest 9/9 dan regression migrasi tercatat lulus. |
+| R2 | Database runtime/index/DAO behavior yang tercakup acceptance | 75% | Instrumentation DAO/FTS dan migrasi terkait tercatat lulus; tidak menyatakan semua query selesai. |
+| R2 | Backup archive/snapshot konsisten dan tanpa sidecar | 75% | BackupManagerTest dan DatabaseBackupTest; archive database/FTS diperiksa pada CI. |
+| R2 | Restore staging/rollback dan proteksi kredensial | 75% | PendingRestoreTest, BackupManagerTest, dan credential privacy tests tercatat lulus; tidak mengklaim dekripsi lintas-perangkat. |
+| R3 | Ingestion, chunking, dan embedding pipeline | 50% | Implementasi tersedia; bukti yang dipetakan belum mencakup seluruh kombinasi ingestion/embedding acceptance. |
+| R3 | Isolasi scope global/workspace/chat dan attachment | 75% | KnowledgeScopeKeyTest, WorkspaceLifecycleTest, dan SQL scope checks tercatat lulus. |
+| R3 | Revision, reconciliation, dan lifecycle sumber | 75% | KnowledgeGlobalRevisionTest dan KnowledgeRepositoryReconcileTest tercatat lulus pada CI terkait. |
+| R3 | Lexical retrieval melalui FTS/tokenizer produksi | 75% | Test lexicalSearchUsesProductionSimpleTokenizerAndReturnsSnippet lulus pada instrumentation API 28 translation. |
+| R3 | Semantic dan hybrid retrieval | 75% | Build #454 KnowledgeGlobalRevisionTest 9/9 termasuk semantic/hybrid; batas emulator tetap berlaku. |
+| R4 | Local conversation search | 50% | Source dan regression suite tersedia; rantai UI end-to-end belum terbukti. |
+| R4 | External provider search dan isolasi kegagalan | 75% | SearchTools/ExternalWebSearch dan provider suites tercatat dalam aggregate unit-test pass. |
+| R4 | Multi-provider aggregation, dedupe, ranking | 75% | MultiSearchEngine regression tests dan penerimaan perangkat Build #287 untuk komponen ini. |
+| R4 | Citation creation/export | 75% | CitationExportTest tercatat; ini tidak membuktikan navigasi UI penuh. |
+| R4 | Citation tap/navigation dan provenance end-to-end | 50% | Source menghubungkan search result ID ke citation Markdown dan URL yang dibuka; tes integrasi seluruh rantai belum ada. |
+| R5 | AgentLoop multi-step/streaming execution lifecycle | 75% | AgentLoopTest 25 regression tests tercatat dalam unit-test baseline. |
+| R5 | Permission, tool approval, pause/resume lintas execution surfaces | 50% | Komponen dan test AgentLoop ada; integrasi seluruh surface belum terbukti. |
+| R5 | Cancellation dan retry/error lifecycle | 75% | Regression coverage AgentLoop mencakup cancellation/retry; batas lintas-surface tersisa. |
+| R5 | State persistence dan recovery/resumption | 75% | ConversationSession persistence/recovery memiliki regression tests yang lulus di Build #454; E2E seluruh execution surfaces belum. |
+| R5 | Integrasi ChatToolFactory, Skills, Workspace, local tools, Phone Use | 50% | Integrasi dan suite teridentifikasi; tidak semua surface memiliki bukti E2E bersama. Phone Use memerlukan API 30+, bukan API 27. |
+| R6 | Provider/model resolution dan enabled-provider handling | 50% | Implementasi dan regression tests ada; cakupan current-source seluruh callsite belum terpetakan lengkap. |
+| R6 | Adapter/model capability dan modality validation | 75% | Capability contracts, preflight, modality tests, serta regression evidence tersedia; dukungan model/endpoint tetap spesifik. |
+| R6 | Request-mode/endpoint routing | 50% | Jalur request dan endpoint berbeda ditemukan; pemetaan generik menyeluruh belum terbukti. |
+| R6 | Fallback policy lintas provider | 25% | Kesenjangan dan risiko sudah diinvestigasi; fallback generik belum tersedia/diterima. |
+| R6 | Usage attribution untuk seluruh request type/callsite | 50% | UsageRecorder mencakup generateText/streamText; embedding dan seluruh direct callsite belum tercakup. |
+| R7 | MCP schema, transport, session lifecycle, endpoint policy | 75% | Implementasi dan regression suites tersedia; OAuth tidak dinilai ulang. |
+| R7 | MCP tool discovery, schema handling, trust/approval | 75% | McpToolSchemaTest membuktikan remote tools default nonaktif dan memerlukan approval; suite terkait tersedia. |
+| R7 | MCP authorization/policy selain kelompok OAuth yang terkunci | 50% | Endpoint/network policy tersedia; tidak membuka ulang MCP OAuth. |
+| R7 | A2A protocol presence/implementation | 25% | Investigasi tree/search terdokumentasi; tidak ditemukan bukti implementasi, tetapi scan bukan bukti negatif konklusif. |
+| R7 | Collision resolution untuk nama tool lintas-server | 25% | Kesenjangan acceptance teridentifikasi; bukti resolusi dan tes penerimaan belum tersedia. |
+| R8 | Investigasi keberadaan Workflow Engine produk | 25% | Recursive source tree #454 diperiksa; tidak ditemukan modul produk yang membuktikan Workflow Engine generik. |
+| R8 | Definisi dan orkestrasi workflow produk multi-langkah | 0% | Belum ada implementasi produk yang terverifikasi. |
+| R8 | Persistensi state, pause/resume, dan recovery workflow | 0% | Belum ada bukti implementasi/tes produk yang terverifikasi. |
+| R8 | Integrasi workflow dengan UI/tools dan penerimaan produk | 0% | Belum ada bukti integrasi atau acceptance produk yang terverifikasi. |
+
+### Hasil pengukuran per 2026-12-11
+
+Rata-rata unit berbobot sama per jalur:
+- **R1 65%** — runtime API 27/native dan install-over pada source terbaru belum dibuktikan.
+- **R2 75%** — suite migrasi, integritas, backup, dan restore memiliki bukti remote; keseluruhan acceptance belum terpenuhi.
+- **R3 70%** — scope/revision/retrieval memiliki bukti tes; ingestion/embedding penuh dan batas platform masih tersisa.
+- **R4 65%** — source chain search-to-citation tap terpetakan; tes E2E seluruh rantai belum.
+- **R5 65%** — AgentLoop dan session persistence regression terbukti; lifecycle lintas seluruh execution surfaces belum.
+- **R6 50%** — capability parsial teruji; router generik, fallback, dan usage attribution menyeluruh belum.
+- **R7 50%** — MCP implementasi/regression ada; A2A dan tool-name collision belum diterima. MCP OAuth tetap CLOSED / LOCKED.
+- **R8 6.25%** — investigasi keberadaan dilakukan; implementasi Workflow Engine produk belum terverifikasi.
+
+**Indeks progres R1–R8: 55.78%** (rata-rata sederhana delapan jalur; angka belum dibulatkan sebelum ditampilkan). Ini indeks kemajuan bukti per unit, bukan persentase kesiapan produk dan bukan jumlah jalur selesai. **0/8 jalur DONE/CLOSED** tetap terpisah dari indeks progres.
+
+**Batas interpretasi:** level 75% hanya diberikan pada unit dengan implementasi/integrasi dan tes relevan yang tercatat lulus pada bukti CI yang dirujuk. Bukti emulator API 28 x86 dengan ARMv7 translation tidak pernah dihitung sebagai native API 27/ARMv7. Bukti perangkat Build #436 tidak dipindahkan menjadi bukti source #454. Tidak ada acceptance CLOSED/LOCKED yang dibuka kembali.
+
+## Pekerjaan yang telah diterima — dicoret dari backlog aktif
+
+Pekerjaan berikut **selesai dan tidak boleh dimasukkan kembali** ke daftar aktif:
+
+- ~~SIWC authentication dan inference~~
+- ~~SIWC refresh dan revocation~~
+- ~~MCP OAuth~~
+- ~~RootFS recovery~~
+- ~~Security/integrity audit yang telah diterima~~
+- ~~Multi-Search Engine device acceptance Build #287~~
+
+Lima kelompok pertama dikunci berdasarkan keputusan pemilik proyek 2026-12-02 di `docs/engineering/final-acceptance-lock.md`. Multi-Search Engine device acceptance dibuktikan di `docs/engineering/multi-search-engine-device-acceptance.md`. Penerimaan komponen ini tidak berarti seluruh jalur induknya otomatis selesai.
+
+## Hasil hitung jalur
+
+**0 dari 8 jalur berstatus DONE / CLOSED (0% jalur tertutup).** Ini bukan klaim bahwa 0% kode telah dikerjakan. Dari delapan jalur, R1–R7 memiliki implementasi atau bukti parsial; R8 belum memiliki bukti implementasi Workflow Engine produk yang dapat diverifikasi. Belum ada jalur yang seluruh penerimaannya dapat dinyatakan selesai mutlak berdasarkan bukti yang tersedia pada audit ini.
+
+Jangan mencoret jalur induk sebelum seluruh kriteria jalur tersebut terpenuhi. Jangan pula mempertahankan pekerjaan yang sudah diterima sebagai backlog aktif.
+
+## Batas perubahan ruang lingkup
+
+- Tidak boleh ada jalur kesembilan, sub-jalur, child task, atau pecahan backlog.
+- Setiap temuan baru harus dimasukkan sebagai bukti/status pada salah satu dari delapan jalur; bila tidak memiliki pemilik dan bukti, jangan dikerjakan.
+- Setiap area yang sudah diterima tetap dicoret dan diarsipkan; pembukaan kembali hanya untuk regresi material yang dapat direproduksi, bukti baru yang mengubah risiko, atau keputusan eksplisit CHIEF.
+- Perubahan source wajib ditinjau, diuji melalui lingkungan remote yang tersedia, dan dibuktikan sebelum status jalur diubah menjadi DONE / CLOSED.
+- Jaga application ID, signing, secrets, minSdk 27, ABI ARMv7, data pengguna, dan larangan pekerjaan berat pada HP/Termux.
+
+**Perbaikan discovery endpoint Google Interactions (2026-12-10):**
+- `GoogleProvider.listModels()` kini menyaring daftar ke model yang tercantum di dokumentasi resmi Interactions API ketika mode tersebut aktif pada Gemini API resmi atau Vertex AI.
+- Custom `baseUrl` tidak dikenai allowlist Google, karena gateway dapat memiliki katalog kompatibilitas sendiri. Mode GenerateContent juga tidak difilter.
+- Regression tests ditambahkan untuk model yang diizinkan/ditolak dan batas penerapan filter. Daftar allowlist harus dipelihara mengikuti dokumentasi resmi Google.
+- Source/test commit: `2640e2dedf0e01cd5e27a6f12ee5ff9ec012881e`. Tes belum dieksekusi; belum ada workflow atau Release APK.
+
+### 2026-12-11 — Build #454 R2/R3 validation
+
+- Source HEAD: `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`; workflow #454 (`48806750367`) SUCCESS.
+- Android instrumentation diagnostics: 50/50 passed, 0 failures/errors/skips on API 28 x86 with ARMv7 translation (not native physical ARMv7/API 27).
+- `KnowledgeGlobalRevisionTest`: 9/9 passed, including production semantic retrieval and hybrid lexical+semantic retrieval. This resolves the #453 fixture-ordering test failure; no production algorithm change was made in #454.
+- Debug unit-test diagnostics: 776 tests, 0 failures, 0 errors, 1 skipped.
+- Release artifact `16534299441` created and signature/ELF validation steps passed. Test-only change: no installation required.
+- R2/R3 remain IN PROGRESS; full acceptance and physical-device/API 27 evidence are not implied. See `docs/engineering/roadmap-handoff.md` for the complete evidence and limits.
+
+
+### 2026-12-11 — Verifikasi branch pointer dan traceability R2/R3
+
+- **Ref live:** GitHub ref API mengembalikan `refs/heads/armv7/mainline` → `9fc2957cbb1f54eaf677b42fcfb0876ea9fc6222`. Ini adalah verifikasi langsung pointer branch, bukan inferensi dari compare.
+- **Relasi source dan dokumen:** compare `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf...armv7/mainline` menghasilkan ahead 2 / behind 0. Dua perubahan sesudah source Build #454 hanya menyentuh `docs/engineering/ROADMAP.md` dan `docs/engineering/roadmap-handoff.md`; tidak ada source/test code yang berubah.
+- **R3 scope SQL:** `scripts/ci/test_knowledge_scope_sql.py` menjalankan 7 test isolasi workspace/global/conversation, chat-file existence, dan status INDEXED. Ketujuh test lulus pada langkah CI “Test Knowledge FTS workspace scope SQL” Build #454. `KnowledgeScopeKeyTest` 5/5 dan `KnowledgeWorkspaceLifecycleTest` 10/10 juga lulus dalam Debug unit tests. Ini mengoreksi audit sebelumnya yang menyebut seluruh matriks scope kosong. Bukti SQL host tidak sama dengan pengujian native ARMv7/API 27.
+- **R3 retrieval:** `KnowledgeGlobalRevisionTest` 9/9 lulus dalam instrumentation Build #454, termasuk semantic retrieval dan hybrid lexical+semantic. `KnowledgeRepositoryReconcileTest` 4/4 juga lulus. Scope SQL telah memiliki bukti positif/negatif; penerimaan keseluruhan R3 tetap IN PROGRESS.
+- **R2 migrasi:** `Migration_15_16_RoomTest.preservesUnreadableRowsWhenToolNodesAreMerged` lulus 1/1, `Migration_11_12_RoomTest` 5/5, dan `Migration_27_28_Test` 2/2 pada Debug unit tests Build #454. Instrumentation `Migration_11_12_Test` 7/7, `Migration_30_31_Test` 1/1, dan `Migration_32_33_Test` 2/2 juga tercatat pada Build #454. `scripts/ci/test_knowledge_migrations.py` lulus 6/6 pada langkah CI host SQLite, termasuk schema 35→36→37→38, scope-key backfill, uniqueness lintas workspace, FK cascade, dan preservasi chunk ketika embedding columns ditambahkan.
+- **R2 preservasi percakapan:** `UnreadableMessageNodePreservationTest` 9/9 dan `ConversationRepositoryRoomTest` 2/2 lulus pada Debug unit tests Build #454, source `b6a1d188`. Bukti lama #436 bukan satu-satunya bukti lagi.
+- **R2 backup/restore:** instrumentation Build #454 mengonfirmasi `BackupManagerTest` 12/12 dan `DatabaseBackupTest` 3/3 lulus. Tes sukses mencakup standalone database, staging restore, dan apply pada jalur legacy; tes penolakan mencakup schema tidak didukung, password salah, dan ciphertext tampering tanpa menerbitkan staging. Audit lanjutan atas Debug unit-test diagnostics menemukan `PendingRestoreTest` 9/9, `BackupArchiveLimitTest` 5/5, dan `BackupCredentialPrivacyTest` 2/2 lulus. `PendingRestoreTest` mencakup rollback saat settings write gagal, journal awal gagal ditulis, pemulihan setelah interupsi, invalid journal, retry, dan files-only restore. Dengan demikian, atomicity apply/promotion, batas arsip, dan sanitasi kredensial portable memiliki bukti test; audit awal melewatkan suite unit ini.
+- **Portabilitas:** bukti yang tersedia mencakup database, FTS, settings, file media, backup dan restore. ROADMAP tidak mendefinisikan acceptance terpisah untuk transfer lintas-perangkat atau pemulihan dekripsi Keystore lintas-perangkat. Ciphertext `v1:` yang tetap tersimpan tidak membuktikan dekripsi lintas-perangkat. Tidak ada scope baru yang ditambahkan.
+- **Status:** R2 dan R3 tetap IN PROGRESS. Matriks bukti yang diminta telah diisi pada area yang dapat ditelusuri; batas penerimaan perangkat/API 27 dan cakupan transfer lintas-perangkat yang tidak didefinisikan terpisah tetap dicatat. Progress R1–R8 belum dihitung ulang karena audit seluruh kriteria delapan jalur belum dilakukan.
+
+- Catatan traceability dan koreksi header ini ditulis pada dokumentasi-only commit `c63b3f45d183a43ec2a9b19ed4e3dc20eec52d98` (`[skip ci]`); pointer branch setelah commit dokumentasi tersebut diverifikasi terpisah.
+
+- **Koreksi audit R2 (2026-12-11):** artifact diagnostics Build #454 memuat `PendingRestoreTest` 9/9, 0 failure/error/skipped. Audit awal hanya melihat suite instrumentation `BackupManagerTest` dan `DatabaseBackupTest`, sehingga melewatkan unit suite `PendingRestoreTest`. Bukti apply/promotion atomicity kini dipetakan; tidak ada test baru yang dibuat.
+
+
+### 2026-12-11 — Sinkronisasi HEAD dokumentasi dan audit lanjutan
+
+- **HEAD live sebelum commit sinkronisasi ini:** `3faf67aa4e38a68a5cc4451dacad4d16ce602a81`, diverifikasi melalui GitHub `refs/heads/armv7/mainline`.
+- **Source/test baseline tetap:** Build #454, `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`. Perubahan setelah source tersebut hanya dokumentasi; jangan menyamakan HEAD dokumentasi dengan source yang diuji.
+- **Koreksi audit R2/R3:** matriks scope R3 dan traceability R2 sudah dilengkapi di atas. `PendingRestoreTest` 9/9 pada Debug unit-test diagnostics Build #454 membuktikan rollback, recovery setelah interupsi, dan retry; kesimpulan gap atomicity sebelumnya dicabut.
+- **Audit R1/R4–R8:** sedang dipetakan terhadap bukti source dan test yang benar-benar tersedia pada source #454. Tidak ada perubahan acceptance CLOSED/LOCKED.
+- **Batas platform:** emulator API 28 x86 dengan ARMv7 translation bukan bukti native ARMv7/API 27. Penerimaan fisik yang telah tercatat pada Build #436 tetap historis dan tidak otomatis memvalidasi source #454.
+- **Progress R1–R8:** belum dihitung ulang sampai seluruh unit kriteria pada delapan jalur terpetakan secara objektif.
+
+### 2026-12-11 — Audit penerimaan R1 dan R4–R8 (source baseline Build #454)
+
+**Dasar audit:** source/test revision `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`; Build #454 run `48806750367` SUCCESS. Diagnostics mencatat 776 Debug unit tests (0 failure, 0 error, 1 skipped) dan 50 Android instrumentation tests (0 failure/error/skipped). Unit-test task dijalankan lintas modul; beberapa task memakai Gradle build cache. Hasil aggregate bukan pengganti penerimaan tiap jalur atau device-native API 27.
+
+- **R1 — Android & ARMv7:** Build #454 menyelesaikan Release APK, validasi ELF ARMv7, verifikasi optimized APK, signature v2 dan sertifikat permanen, serta upload artifact. Langkah `Test ARMv7 ELF APK validator` lulus 27/27; SQLite extension-loading guard lulus; native ARMv7 components berhasil dibangun pada CI. Penerimaan install-over/startup/preservasi data pada Samsung Android 8.1 yang tercatat berasal dari Build #436, bukan source #454. **Belum terbukti:** runtime native ARMv7 pada source #454 dan pengujian fisik API 27 terbaru. R1 tetap IN PROGRESS.
+- **R4 — Search:** source berisi `MultiSearchEngine` dengan empat regression tests (deduplikasi URL dan penggabungan sumber, isolasi kegagalan provider, kegagalan seluruh provider, dan minimal dua provider); `SearchToolsTest` (2), `ExternalWebSearchTest` (5), `CitationExportTest` (2), serta suite provider search seperti Custom JS, Doubao, Exa, dan HTTP policy. Build #454 diagnostics aggregate unit tests lulus dengan 1 skipped. **Belum diterima:** alur penuh local conversation search dan external search dari provider/tool ke citation UI, tap/navigation, serta provenance sumber belum dipetakan end-to-end. Penerimaan perangkat Multi-Search Engine Build #287 tetap CLOSED untuk komponen tersebut, bukan seluruh R4. R4 tetap IN PROGRESS.
+- **R5 — Agent Runtime:** `AgentLoopTest` memiliki 25 regression tests pada lifecycle multi-step/streaming/tool approval, pause/resume, cancellation, retry, dan batas langkah. Source juga memiliki `ChatToolFactory`, `PhoneUseToolTest` (15), `SkillsToolsTest` (2), workspace tools, serta suite workspace backend/background command. Build #454 aggregate unit tests lulus. **Belum diterima:** tidak ditemukan satu bukti E2E yang menutup seluruh lifecycle permission, approval/resumption state, cancellation, persistence, dan semua execution surfaces bersama-sama. Phone Use memiliki batas platform API 30+ dan tidak dapat dianggap tersedia pada target minimum API 27. R5 tetap IN PROGRESS.
+- **R6 — AI Control Plane:** source memiliki lima adapter pada `ProviderManager`, `ProviderCapability`, model filtering/registry, modality validator, quota/usage components, serta regression suites provider/model/streaming. Build #454 aggregate unit tests lulus; ini bukti unit regression, bukan request live ke semua provider. **Belum diterima:** router generik untuk model/provider resolution, capability/modality validation, request mode, fallback policy, dan usage attribution seluruh callsite belum tersedia sebagai satu jalur; audit direct provider callsite juga belum lengkap. Fallback lintas-provider tidak boleh diasumsikan tersedia. R6 tetap IN PROGRESS.
+- **R7 — MCP & A2A:** source memiliki MCP schema conversion, connection/session lifecycle, endpoint policy, OAuth/network policy, dan regression suites. MCP OAuth tetap CLOSED / LOCKED berdasarkan keputusan 2026-12-02 dan tidak dibuka kembali. Recursive tree pada source #454 tidak memuat path bernama A2A/Agent-to-Agent; pencarian simbol GitHub pada indeks default branch tidak menghasilkan hasil, tetapi indeks tersebut bukan bukti negatif yang konklusif untuk source ref ini. **Belum diterima:** implementasi/protokol A2A dan penerimaan collision nama tool lintas server belum dibuktikan. R7 tetap IN PROGRESS; tidak ada pembukaan ulang MCP OAuth.
+- **R8 — Workflow Engine:** recursive tree source #454 (2.392 entries, not truncated) tidak menunjukkan modul atau source path produk bernama workflow/orchestration; satu-satunya kecocokan scheduler adalah `MemoryConsolidationScheduler`. AgentLoop adalah siklus agent/tool dan GitHub Actions adalah CI, bukan Workflow Engine produk generik. **Belum diverifikasi:** perilaku produk multi-langkah yang menjadi acceptance R8. Status tetap NOT VERIFIED.
+
+**Penguncian:** lima kelompok pada `final-acceptance-lock.md` tetap CLOSED / LOCKED. Tidak ada test baru, source patch, atau perubahan scope yang dibuat dalam audit ini.
+
+**Progress:** belum dihitung ulang. R1/R4–R8 telah dipetakan pada tingkat bukti yang ditemukan, tetapi seluruh unit kriteria R1–R8 belum seluruhnya dapat dipecah dan dinilai tanpa ambiguitas. Jangan membuat angka dari jumlah test atau status workflow.
+
+
+## 2026-12-11 — Koreksi pointer HEAD live
+
+- Verifikasi ulang GitHub mengonfirmasi `refs/heads/armv7/mainline` = `0615bbd9bce115e3f3a0f2368032bc10c129c554` sebelum commit sinkronisasi dokumen ini.
+- Header ROADMAP dikoreksi dari snapshot `3a73e24de4f24c64f2225dc042b0efca92ec0ee0` ke pointer live tersebut. Source/test baseline Build #454 `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf` tetap terpisah.
+- Acceptance units R1–R8 dipetakan tanpa mengubah scope; indeks progres dihitung dari level unit yang dijelaskan di atas.
+- Perubahan dokumentasi saja; tidak ada source, test, workflow, signing, atau artifact yang diubah/dijalankan.
+
+
+## 2026-12-11 — Penguatan evidence R1/R4/R5/R6/R7/R8 dan batas R2/R3
+
+**Source yang diperiksa:** Build #454 source/test commit `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`. Branch dokumentasi live sebelum catatan ini adalah `a729028232f306e13f401cb6b2b3ab0665c441f6`. Tidak ada perubahan source aplikasi.
+
+### R1 — bukti CI terbaru dan batas perangkat
+
+Workflow #454 (`48806750367`) memiliki job `build-armv7a` SUCCESS dan 61 langkah sukses. Langkah unit tests, instrumentation, Release APK, validasi ELF ARMv7, verifikasi signature/sertifikat permanen, upload artifact, dan cleanup signing semuanya sukses. `app/build.gradle.kts` pada source #454 menetapkan application ID `me.rerere.rikkahub`, minSdk 27, versionCode 197, versionName 3.3.0, dan ABI `armeabi-v7a`. Workflow instrumentation secara eksplisit memakai Android API 28 image x86 dengan ARMv7 translation. Ini tetap bukan runtime native API 27/ARMv7. Penerimaan fisik yang diketahui tetap Build #436 pada Samsung Android 8.1; belum ada bukti pemasangan/runtime perangkat untuk source #454. R1 tetap 65%.
+
+### R4 — source chain search → citation → URL
+
+Source #454 memetakan rantai berikut:
+1. `SearchTools.createSearchTools()` menghasilkan tool `search_web`; setiap item hasil diberi ID enam karakter dan tetap membawa URL sumber.
+2. Instruksi tool menetapkan format citation `[citation,domain](id)`.
+3. `Markdown.kt` mengenali citation link dan meneruskan ID ke callback.
+4. `ChatMessage.kt` mencari ID tersebut pada output tool `search_web` yang telah dieksekusi, mengambil URL item yang cocok, lalu memanggil `context.openUrl(url)`.
+5. URL citation berbentuk annotation terpisah juga ditampilkan oleh `ChatMessageCitations`; `CitationExport.kt` menyediakan ekspor citation annotation.
+
+Ini membuktikan implementasi source untuk jalur citation ID → URL, bukan keberhasilan full E2E. Pada tree/test #454 tidak ditemukan tes yang menjalankan provider → tool output → markdown parsing → tap callback → URL navigation/provenance sebagai satu rangkaian. `CitationExportTest` menguji ekspor, bukan tap chain. Unit citation tap/navigation dinaikkan 25% → 50% (implementasi tersedia, E2E belum). R4 menjadi 65%.
+
+### R5 — approval dan persistensi session
+
+- UI meneruskan approval dari `ChatMessage` ke `ChatVM.handleToolApproval()`, lalu `ChatService` mengubah approval state pada session, memanggil `flush()`, dan hanya melanjutkan `runTurn()` setelah semua pending tool selesai ditangani.
+- `ConversationSession.flush()` menulis snapshot state terbaru secara serial; `finishGeneration()` menyimpan hasil pada jalur `NonCancellable`, termasuk ketika generation gagal/dibatalkan.
+- `ConversationSessionTest` mencakup flush ordering, failed stream yang menyimpan partial content untuk session yang dibuat ulang, dan cancelled generation yang menunggu partial content tersimpan.
+- Build #454 menjalankan `:app:testGithubDebugUnitTest` sebagai bagian dari unit-test step sukses; aggregate diagnostics yang tercatat adalah 776 tests, 0 failure, 0 error, 1 skipped. Tes ini bukan bukti E2E seluruh permission/execution surface.
+- `AgentLoopTest` menguji approval/resumption, batch tool, cancellation, dan retry; `PhoneUseToolTest` menguji approval boundary untuk tindakan mutasi. Phone Use tetap membutuhkan API 30+ dan tidak berlaku pada target API 27.
+
+Unit state persistence/recovery dinaikkan 50% → 75% karena implementasi session dan regression test relevan terbukti lulus remote. Permission/approval lintas seluruh execution surfaces tetap 50%; integrasi terpadu belum diterima. R5 menjadi 65%.
+
+### R6 — direct provider callsite map yang telah dibuktikan
+
+Pada source #454:
+- Chat/compression: `ChatRequestFactory.createContext()` menyelesaikan provider melalui `Model.findProvider(settings.providers)`; `createAgent()` dan compression membungkus text requests melalui `UsageRecorder` dan mengambil adapter dari `ProviderManager`.
+- Translation: `TranslationHandler` menyelesaikan model CHAT/provider, membungkus text request dengan `UsageRecorder`, dan memiliki jalur streaming biasa serta Qwen MT non-streaming.
+- OCR: `OcrTransformer` menyelesaikan model CHAT, mengambil adapter dari `ProviderManager`, memvalidasi input IMAGE, mencatat text usage, dan meneruskan `CancellationException`.
+- Knowledge embedding: `KnowledgeEmbeddingService` memvalidasi model EMBEDDING dan capability `EMBEDDING_GENERATION`; jalur generate embedding langsung memanggil adapter. Saat ini pemilihan provider embedding dibatasi ke OpenAI-compatible; tidak ada usage wrapper setara text `UsageRecorder`.
+- Media Generation berada pada provider manager terpisah di modul `mediagen`.
+
+Ini memperjelas callsite yang sudah diperiksa, tetapi belum merupakan repository-wide call graph lengkap. Belum ada satu router generik yang menyatukan resolusi provider/model, capability/modality, request mode/endpoint, fallback policy, dan usage attribution untuk semua callsite. Tidak ada fallback lintas-provider otomatis yang dibuktikan. R6 tetap 50%.
+
+### R7 — collision lintas server: risiko source terkonfirmasi
+
+Pada source #454:
+- `McpManager.getAllAvailableTools()` mengembalikan semua tool aktif sebagai tuple server ID, nama tampilan server, dan tool.
+- `ChatToolFactory` membentuk nama tool sebagai `mcp__{serverName}__{tool.name}`; validasi yang ada memeriksa karakter nama server, bukan keunikan nama tool gabungan.
+- `McpCommonOptions.name` tidak memiliki constraint unik pada model konfigurasi. UI edit hanya memvalidasi nama tidak kosong/karakter valid; import JSON menyaring duplikasi nama pada jalur import, tetapi itu bukan invariant seluruh konfigurasi.
+- `AgentLoop.findTool(name)` memakai `request.tools.find`, sehingga nama gabungan yang sama memilih kecocokan pertama.
+
+**Inferensi terikat bukti:** jika dua server aktif memiliki nama tampilan sama dan mengekspos nama tool yang sama, nama tool yang dikirim ke model bertabrakan dan resolver memilih entri pertama; identitas server kedua tidak dapat dipilih secara eksplisit dari nama tool tersebut. Belum ditemukan tes collision atau resolver collision. Ini gap penerimaan R7 yang terkonfirmasi pada jalur source, bukan bukti bahwa konfigurasi pemilik saat ini benar-benar mengalami duplikasi. Tidak ada patch dibuat karena perubahan identitas tool dapat memengaruhi pemulihan tool call yang tersimpan; perlu desain kompatibilitas dan tes sebelum perbaikan.
+
+A2A: recursive tree source #454 berisi 2.392 entri dan tidak memuat path A2A/Agent-to-Agent. Ini bukti tidak ditemukannya path bernama demikian, bukan bukti formal ketiadaan semua implementasi/protokol. MCP OAuth tetap CLOSED / LOCKED.
+
+### R8 — keputusan kebutuhan produk sebelum implementasi
+
+ROADMAP mendefinisikan R8 sebagai Workflow Engine generik untuk kemampuan produk multi-langkah, tetapi belum menetapkan use case pengguna, trigger, jenis langkah, kontrak input/output, persetujuan manusia, persistensi, recovery, atau kriteria keberhasilan produk yang spesifik. Source tree #454 tidak menunjukkan implementasi produk workflow generik; AgentLoop dan GitHub Actions tidak memenuhi definisi tersebut.
+
+**Keputusan engineering:** belum ada dasar cukup untuk mengimplementasikan R8. Pertahankan NOT VERIFIED dan jangan menambah kode/backlog sampai CHIEF menetapkan kebutuhan pengguna yang hendak diselesaikan serta contoh workflow produk yang harus didukung.
+
+### Batas R2 dan R3
+
+- R2: ROADMAP menyebut backup/restore dan portabilitas data, tetapi tidak mendefinisikan acceptance khusus untuk transfer/dekripsi Keystore lintas-perangkat. Jangan menambahkan cross-device Keystore sebagai unit atau blocker tanpa keputusan scope CHIEF.
+- R3: scope isolation telah memiliki unit/SQL tests dan repository instrumentation pada CI; Build #454 tetap menggunakan API 28 x86 + ARMv7 translation untuk instrumentation. Tidak ada bukti native ARMv7/API 27 fisik untuk scope isolation. Tes host SQLite bukan bukti device runtime. Jangan menaikkan unit tersebut menjadi penerimaan native API 27.
+
+### Pengukuran setelah bukti baru
+
+- R1 65%, R2 75%, R3 70%, **R4 65%**, **R5 65%**, R6 50%, R7 50%, R8 6.25%.
+- **Indeks progres R1–R8: 55.78%** (rata-rata sederhana delapan workstream). Perubahan dari 54.53% menjadi 55.78% hanya berasal dari dua unit yang mendapat bukti baru: R4 citation source chain (25% → 50%) dan R5 session persistence/recovery tests (50% → 75%).
+- 0/8 workstream DONE/CLOSED. Indeks ini tetap evidence progress, bukan product readiness.
+- CLOSED/LOCKED tidak dibuka. Tidak ada source patch, tes baru, workflow run, build, atau APK baru.
+
+
+## 2026-12-12 — R8 architecture and acceptance approved
+
+**Decision:** CHIEF 😎 approved the Workflow Orchestrator architecture and the nine acceptance units recorded under R8 above. This converts the previously undefined product need into a bounded, testable R8 scope; it does not approve implementation shortcuts or alter R1–R7.
+
+**Measurement update:** R8 now has nine equal-weight units. Each unit is at 25% (design and integration boundaries documented; no implementation or integration test is claimed). R8 = 25%. Using the last verified unchanged values R1 65%, R2 75%, R3 70%, R4 65%, R5 65%, R6 50%, R7 50%, the simple eight-workstream index is **58.125% (58.13%)**. This is an evidence-stage index, not product readiness. 0/8 workstreams are DONE/CLOSED. The previous R8 four-unit 6.25% measurement is superseded by this approved acceptance decomposition; historical checkpoint figures remain historical.
+
+**Repository evidence:** live branch armv7/mainline; comparison against prior documented pointer 0c6fb78ea03b4bc8a0c1da215b0ac1c4addabe41 showed 3 commits ahead and 0 behind, with only ROADMAP and roadmap-handoff changed in that comparison. Exact pre-update live HEAD SHA is not exposed by the comparison response and is **BELUM DIKETAHUI**. Source/test baseline remains Build #454 commit b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf. Local working tree is **BELUM DIKETAHUI** through GitHub API.
+
+**Validation/disposition:** documentation-only. No source, test, workflow, signing, secret, or APK changed or executed. No APK needs installation: **TIDAK ADA APK YANG PERLU DIPASANG**. No work on Papah's Samsung/Termux.
+
+**Next:** translate the approved contracts/state machine into implementation against existing R2/R5 interfaces, after source-level inspection of current callsites and persistence constraints. Keep implementation within R8 and do not reopen CLOSED/LOCKED work.

@@ -19,6 +19,8 @@ import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
 import me.rerere.rikkahub.data.model.WorkspaceStorageMount
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
+import me.rerere.rikkahub.data.repository.KnowledgeLifecycleCoordinator
+import me.rerere.rikkahub.data.repository.isSupportedKnowledgeFileName
 import me.rerere.rikkahub.service.BackgroundShellManager
 import me.rerere.workspace.RootfsInstallProgress
 import me.rerere.workspace.RootfsInstallStage
@@ -26,6 +28,7 @@ import me.rerere.workspace.WorkspaceCommandResult
 import me.rerere.workspace.WorkspaceFileEntry
 import me.rerere.workspace.WorkspaceLayout
 import me.rerere.workspace.WorkspaceStorageArea
+import me.rerere.workspace.WorkspaceShellStatus
 import java.io.File
 import java.io.InputStream
 
@@ -34,11 +37,31 @@ class WorkspaceDetailVM(
     private val repository: WorkspaceRepository,
     private val terminalSessionManager: WorkspaceTerminalSessionManager,
     private val backgroundShellManager: BackgroundShellManager,
+    private val knowledgeLifecycleCoordinator: KnowledgeLifecycleCoordinator,
 ) : ViewModel() {
     private val _state = MutableStateFlow(WorkspaceDetailState())
     val state = _state.asStateFlow()
 
     private var pendingExport: Pair<WorkspaceStorageArea, List<WorkspaceFileEntry>>? = null
+    private var indexingJob: Job? = null
+
+    fun indexFile(entry: WorkspaceFileEntry) {
+        if (entry.isDirectory || indexingJob?.isActive == true) return
+        val area = state.value.area
+        _state.update { it.copy(indexingPath = entry.path, knowledgeStatus = null) }
+        indexingJob = viewModelScope.launch {
+            try {
+                knowledgeLifecycleCoordinator.indexWorkspaceFile(id, area, entry)
+                _state.update { it.copy(knowledgeStatus = "Indexed ${entry.name} for AI search") }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _state.update { it.copy(knowledgeStatus = "Indexing failed: ${error.message ?: "unknown error"}") }
+            } finally {
+                _state.update { it.copy(indexingPath = null) }
+            }
+        }
+    }
 
     fun prepareBatchExport(entries: List<WorkspaceFileEntry>): Boolean {
         val files = entries.filterNot { it.isDirectory }
@@ -129,7 +152,7 @@ class WorkspaceDetailVM(
     }
 
     init {
-        loadWorkspace()
+        viewModelScope.launch { loadWorkspace() }
         refresh()
     }
 
@@ -165,6 +188,7 @@ class WorkspaceDetailVM(
     }
 
     private var refreshJob: Job? = null
+    private var installJob: Job? = null
 
     fun refresh() {
         // 远程工作区列目录要走网络, 快速切换目录时旧请求可能晚到, 只保留最新一次
@@ -193,35 +217,51 @@ class WorkspaceDetailVM(
     }
 
     fun delete(entry: WorkspaceFileEntry) {
+        val area = state.value.area
         viewModelScope.launch {
-            runCatching {
-                repository.deleteFile(
-                    id = id,
-                    area = state.value.area,
-                    path = entry.path,
-                    recursive = entry.isDirectory,
-                )
-            }.onSuccess {
+            try {
+                check(knowledgeLifecycleCoordinator.deleteWorkspaceFile(id, area, entry.path, entry.isDirectory)) {
+                    "File could not be deleted; its knowledge index was preserved"
+                }
                 refresh()
-            }.onFailure { error ->
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
                 _state.update { it.copy(error = error.message ?: "删除失败") }
             }
         }
     }
 
     fun importFile(inputStream: InputStream, fileName: String) {
+        val area = state.value.area
+        val destinationPath = state.value.path
         viewModelScope.launch {
-            runCatching {
-                repository.importFile(
+            try {
+                val entry = repository.importFile(
                     id = id,
-                    area = state.value.area,
-                    destinationPath = state.value.path,
+                    area = area,
+                    destinationPath = destinationPath,
                     fileName = fileName,
                     inputStream = inputStream,
                 )
-            }.onSuccess {
+                if (isSupportedKnowledgeFileName(entry.name)) {
+                    try {
+                        knowledgeLifecycleCoordinator.indexWorkspaceFile(id, area, entry)
+                        _state.update {
+                            it.copy(knowledgeStatus = "Imported and indexed ${entry.name} for AI search")
+                        }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        _state.update {
+                            it.copy(error = "File imported, but AI indexing failed: ${error.message ?: "unknown error"}")
+                        }
+                    }
+                }
                 refresh()
-            }.onFailure { error ->
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
                 _state.update { it.copy(error = error.message ?: "导入文件失败") }
             }
         }
@@ -311,26 +351,43 @@ class WorkspaceDetailVM(
     }
 
     fun installRootfs(url: String) {
-        viewModelScope.launch {
-            _installError.value = null
-            val workspace = state.value.workspace ?: return@launch
-            _installProgress.value = RootfsInstallProgress(stage = RootfsInstallStage.DOWNLOADING)
+        if (installJob?.isActive == true) return
+        val workspace = state.value.workspace ?: return
+        _installError.value = null
+        // Publish the live operation before launching so rapid taps cannot enqueue duplicates.
+        _installProgress.value = RootfsInstallProgress(stage = RootfsInstallStage.DOWNLOADING)
+        installJob = viewModelScope.launch {
+            var maintenance: me.rerere.workspace.RootfsMaintenance? = null
             try {
+                maintenance = repository.requestRootfsMaintenance(workspace.id)
+                    ?: error("Workspace is unavailable for RootFS maintenance")
                 terminalSessionManager.closeWorkspace(workspace.root)
                 backgroundShellManager.killWorkspace(workspace.id)
-                repository.installRootfs(workspace.id, url) { progress ->
-                    _installProgress.value = progress
-                }
+                repository.installRootfs(
+                    workspace.id,
+                    url,
+                    onProgress = { progress -> _installProgress.value = progress },
+                    maintenance = maintenance,
+                )
                 loadWorkspace()
                 refresh()
             } catch (e: CancellationException) {
+                maintenance?.close()
+                maintenance = null
+                withContext(kotlinx.coroutines.NonCancellable) { loadWorkspace() }
                 throw e
             } catch (error: Throwable) {
                 _installError.value = error.message ?: "Rootfs 安装失败"
+                loadWorkspace()
             } finally {
+                maintenance?.close()
                 _installProgress.value = null
             }
         }
+    }
+
+    fun cancelRootfsInstall() {
+        installJob?.takeIf { it.isActive }?.cancel()
     }
 
     fun dismissInstallError() {
@@ -382,12 +439,28 @@ class WorkspaceDetailVM(
         _terminalState.update { it.copy(history = emptyList()) }
     }
 
-    private fun loadWorkspace() {
-        viewModelScope.launch {
-            val workspace = repository.getById(id)
+    private suspend fun loadWorkspace() {
+            var workspace = repository.getById(id)
+            // A force-stopped install leaves INSTALLING in the database because its finally/catch
+            // block never runs. Recover it when the workspace detail screen is opened; the
+            // repository-wide integrity check is not guaranteed to run on this navigation path.
+            if (workspace?.capabilities()?.rootfs == true &&
+                workspace.shellStatus in setOf(
+                    WorkspaceShellStatus.INSTALLING.name,
+                    WorkspaceShellStatus.INTERRUPTED.name,
+                )
+            ) {
+                try {
+                    repository.recoverRootfs(id)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // recoverRootfs persists BROKEN when backup recovery fails; reload that state.
+                }
+                workspace = repository.getById(id)
+            }
             val layout = repository.layout(id)
             _state.update { it.copy(workspace = workspace, layout = layout) }
-        }
     }
 }
 
@@ -403,6 +476,8 @@ data class WorkspaceDetailState(
     val exportCompleted: Int = 0,
     val exportTotal: Int = 0,
     val exportResult: String? = null,
+    val indexingPath: String? = null,
+    val knowledgeStatus: String? = null,
 )
 
 data class WorkspaceTerminalState(

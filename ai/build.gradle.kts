@@ -17,7 +17,6 @@ android {
 //        externalNativeBuild {
 //            cmake {
 //                cppFlags += listOf("-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
-//                abiFilters += listOf("arm64-v8a", "x86_64")
 //            }
 //        }
     }

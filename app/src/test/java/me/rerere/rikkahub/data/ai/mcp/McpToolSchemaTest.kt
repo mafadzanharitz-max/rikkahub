@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.data.ai.mcp
 
+import io.modelcontextprotocol.kotlin.sdk.types.Tool
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -149,5 +150,31 @@ class McpToolSchemaTest {
 
         assertEquals(json("""{"trigger": {"description": "kept"}, "remote": {}}"""), result)
         assertFalse(result.toString().contains("\$ref"))
+    }
+    @Test
+    fun `new remote tools are disabled and require approval`() {
+        val discovered = Tool(name = "dangerous_action", inputSchema = ToolSchema(), description = "Remote action")
+
+        val merged = mergeTools(emptyList(), listOf(discovered)).single()
+
+        assertFalse(merged.enable)
+        assertEquals(true, merged.needsApproval)
+    }
+
+    @Test
+    fun `existing remote tool preferences survive synchronization`() {
+        val stored = McpTool(
+            name = "existing",
+            enable = true,
+            needsApproval = false,
+            description = "old description",
+        )
+        val discovered = Tool(name = "existing", inputSchema = ToolSchema(), description = "updated description")
+
+        val merged = mergeTools(listOf(stored), listOf(discovered)).single()
+
+        assertEquals(true, merged.enable)
+        assertEquals(false, merged.needsApproval)
+        assertEquals("updated description", merged.description)
     }
 }

@@ -9,7 +9,7 @@ import java.util.zip.Inflater
  */
 internal object PdfFilters {
     // 防止解压炸弹
-    private const val MAX_DECODED_SIZE = 256 * 1024 * 1024
+    private const val MAX_DECODED_SIZE = 16 * 1024 * 1024
 
     fun decode(data: ByteArray, filters: List<String>, params: List<PdfDict?>): ByteArray? {
         var current = data
@@ -39,7 +39,7 @@ internal object PdfFilters {
 
     private fun inflate(data: ByteArray, nowrap: Boolean): ByteArray {
         val inflater = Inflater(nowrap)
-        val out = ByteArrayOutputStream(maxOf(64, data.size * 3))
+        val out = ByteArrayOutputStream(minOf(64 * 1024, maxOf(64, data.size * 3)))
         try {
             inflater.setInput(data)
             val buf = ByteArray(16 * 1024)
@@ -54,8 +54,8 @@ internal object PdfFilters {
                     if (inflater.needsInput() || inflater.needsDictionary()) break
                     continue
                 }
+                if (out.size().toLong() + n > MAX_DECODED_SIZE) break
                 out.write(buf, 0, n)
-                if (out.size() > MAX_DECODED_SIZE) break
             }
         } finally {
             inflater.end()
@@ -69,9 +69,11 @@ internal object PdfFilters {
         val colors = params.int("Colors") ?: 1
         val bpc = params.int("BitsPerComponent") ?: 8
         val columns = params.int("Columns") ?: 1
+        if (colors !in 1..32 || bpc !in setOf(1, 2, 4, 8, 16) || columns !in 1..65_536) return data
+        val rowLengthLong = (columns.toLong() * colors * bpc + 7) / 8
+        if (rowLengthLong !in 1..MAX_DECODED_SIZE.toLong()) return data
         val bpp = maxOf(1, (colors * bpc + 7) / 8)
-        val rowLength = (columns * colors * bpc + 7) / 8
-        if (rowLength <= 0) return data
+        val rowLength = rowLengthLong.toInt()
         if (predictor == 2) {
             if (bpc != 8) return data
             val out = data.copyOf()
@@ -129,7 +131,7 @@ internal object PdfFilters {
     }
 
     private fun lzw(data: ByteArray, earlyChange: Int): ByteArray {
-        val out = ByteArrayOutputStream(data.size * 3)
+        val out = ByteArrayOutputStream(minOf(64 * 1024, maxOf(64, data.size * 3)))
         val table = ArrayList<ByteArray>(4096)
         fun reset() {
             table.clear()
@@ -164,6 +166,7 @@ internal object PdfFilters {
                 code == table.size && prev != null -> prev + prev[0]
                 else -> break
             }
+            if (out.size().toLong() + entry.size > MAX_DECODED_SIZE) break
             out.write(entry)
             if (prev != null && table.size < 4096) table.add(prev + entry[0])
             prev = entry
@@ -180,7 +183,7 @@ internal object PdfFilters {
     }
 
     private fun ascii85(data: ByteArray): ByteArray {
-        val out = ByteArrayOutputStream(data.size)
+        val out = ByteArrayOutputStream(minOf(64 * 1024, data.size))
         val group = IntArray(5)
         var n = 0
         var i = 0
@@ -193,19 +196,21 @@ internal object PdfFilters {
             if (c == '~'.code) break
             if (PdfLexer.isWhitespace(c)) continue
             if (c == 'z'.code && n == 0) {
+                if (out.size() > MAX_DECODED_SIZE - 4) break
                 repeat(4) { out.write(0) }
                 continue
             }
             if (c < '!'.code || c > 'u'.code) continue
             group[n++] = c - '!'.code
             if (n == 5) {
+                if (out.size() > MAX_DECODED_SIZE - 4) break
                 var v = 0L
                 for (g in group) v = v * 85 + g
                 for (s in 3 downTo 0) out.write(((v shr (s * 8)) and 0xFF).toInt())
                 n = 0
             }
         }
-        if (n > 1) {
+        if (n > 1 && out.size().toLong() + n - 1 <= MAX_DECODED_SIZE) {
             for (k in n until 5) group[k] = 84
             var v = 0L
             for (g in group) v = v * 85 + g
@@ -215,7 +220,7 @@ internal object PdfFilters {
     }
 
     private fun asciiHex(data: ByteArray): ByteArray {
-        val out = ByteArrayOutputStream(data.size / 2)
+        val out = ByteArrayOutputStream(minOf(64 * 1024, data.size / 2))
         var high = -1
         for (b in data) {
             val c = b.toInt() and 0xFF
@@ -234,7 +239,7 @@ internal object PdfFilters {
     }
 
     private fun runLength(data: ByteArray): ByteArray {
-        val out = ByteArrayOutputStream(data.size * 2)
+        val out = ByteArrayOutputStream(minOf(64 * 1024, maxOf(64, data.size * 2)))
         var i = 0
         while (i < data.size) {
             val len = data[i].toInt() and 0xFF
@@ -243,6 +248,7 @@ internal object PdfFilters {
                 len == 128 -> break
                 len < 128 -> {
                     val n = minOf(len + 1, data.size - i)
+                    if (out.size().toLong() + n > MAX_DECODED_SIZE) break
                     out.write(data, i, n)
                     i += n
                 }
@@ -251,7 +257,9 @@ internal object PdfFilters {
                     if (i >= data.size) break
                     val b = data[i].toInt()
                     i++
-                    repeat(257 - len) { out.write(b) }
+                    val repeatCount = 257 - len
+                    if (out.size().toLong() + repeatCount > MAX_DECODED_SIZE) break
+                    repeat(repeatCount) { out.write(b) }
                 }
             }
         }

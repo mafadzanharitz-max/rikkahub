@@ -113,6 +113,7 @@
   <string name="assistant_page_remove_background">배경 제거</string>
   <string name="assistant_page_save">저장</string>
   <string name="assistant_page_search_placeholder">어시스턴트 검색</string>
+  <string name="assistant_page_clear_search">검색 지우기</string>
   <string name="assistant_page_select_background">배경 이미지 선택</string>
   <string name="assistant_page_select_from_gallery">갤러리에서 선택</string>
   <string name="assistant_page_stream_output">스트리밍 출력</string>
@@ -1883,4 +1884,9 @@ mDNS 주소: .local 호스트네임을 사용하며, IP를 몰라도 같은 네�
   <string name="backup_page_import_deepseek_complete">DeepSeek 가져오기 완료</string>
   <string name="backup_page_import_deepseek_summary">가져온 대화: %1$d\n건너뛴 기존 대화: %2$d\n건너뛴 빈 대화: %3$d\n내보내기에서 누락되었거나 가져올 수 없는 첨부 파일: %4$d. 해당 파일 이름은 자리 표시자로 유지되었습니다.</string>
   <string name="backup_page_import_deepseek_missing_attachment">[내보내기에 없거나 가져올 수 없는 첨부파일: %1$s]</string>
+  <string name="chat_page_scroll_to_top">맨 위로 스크롤</string>
+  <string name="chat_page_scroll_up">위로 스크롤</string>
+  <string name="chat_page_scroll_down">아래로 스크롤</string>
+  <string name="chat_message_branch_previous">이전 응답</string>
+  <string name="chat_message_branch_next">다음 응답</string>
 </resources>

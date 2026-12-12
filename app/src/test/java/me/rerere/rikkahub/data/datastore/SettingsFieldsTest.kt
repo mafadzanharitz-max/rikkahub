@@ -20,10 +20,25 @@ import me.rerere.search.SearchCommonOptions
 import me.rerere.search.SearchServiceOptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 import kotlin.uuid.Uuid
 
 class SettingsFieldsTest {
+    @Before
+    fun useJvmTestCipher() {
+        SettingsSecretCodec.encrypt = { "test:" + it }
+        SettingsSecretCodec.decrypt = { it.removePrefix("test:") }
+    }
+
+    @After
+    fun restoreProductionCipher() {
+        SettingsSecretCodec.encrypt = me.rerere.rikkahub.utils.SecretCipher::encrypt
+        SettingsSecretCodec.decrypt = me.rerere.rikkahub.utils.SecretCipher::decrypt
+    }
+
     @OptIn(ExperimentalSerializationApi::class)
     @Test
     fun `every settings property has exactly one field`() {
@@ -61,6 +76,37 @@ class SettingsFieldsTest {
         assertEquals("LOW", stored["fast_model_reasoning_level"])
         assertEquals("""[{"id":"00000000-0000-0000-0000-000000000007","name":"tag"}]""", stored["assistant_tags"])
         assertEquals("""{"resultSize":3}""", stored["search_common"])
+    }
+
+    @Test
+    fun `legacy sensitive settings are encrypted atomically and migration is idempotent`() {
+        val preferences = mutablePreferencesOf(
+            SettingsStore.PROVIDERS to "legacy-providers",
+            SettingsStore.MCP_SERVERS to "legacy-mcp",
+            SettingsStore.WEB_SERVER_ACCESS_PASSWORD to "legacy-password",
+            SettingsStore.NETWORK_SETTING to "legacy-network",
+        )
+
+        preferences.encryptLegacySensitiveSettings()
+        val encryptedProviders = preferences[SettingsStore.PROVIDERS]
+        val encryptedMcp = preferences[SettingsStore.MCP_SERVERS]
+        val encryptedPassword = preferences[SettingsStore.WEB_SERVER_ACCESS_PASSWORD]
+        val encryptedNetwork = preferences[SettingsStore.NETWORK_SETTING]
+
+        assertTrue(encryptedProviders!!.startsWith("rikkahub-encrypted:v1:"))
+        assertTrue(encryptedMcp!!.startsWith("rikkahub-encrypted:v1:"))
+        assertTrue(encryptedPassword!!.startsWith("rikkahub-encrypted:v1:"))
+        assertTrue(encryptedNetwork!!.startsWith("rikkahub-encrypted:v1:"))
+        assertEquals("legacy-providers", SettingsSecretCodec.decrypt(encryptedProviders.removePrefix("rikkahub-encrypted:v1:")))
+        assertEquals("legacy-mcp", SettingsSecretCodec.decrypt(encryptedMcp.removePrefix("rikkahub-encrypted:v1:")))
+        assertEquals("legacy-password", SettingsSecretCodec.decrypt(encryptedPassword.removePrefix("rikkahub-encrypted:v1:")))
+        assertEquals("legacy-network", SettingsSecretCodec.decrypt(encryptedNetwork.removePrefix("rikkahub-encrypted:v1:")))
+
+        preferences.encryptLegacySensitiveSettings()
+        assertEquals(encryptedProviders, preferences[SettingsStore.PROVIDERS])
+        assertEquals(encryptedMcp, preferences[SettingsStore.MCP_SERVERS])
+        assertEquals(encryptedPassword, preferences[SettingsStore.WEB_SERVER_ACCESS_PASSWORD])
+        assertEquals(encryptedNetwork, preferences[SettingsStore.NETWORK_SETTING])
     }
 
     @Test
@@ -148,7 +194,11 @@ private val SAMPLE = Settings(
     ),
     searchCommonOptions = SearchCommonOptions(resultSize = 3),
     searchServiceSelected = 1,
+    searchMultiEnabled = true,
+    searchMultiServiceIds = listOf(id(21), id(22)),
     mcpServers = listOf(McpServerConfig.SseTransportServer(id = id(8), url = "https://example.com/sse")),
+    knowledgeEnabled = false,
+    knowledgeEmbeddingModelId = id(32),
     webDavConfig = WebDavConfig(url = "https://dav.example.com"),
     s3Config = S3Config(bucket = "backup"),
     uploadS3Config = S3Config(bucket = "upload"),
@@ -163,9 +213,9 @@ private val SAMPLE = Settings(
     quickMessages = listOf(QuickMessage(id = id(13), title = "hi")),
     webServerEnabled = true,
     webServerPort = 9090,
-    webServerJwtEnabled = true,
+    webServerJwtEnabled = false,
     webServerAccessPassword = "secret",
-    webServerLocalhostOnly = true,
+    webServerLocalhostOnly = false,
     backupReminderConfig = BackupReminderConfig(enabled = true),
     sponsorAlertDismissedAt = 7,
 )
@@ -203,7 +253,11 @@ private val STORED_KEYS = setOf(
     "search_services",
     "search_common",
     "search_selected",
+    "search_multi_enabled",
+    "search_multi_services",
     "mcp_servers",
+    "knowledge_enabled",
+    "knowledge_embedding_model",
     "webdav_config",
     "s3_config",
     "upload_s3_config",

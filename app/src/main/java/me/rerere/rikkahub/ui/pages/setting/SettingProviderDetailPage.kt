@@ -109,6 +109,8 @@ import me.rerere.hugeicons.stroke.Share01
 import me.rerere.hugeicons.stroke.Tick01
 import me.rerere.hugeicons.stroke.Tools
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.ai.account.ProviderAccountManager
+import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.ai.account.preserveCredential
 import me.rerere.rikkahub.ui.components.ai.ExtensionEmptyState
 import me.rerere.rikkahub.ui.components.ai.ModelAbilityTag
@@ -184,6 +186,9 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
     val pager = rememberPagerState { ProviderDetailTab.entries.size }
     val toaster = LocalToaster.current
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val accountManager = koinInject<ProviderAccountManager>()
+    val settingsStore = koinInject<SettingsStore>()
 
     val onEdit = { newProvider: ProviderSetting ->
         vm.updateSettings { latest ->
@@ -199,10 +204,19 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
         }
     }
     val onDelete = {
-        vm.updateSettings { latest ->
-            latest.copy(providers = latest.providers.filter { it.id != provider.id })
+        scope.launch {
+            // Revoke account sessions and invalidate an in-flight login before removing the provider.
+            if (provider is ProviderSetting.Account && !accountManager.logout(provider.id)) {
+                toaster.show(
+                    context.getString(R.string.setting_provider_page_remote_logout_warning),
+                    type = ToastType.Warning,
+                )
+            }
+            settingsStore.update { latest ->
+                latest.copy(providers = latest.providers.filter { it.id != provider.id })
+            }
+            navController.popBackStack()
         }
-        navController.popBackStack()
     }
 
     Scaffold(
@@ -1156,12 +1170,12 @@ private fun ModelModalitySelector(
             },
         ) { modality, selected ->
             ConnectedChoiceLabel(
-                text = stringResource(
-                    when (modality) {
-                        Modality.TEXT -> R.string.setting_provider_page_text
-                        Modality.IMAGE -> R.string.setting_provider_page_image
-                    }
-                ),
+                text = when (modality) {
+                    Modality.TEXT -> stringResource(R.string.setting_provider_page_text)
+                    Modality.IMAGE -> stringResource(R.string.setting_provider_page_image)
+                    Modality.AUDIO -> "Audio"
+                    Modality.VIDEO -> "Video"
+                },
                 selected = selected,
                 icon = HugeIcons.Tick01,
             )
@@ -1183,6 +1197,8 @@ private fun ModelModalitySelector(
                     when (modality) {
                         Modality.TEXT -> R.string.setting_provider_page_text
                         Modality.IMAGE -> R.string.setting_provider_page_image
+                        Modality.AUDIO -> R.string.setting_provider_page_audio
+                        Modality.VIDEO -> R.string.setting_provider_page_video
                     }
                 ),
                 selected = selected,

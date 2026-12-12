@@ -92,7 +92,10 @@ class ChatToolFactory(
                         description = tool.description ?: "",
                         parameters = { tool.inputSchema },
                         needsApproval = { tool.needsApproval },
-                        execute = { mcpManager.callTool(serverId, tool.name, it.jsonObject) },
+                        execute = { mcpManager.callTool(serverId, tool.name, it.jsonObject, approved = false) },
+                        executeWithApproval = { args, approved ->
+                            mcpManager.callTool(serverId, tool.name, args.jsonObject, approved)
+                        },
                     )
                 )
             }
@@ -107,7 +110,13 @@ class ChatToolFactory(
     private fun withOutputTruncation(tool: Tool): Tool {
         if (tool.name in TOOLS_WITHOUT_OUTPUT_TRUNCATION) return tool
         val execute = tool.execute
-        return tool.copy(execute = { truncateOutput(execute(it)) })
+        val executeWithApproval = tool.executeWithApproval
+        return tool.copy(
+            execute = { truncateOutput(execute(it)) },
+            executeWithApproval = executeWithApproval?.let { approvedExecute ->
+                { args, approved -> truncateOutput(approvedExecute(args, approved)) }
+            },
+        )
     }
 
     private fun truncateOutput(output: List<UIMessagePart>): List<UIMessagePart> {
@@ -116,7 +125,7 @@ class ChatToolFactory(
         if (totalChars <= MAX_TOOL_OUTPUT_CHARS) return output
 
         val fileName = "${Uuid.random()}.txt"
-        Log.i(TAG, "truncateOutput: saving $totalChars chars to $fileName")
+        Log.i(TAG, "Truncated tool output saved to private workspace storage")
         val fullText = textParts.joinToString("\n") { it.text }
         val outputDir = File(context.filesDir, FileFolders.TOOL_OUTPUTS).apply { mkdirs() }
         File(outputDir, fileName).writeText(fullText)
@@ -143,10 +152,7 @@ class ChatToolFactory(
         if (workspaceId.isNullOrBlank()) return emptyList()
         val workspace = workspaceRepository.getById(workspaceId) ?: return emptyList()
         if (workspace.shellStatus != WorkspaceShellStatus.READY.name) {
-            Log.d(
-                TAG,
-                "createWorkspaceToolsIfReady: skip workspace tools, workspace=$workspaceId, status=${workspace.shellStatus}"
-            )
+            Log.d(TAG, "Skipping workspace tools because the workspace is not ready")
             return emptyList()
         }
         return createWorkspaceTools(workspaceId, workspaceRepository, cwd, conversationId, backgroundShellManager)

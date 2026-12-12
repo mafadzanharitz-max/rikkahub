@@ -7,6 +7,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
+import java.io.File
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -415,6 +416,19 @@ class GoogleRequestMessageTest {
             response?.get("result")?.jsonPrimitive?.content?.contains("Expected output value") == true)
     }
 
+    @Test
+    fun `video and audio encoding failures are surfaced instead of silently omitted`() {
+        listOf<UIMessagePart>(
+            UIMessagePart.Video("https://example.com/clip.mp4", mime = "video/mp4"),
+            UIMessagePart.Audio("https://example.com/voice.mp3", mime = "audio/mp3"),
+        ).forEach { part ->
+            val error = runCatching {
+                invokeBuildContents(listOf(UIMessage(role = MessageRole.USER, parts = listOf(part))))
+            }.exceptionOrNull()
+            assertTrue("Expected an explicit media encoding failure for $part", error?.cause is IllegalArgumentException)
+        }
+    }
+
     // ==================== Helper Functions ====================
 
     private fun createExecutedTool(
@@ -430,4 +444,28 @@ class GoogleRequestMessageTest {
             output = listOf(UIMessagePart.Text(output))
         )
     }
+    @Test
+    fun `GenerateContent request preserves video and audio MIME values`() {
+        val videoFile = File.createTempFile("rikkahub-video", ".bin")
+        val audioFile = File.createTempFile("rikkahub-audio", ".bin")
+        try {
+            videoFile.writeBytes(byteArrayOf(1, 2, 3))
+            audioFile.writeBytes(byteArrayOf(4, 5, 6))
+            val message = UIMessage(
+                role = MessageRole.USER,
+                parts = listOf(
+                    UIMessagePart.Video("file://${videoFile.absolutePath}", mime = "video/webm"),
+                    UIMessagePart.Audio("file://${audioFile.absolutePath}", mime = "audio/wav"),
+                ),
+            )
+            val parts = invokeBuildContents(listOf(message)).single().jsonObject["parts"]!!.jsonArray
+            val media = parts.map { it.jsonObject["inlineData"]!!.jsonObject }
+            assertEquals("video/webm", media[0]["mimeType"]!!.jsonPrimitive.content)
+            assertEquals("audio/wav", media[1]["mimeType"]!!.jsonPrimitive.content)
+        } finally {
+            videoFile.delete()
+            audioFile.delete()
+        }
+    }
+
 }

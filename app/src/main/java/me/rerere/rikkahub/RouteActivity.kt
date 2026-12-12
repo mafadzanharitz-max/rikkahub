@@ -3,6 +3,7 @@ package me.rerere.rikkahub
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
@@ -93,6 +94,7 @@ import me.rerere.rikkahub.ui.pages.backup.BackupPage
 import me.rerere.rikkahub.ui.pages.chat.ChatPage
 import me.rerere.rikkahub.ui.pages.debug.DebugPage
 import me.rerere.rikkahub.ui.pages.extensions.ExtensionsPage
+import me.rerere.rikkahub.ui.pages.extensions.knowledge.KnowledgePage
 import me.rerere.rikkahub.ui.pages.extensions.PromptPage
 import me.rerere.rikkahub.ui.pages.extensions.QuickMessagesPage
 import me.rerere.rikkahub.ui.pages.extensions.skills.SkillDetailPage
@@ -139,6 +141,7 @@ import me.rerere.rikkahub.ui.pages.translator.TranslatorPage
 import me.rerere.rikkahub.ui.pages.webview.WebViewPage
 import me.rerere.rikkahub.ui.theme.RikkahubTheme
 import me.rerere.rikkahub.utils.CrashHandler
+import me.rerere.rikkahub.utils.SharedIntentData
 import me.rerere.rikkahub.utils.openUsageAccessSettings
 import okhttp3.OkHttpClient
 import org.koin.android.ext.android.inject
@@ -242,15 +245,26 @@ class RouteActivity : ComponentActivity() {
                 openNewMediaCreation(backStack)
                 null
             }
-            Intent.ACTION_SEND -> Screen.ShareHandler(
-                text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty(),
-                streamUri = intent.getStringExtra(Intent.EXTRA_STREAM),
-            )
+            Intent.ACTION_SEND -> {
+                val streamUri = when (val value = intent.readExtraSafely(Intent.EXTRA_STREAM)) {
+                    is Uri -> SharedIntentData.streamUri(value.toString())
+                    is String -> SharedIntentData.streamUri(value)
+                    else -> null
+                }
+                Screen.ShareHandler(
+                    text = SharedIntentData.text(intent.readExtraSafely(Intent.EXTRA_TEXT)).orEmpty(),
+                    streamUri = streamUri,
+                )
+            }
             Intent.ACTION_PROCESS_TEXT -> Screen.ShareHandler(
-                text = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString().orEmpty(),
+                text = SharedIntentData.text(intent.readExtraSafely(Intent.EXTRA_PROCESS_TEXT)).orEmpty(),
             )
             else -> mediaCreationDestination(intent)
-                ?: intent.getStringExtra(EXTRA_CONVERSATION_ID)?.let { Screen.Chat(it) }
+                ?: intent.readStringExtraSafely(EXTRA_CONVERSATION_ID)?.let { conversationId ->
+                    runCatching { Uuid.parse(conversationId) }
+                        .getOrNull()
+                        ?.let { Screen.Chat(it.toString()) }
+                }
         }
         if (destination != null && backStack.lastOrNull() != destination) {
             backStack.add(destination)
@@ -265,9 +279,20 @@ class RouteActivity : ComponentActivity() {
         }
     }
 
+    private fun Intent.readExtraSafely(name: String): Any? = try {
+        extras?.get(name)
+    } catch (_: RuntimeException) {
+        // Malformed parcelables from external apps must not crash the main activity.
+        null
+    }
+
+    private fun Intent.readStringExtraSafely(name: String): String? =
+        readExtraSafely(name) as? String
+
     // 媒体创作的通知带着会话 ID，点击后直接打开那个会话
     private fun mediaCreationDestination(intent: Intent): Screen? {
-        val sessionId = intent.getStringExtra(MediaCreationForegroundService.EXTRA_MEDIA_SESSION_ID) ?: return null
+        val sessionId = intent.readStringExtraSafely(MediaCreationForegroundService.EXTRA_MEDIA_SESSION_ID)
+            ?: return null
         return runCatching { Uuid.parse(sessionId) }.getOrNull()?.let { Screen.MediaCreation(it.toString()) }
     }
 
@@ -549,6 +574,10 @@ class RouteActivity : ComponentActivity() {
                                 ExtensionsPage()
                             }
 
+                            entry<Screen.Knowledge> {
+                                KnowledgePage()
+                            }
+
                             entry<Screen.QuickMessages> {
                                 QuickMessagesPage()
                             }
@@ -791,6 +820,9 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data object Extensions : Screen
+
+    @Serializable
+    data object Knowledge : Screen
 
     @Serializable
     data object QuickMessages : Screen

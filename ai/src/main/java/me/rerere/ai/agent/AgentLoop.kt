@@ -69,18 +69,18 @@ internal class AgentLoop(
 
     // 新的工具调用按定义判断是否需要审批，需要的标为 Pending；返回仍在等待审批的调用
     private suspend fun requestApprovals(current: UIMessage): Set<String> {
-        val updated = current.copy(
-            parts = current.parts.map { part ->
-                if (part is UIMessagePart.Tool && !part.isExecuted &&
-                    part.approvalState == ToolApprovalState.Auto &&
-                    findTool(part.toolName)?.needsApproval?.invoke(part.inputAsJson()) == true
-                ) {
-                    part.copy(approvalState = ToolApprovalState.Pending)
-                } else {
-                    part
-                }
+        val updatedParts = ArrayList<UIMessagePart>(current.parts.size)
+        for (part in current.parts) {
+            val requiresApproval = part is UIMessagePart.Tool && !part.isExecuted &&
+                part.approvalState == ToolApprovalState.Auto &&
+                findTool(part.toolName)?.needsApproval?.invoke(part.inputAsJson()) == true
+            updatedParts += if (requiresApproval) {
+                (part as UIMessagePart.Tool).copy(approvalState = ToolApprovalState.Pending)
+            } else {
+                part
             }
-        )
+        }
+        val updated = current.copy(parts = updatedParts)
         if (updated != current) update(updated)
         return updated.getTools().filter { it.isPending }.mapTo(LinkedHashSet()) { it.toolCallId }
     }
@@ -164,7 +164,7 @@ internal class AgentLoop(
         // 一次请求只有一份 usage；没有返回时保持为空，累加时沿用之前步骤的统计
         val generated = base.copy(
             parts = base.parts + result.message.parts,
-            annotations = result.message.annotations.ifEmpty { base.annotations },
+            annotations = (base.annotations + result.message.annotations).distinct(),
             modelId = params.model.id,
             usage = result.usage,
         ).finishReasoning().withStepStats(base, requestTime)
@@ -208,16 +208,28 @@ internal class AgentLoop(
             ToolApprovalState.Pending -> error("Tool ${tool.toolCallId} is still waiting for approval")
         }
 
-    private suspend fun runTool(tool: UIMessagePart.Tool): List<UIMessagePart> = try {
-        val definition = findTool(tool.toolName) ?: error("Tool ${tool.toolName} not found")
-        val args = runCatching { json.parseToJsonElement(tool.input.ifBlank { "{}" }) }
-            .getOrElse { error("Invalid tool arguments JSON for ${tool.toolName}: ${it.message}") }
-        definition.execute(args).ifEmpty { listOf(UIMessagePart.Text(EMPTY_TOOL_OUTPUT)) }
-    } catch (e: CancellationException) {
-        // 取消必须向上传播，否则停止生成会被误报为工具执行错误
-        throw e
-    } catch (e: Throwable) {
-        errorOutput("[${e.javaClass.name}] ${e.message}\n${e.stackTraceToString()}")
+    private suspend fun runTool(tool: UIMessagePart.Tool): List<UIMessagePart> {
+        val definition = findTool(tool.toolName)
+            ?: return errorOutput("Tool ${tool.toolName} not found")
+        val args = try {
+            json.parseToJsonElement(tool.input.ifBlank { "{}" })
+        } catch (_: Exception) {
+            return errorOutput("Invalid tool arguments JSON for ${tool.toolName}")
+        }
+        return try {
+            val output = definition.executeWithApproval?.invoke(
+                args,
+                tool.approvalState == ToolApprovalState.Approved,
+            ) ?: definition.execute(args)
+            output.ifEmpty { listOf(UIMessagePart.Text(EMPTY_TOOL_OUTPUT)) }
+        } catch (e: CancellationException) {
+            // 取消必须向上传播，否则停止生成会被误报为工具执行错误
+            throw e
+        } catch (_: Exception) {
+            // Exception detail may contain secrets, tool arguments, or local paths; keep it out of model context.
+            // Fatal JVM errors (for example OutOfMemoryError or LinkageError) must propagate.
+            errorOutput("Tool execution failed.")
+        }
     }
 
     private fun findTool(name: String) = request.tools.find { it.name == name }

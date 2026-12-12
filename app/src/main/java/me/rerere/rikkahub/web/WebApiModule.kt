@@ -5,6 +5,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
+import kotlinx.coroutines.CancellationException
 import io.ktor.server.application.install
 import io.ktor.server.auth.Authentication
 import io.ktor.server.auth.AuthenticationFailedCause
@@ -59,10 +60,9 @@ fun Application.configureWebApi(
     conversationRepo: ConversationRepository,
     folderRepo: FolderRepository,
     settingsStore: SettingsStore,
-    filesManager: FilesManager
+    filesManager: FilesManager,
+    localhostOnly: Boolean,
 ) {
-    val jwtEnabled = settingsStore.settingsFlow.value.webServerJwtEnabled
-
     install(ContentNegotiation) {
         json(JsonInstant)
     }
@@ -75,48 +75,60 @@ fun Application.configureWebApi(
             call.respond(cause.status, ErrorResponse(cause.message, cause.status.value))
         }
         exception<Throwable> { call, cause ->
+            if (cause is CancellationException) throw cause
+            // Exception messages may contain provider responses, request URLs, or credentials.
+            // Keep unexpected failures generic at the HTTP boundary.
             call.respond(
                 HttpStatusCode.InternalServerError,
-                ErrorResponse(cause.message ?: "Internal server error", 500)
+                ErrorResponse("Internal server error", HttpStatusCode.InternalServerError.value)
             )
         }
     }
 
-    if (jwtEnabled) {
-        install(Authentication) {
-            provider(WEB_AUTH_PROVIDER) {
-                authenticate { context ->
-                    // Dynamically read the current password on each request so that
-                    // tokens signed after a password change are validated correctly.
-                    val currentPassword = settingsStore.settingsFlow.value.webServerAccessPassword
-                    val token = extractAccessToken(
-                        authorizationHeader = context.call.request.headers[HttpHeaders.Authorization],
-                        queryToken = context.call.request.queryParameters[WEB_ACCESS_TOKEN_QUERY_KEY]
-                    )
-                    // Keep protected routes closed when jwt is enabled but password is missing.
-                    if (token != null && currentPassword.isNotBlank() && verifyWebJwt(token, currentPassword)) {
-                        context.principal(WEB_AUTH_PROVIDER, UserIdPrincipal(WEB_JWT_SUBJECT))
-                        return@authenticate
-                    }
-                    val cause = if (token == null) {
-                        AuthenticationFailedCause.NoCredentials
+    // Keep the authentication provider installed for the server lifetime, but read the
+    // current policy on every request. Toggling JWT must never leave routes in a stale mode.
+    install(Authentication) {
+        provider(WEB_AUTH_PROVIDER) {
+            authenticate { authContext ->
+                val settings = settingsStore.settingsFlow.value
+                if (!settings.webServerJwtEnabled) {
+                    if (localhostOnly) {
+                        authContext.principal(WEB_AUTH_PROVIDER, UserIdPrincipal(WEB_JWT_SUBJECT))
                     } else {
-                        AuthenticationFailedCause.InvalidCredentials
-                    }
-                    context.challenge(WEB_AUTH_PROVIDER, cause) { challenge, call ->
-                        if (currentPassword.isBlank()) {
+                        authContext.challenge(WEB_AUTH_PROVIDER, AuthenticationFailedCause.InvalidCredentials) { challenge, call ->
                             call.respond(
                                 HttpStatusCode.Forbidden,
-                                ErrorResponse("Access password is not configured", HttpStatusCode.Forbidden.value)
+                                ErrorResponse("JWT authentication is required for network access", HttpStatusCode.Forbidden.value)
                             )
-                        } else {
-                            call.respond(
-                                HttpStatusCode.Unauthorized,
-                                ErrorResponse("Unauthorized", HttpStatusCode.Unauthorized.value)
-                            )
+                            challenge.complete()
                         }
-                        challenge.complete()
                     }
+                    return@authenticate
+                }
+                val currentPassword = settings.webServerAccessPassword
+                val token = extractAccessToken(
+                    authorizationHeader = authContext.call.request.headers[HttpHeaders.Authorization],
+                    queryToken = authContext.call.request.queryParameters[WEB_ACCESS_TOKEN_QUERY_KEY]
+                )
+                if (token != null && currentPassword.isNotBlank() && verifyWebJwt(token, currentPassword)) {
+                    authContext.principal(WEB_AUTH_PROVIDER, UserIdPrincipal(WEB_JWT_SUBJECT))
+                    return@authenticate
+                }
+                val cause = if (token == null) AuthenticationFailedCause.NoCredentials
+                else AuthenticationFailedCause.InvalidCredentials
+                authContext.challenge(WEB_AUTH_PROVIDER, cause) { challenge, call ->
+                    if (currentPassword.isBlank()) {
+                        call.respond(
+                            HttpStatusCode.Forbidden,
+                            ErrorResponse("Access password is not configured", HttpStatusCode.Forbidden.value)
+                        )
+                    } else {
+                        call.respond(
+                            HttpStatusCode.Unauthorized,
+                            ErrorResponse("Unauthorized", HttpStatusCode.Unauthorized.value)
+                        )
+                    }
+                    challenge.complete()
                 }
             }
         }
@@ -152,16 +164,7 @@ fun Application.configureWebApi(
 
             aiIconRoutes(context)
 
-            if (jwtEnabled) {
-                authenticate(WEB_AUTH_PROVIDER) {
-                    conversationRoutes(chatService, conversationRepo, folderRepo, settingsStore)
-                    folderRoutes(chatService, folderRepo, settingsStore)
-                    eventsRoutes(chatService, conversationRepo, folderRepo, settingsStore)
-                    settingsRoutes(settingsStore)
-                    filesRoutes(filesManager, context)
-                    assetsRoutes(context)
-                }
-            } else {
+            authenticate(WEB_AUTH_PROVIDER) {
                 conversationRoutes(chatService, conversationRepo, folderRepo, settingsStore)
                 folderRoutes(chatService, folderRepo, settingsStore)
                 eventsRoutes(chatService, conversationRepo, folderRepo, settingsStore)

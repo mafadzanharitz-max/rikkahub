@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.data.repository
 
 import android.database.sqlite.SQLiteBlobTooBigException
+import android.util.Log
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
@@ -11,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.SerializationException
 import me.rerere.ai.ui.UIMessage
 import me.rerere.rikkahub.data.datastore.ConversationSortOrder
 import me.rerere.rikkahub.data.db.AppDatabase
@@ -19,22 +21,23 @@ import me.rerere.rikkahub.data.db.dao.FavoriteDAO
 import me.rerere.rikkahub.data.db.dao.MessageNodeDAO
 import me.rerere.rikkahub.data.db.entity.ConversationEntity
 import me.rerere.rikkahub.data.db.entity.MessageNodeEntity
-import me.rerere.rikkahub.data.db.fts.MessageFtsManager
+import me.rerere.rikkahub.data.db.fts.ConversationMessageIndexer
 import me.rerere.rikkahub.data.db.fts.MessageSearchSort
-import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.MessageNode
 import me.rerere.rikkahub.utils.JsonInstant
+import me.rerere.rikkahub.utils.replaceLoneSurrogates
 import java.time.Instant
 import kotlin.uuid.Uuid
+
+private const val TAG = "ConversationRepository"
 
 class ConversationRepository(
     private val conversationDAO: ConversationDAO,
     private val messageNodeDAO: MessageNodeDAO,
     private val favoriteDAO: FavoriteDAO,
     private val database: AppDatabase,
-    private val filesManager: FilesManager,
-    private val messageFtsManager: MessageFtsManager,
+    private val messageFtsManager: ConversationMessageIndexer,
 ) {
     companion object {
         private const val PAGE_SIZE = 20
@@ -309,6 +312,16 @@ class ConversationRepository(
         return conversationDAO.countAll()
     }
 
+    /** Returns every conversation ID in the drawer's active assistant/unfiled or folder scope. */
+    suspend fun getConversationIdsForSelection(assistantId: Uuid, folderId: Uuid?): List<Uuid> {
+        val ids = if (folderId == null) {
+            conversationDAO.getUnfiledConversationIdsOfAssistant(assistantId.toString())
+        } else {
+            conversationDAO.getConversationIdsOfFolder(folderId.toString())
+        }
+        return ids.mapNotNull { id -> runCatching { Uuid.parse(id) }.getOrNull() }
+    }
+
     suspend fun countConversationsByAssistant(): Map<Uuid, Int> {
         return conversationDAO.countByAssistant().mapNotNull { row ->
             runCatching { Uuid.parse(row.assistantId) }.getOrNull()?.let { it to row.count }
@@ -327,23 +340,24 @@ class ConversationRepository(
 
     suspend fun updateConversation(conversation: Conversation) {
         database.withTransaction {
-            conversationDAO.update(
-                conversationToConversationEntity(conversation)
+            val conversationId = conversation.id.toString()
+            conversationDAO.update(conversationToConversationEntity(conversation))
+
+            // Unreadable rows are absent from the in-memory Conversation. Preserve their raw JSON
+            // before replacing readable nodes, otherwise an unrelated edit permanently deletes them.
+            val previousNodes = loadMessageNodeRows(conversationId)
+            messageNodeDAO.deleteByConversation(conversationId)
+            saveMessageNodes(
+                conversationId,
+                conversation.messageNodes,
+                previousNodes.rows,
+                previousNodes.unreadableIds,
             )
-            // 删除旧的节点，插入新的节点
-            messageNodeDAO.deleteByConversation(conversation.id.toString())
-            saveMessageNodes(conversation.id.toString(), conversation.messageNodes)
         }
         messageFtsManager.indexConversation(conversation)
     }
 
     suspend fun deleteConversation(conversation: Conversation) {
-        // 获取完整的 Conversation（包含 messageNodes）以正确清理文件
-        val fullConversation = if (conversation.messageNodes.isEmpty()) {
-            getConversationById(conversation.id) ?: conversation
-        } else {
-            conversation
-        }
         val conversationId = conversation.id.toString()
         messageFtsManager.deleteConversation(conversationId)
         database.withTransaction {
@@ -354,7 +368,8 @@ class ConversationRepository(
                 conversationToConversationEntity(conversation)
             )
         }
-        filesManager.deleteChatFiles(fullConversation.files)
+        // File ownership is coordinated by ChatService, which can inspect all live sessions
+        // as well as persisted message references before deleting shared attachment bytes.
     }
 
     /** 删除这些节点的收藏，节点从会话里移除后调用 */
@@ -397,14 +412,14 @@ class ConversationRepository(
             createAt = conversation.createAt.toEpochMilli(),
             updateAt = conversation.updateAt.toEpochMilli(),
             assistantId = conversation.assistantId.toString(),
-            chatSuggestions = JsonInstant.encodeToString(conversation.chatSuggestions),
+            chatSuggestions = JsonInstant.encodeToString(conversation.chatSuggestions).replaceLoneSurrogates(),
             isPinned = conversation.isPinned,
             customSystemPrompt = conversation.customSystemPrompt ?: "",
             modeInjectionIds = JsonInstant.encodeToString(conversation.modeInjectionIds),
             lorebookIds = JsonInstant.encodeToString(conversation.lorebookIds),
             workspaceCwd = conversation.workspaceCwd ?: "",
             folderId = conversation.folderId?.toString() ?: "",
-            config = conversation.config?.let { JsonInstant.encodeToString(it) } ?: "",
+            config = conversation.config?.let { JsonInstant.encodeToString(it).replaceLoneSurrogates() } ?: "",
         )
     }
 
@@ -457,7 +472,7 @@ class ConversationRepository(
     suspend fun updateConversationConfig(conversation: Conversation) {
         conversationDAO.updateConfig(
             id = conversation.id.toString(),
-            config = conversation.config?.let { JsonInstant.encodeToString(it) } ?: "",
+            config = conversation.config?.let { JsonInstant.encodeToString(it).replaceLoneSurrogates() } ?: "",
             modeInjectionIds = JsonInstant.encodeToString(conversation.modeInjectionIds),
             lorebookIds = JsonInstant.encodeToString(conversation.lorebookIds),
             workspaceCwd = conversation.workspaceCwd ?: "",
@@ -475,7 +490,7 @@ class ConversationRepository(
     suspend fun updateChatSuggestions(conversationId: Uuid, chatSuggestions: List<String>) {
         conversationDAO.updateChatSuggestions(
             id = conversationId.toString(),
-            chatSuggestions = JsonInstant.encodeToString(chatSuggestions),
+            chatSuggestions = JsonInstant.encodeToString(chatSuggestions).replaceLoneSurrogates(),
         )
     }
 
@@ -529,7 +544,7 @@ class ConversationRepository(
                 }
                 if (page.isEmpty()) break
                 page.forEach { entity ->
-                    val messages = JsonInstant.decodeFromString<List<UIMessage>>(entity.messages)
+                    val messages = decodeNodeMessages(entity) ?: return@forEach
                     val nodeId = Uuid.parse(entity.id)
                     nodes.add(
                         MessageNode(
@@ -546,18 +561,141 @@ class ConversationRepository(
         }
     }
 
-    private suspend fun saveMessageNodes(conversationId: String, nodes: List<MessageNode>) {
-        val entities = nodes.mapIndexed { index, node ->
+    private fun decodeNodeMessages(entity: MessageNodeEntity): List<UIMessage>? {
+        return try {
+            JsonInstant.decodeFromString<List<UIMessage>>(entity.messages)
+        } catch (e: SerializationException) {
+            // Never guess how malformed UTF-16 should be reconstructed; preserve the stored row.
+            Log.w(TAG, "Skipping malformed conversation node (" + e.javaClass.simpleName + ")")
+            null
+        }
+    }
+
+    private data class PreviousMessageNodeRows(
+        val rows: List<MessageNodeEntity>,
+        val unreadableIds: Set<String>,
+    )
+
+    private suspend fun loadMessageNodeRows(conversationId: String): PreviousMessageNodeRows {
+        val rows = mutableListOf<MessageNodeEntity>()
+        val unreadableIds = mutableSetOf<String>()
+        var offset = 0
+        val pageSize = 64
+        while (true) {
+            // Fail closed: if any page cannot be read, the surrounding transaction must abort
+            // before deleteByConversation can discard the original rows.
+            val page = messageNodeDAO.getNodesOfConversationPaged(conversationId, pageSize, offset)
+            if (page.isEmpty()) break
+            page.forEach { entity ->
+                if (decodeNodeMessages(entity) == null) {
+                    unreadableIds.add(entity.id)
+                    rows.add(entity)
+                } else {
+                    // Readable rows are needed only as ordering anchors; don't retain their JSON.
+                    rows.add(entity.copy(messages = ""))
+                }
+            }
+            offset += page.size
+        }
+        return PreviousMessageNodeRows(rows, unreadableIds)
+    }
+
+    private suspend fun saveMessageNodes(
+        conversationId: String,
+        nodes: List<MessageNode>,
+        previousNodes: List<MessageNodeEntity> = emptyList(),
+        unreadableNodeIds: Set<String> = emptySet(),
+    ) {
+        val readableEntities = nodes.mapIndexed { index, node ->
             MessageNodeEntity(
                 id = node.id.toString(),
                 conversationId = conversationId,
                 nodeIndex = index,
-                messages = JsonInstant.encodeToString(node.messages),
+                messages = JsonInstant.encodeToString(node.messages).replaceLoneSurrogates(),
                 selectIndex = node.selectIndex
             )
         }
-        messageNodeDAO.insertAll(entities)
+        messageNodeDAO.insertAll(
+            preserveUnreadableMessageNodeOrder(readableEntities, previousNodes, unreadableNodeIds)
+        )
     }
+}
+
+internal fun preserveUnreadableMessageNodeOrder(
+    readableNodes: List<MessageNodeEntity>,
+    previousNodes: List<MessageNodeEntity>,
+    unreadableNodeIds: Set<String>,
+): List<MessageNodeEntity> {
+    if (readableNodes.isEmpty() && previousNodes.isEmpty()) return emptyList()
+
+    val conversationId = readableNodes.firstOrNull()?.conversationId
+        ?: previousNodes.firstOrNull()?.conversationId
+        ?: return emptyList()
+    require(readableNodes.all { it.conversationId == conversationId })
+    require(previousNodes.all { it.conversationId == conversationId })
+    require(readableNodes.map { it.id }.distinct().size == readableNodes.size) {
+        "Readable message node IDs must be unique"
+    }
+
+    val previousById = previousNodes.associateBy { it.id }
+    require(previousById.size == previousNodes.size) { "Persisted message node IDs must be unique" }
+    require(unreadableNodeIds.all { it in previousById }) {
+        "Every unreadable node must exist in the previous persisted rows"
+    }
+
+    val currentReadableIds = readableNodes.mapTo(HashSet()) { it.id }
+    require(unreadableNodeIds.none { it in currentReadableIds }) {
+        "An unreadable persisted node conflicts with a readable node ID"
+    }
+
+    // Precompute nearest surviving readable anchors in linear time.
+    val previousAnchorIds = arrayOfNulls<String>(previousNodes.size)
+    var anchor: String? = null
+    previousNodes.indices.forEach { index ->
+        previousAnchorIds[index] = anchor
+        val id = previousNodes[index].id
+        if (id !in unreadableNodeIds && id in currentReadableIds) anchor = id
+    }
+
+    val nextAnchorIds = arrayOfNulls<String>(previousNodes.size)
+    anchor = null
+    for (index in previousNodes.indices.reversed()) {
+        nextAnchorIds[index] = anchor
+        val id = previousNodes[index].id
+        if (id !in unreadableNodeIds && id in currentReadableIds) anchor = id
+    }
+
+    val result = readableNodes.toMutableList()
+    val lastInsertedAfterPredecessor = mutableMapOf<String, String>()
+    previousNodes.forEachIndexed { oldIndex, unreadable ->
+        if (unreadable.id !in unreadableNodeIds) return@forEachIndexed
+
+        // Prefer the nearest surviving successor. When only a predecessor survives,
+        // chain subsequent unreadable rows after the prior preserved row so a run
+        // at the end of the conversation does not get reversed by repeated inserts.
+        // If neither anchor survives, use the bounded old position.
+        val nextId = nextAnchorIds[oldIndex]
+        val previousId = previousAnchorIds[oldIndex]
+        val nextIndex = nextId?.let { id -> result.indexOfFirst { it.id == id } } ?: -1
+        val previousIndex = previousId?.let { id -> result.indexOfFirst { it.id == id } } ?: -1
+        val lastInsertedIndex = previousId
+            ?.let(lastInsertedAfterPredecessor::get)
+            ?.let { id -> result.indexOfFirst { it.id == id } }
+            ?: -1
+
+        val insertionIndex = when {
+            nextIndex >= 0 -> nextIndex
+            lastInsertedIndex >= 0 -> lastInsertedIndex + 1
+            previousIndex >= 0 -> previousIndex + 1
+            else -> oldIndex.coerceIn(0, result.size)
+        }
+        result.add(insertionIndex, unreadable)
+        if (nextIndex < 0 && previousId != null) {
+            lastInsertedAfterPredecessor[previousId] = unreadable.id
+        }
+    }
+
+    return result.mapIndexed { index, node -> node.copy(nodeIndex = index) }
 }
 
 /**

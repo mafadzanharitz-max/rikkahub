@@ -5,8 +5,12 @@ import java.io.InputStream
 import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 import java.nio.file.FileSystems
+import java.nio.channels.Channels
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.OpenOption
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption
 import kotlin.io.path.name
 
 class WorkspaceFileSystem(
@@ -41,24 +45,68 @@ class WorkspaceFileSystem(
         overwrite: Boolean = true,
         charset: Charset = StandardCharsets.UTF_8,
     ): WorkspaceFileEntry {
+        val file = resolvePath(root, path)
+        return writeResolved(root, file, text, overwrite, charset)
+    }
+
+    /**
+     * Write to a previously resolved canonical destination. NOFOLLOW_LINKS prevents a
+     * final-component symlink from being substituted between validation and open.
+     */
+    fun writeResolved(
+        root: File,
+        resolvedFile: File,
+        text: String,
+        overwrite: Boolean,
+        charset: Charset = StandardCharsets.UTF_8,
+    ): WorkspaceFileEntry {
         val bytes = text.toByteArray(charset)
         require(bytes.size <= config.maxWriteBytes) {
             "Content is too large to write: ${bytes.size} bytes"
         }
-        val file = resolvePath(root, path)
-        require(!file.exists() || overwrite) { "File already exists: $path" }
-        require(!file.exists() || file.isFile) { "Path is not a file: $path" }
-        file.parentFile?.mkdirs()
-        file.writeBytes(bytes)
-        return file.toEntry(root)
+        val canonicalRoot = root.canonicalFile
+        // resolvePath() has already canonicalized the path; do not resolve it again here,
+        // otherwise a swapped symlink could redirect the write after policy validation.
+        val target = resolvedFile.absoluteFile
+        require(target == canonicalRoot || target.path.startsWith(canonicalRoot.path + File.separator)) {
+            "Path escapes workspace root: ${resolvedFile.path}"
+        }
+        require(!target.exists() || target.isFile) { "Path is not a file: ${target.path}" }
+        require(overwrite || !target.exists()) { "File already exists: ${target.path}" }
+        val parent = target.parentFile ?: error("Write target has no parent directory")
+        require(parent.mkdirs() || parent.isDirectory) { "Unable to create write directory" }
+        val options: Set<OpenOption> = if (overwrite) {
+            setOf(
+                StandardOpenOption.CREATE,
+                StandardOpenOption.TRUNCATE_EXISTING,
+                StandardOpenOption.WRITE,
+                LinkOption.NOFOLLOW_LINKS,
+            )
+        } else {
+            setOf(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)
+        }
+        Files.newByteChannel(target.toPath(), options).use { channel ->
+            Channels.newOutputStream(channel).use { output -> output.write(bytes) }
+        }
+        return target.toEntry(canonicalRoot)
     }
 
     fun importBytes(root: File, path: String, inputStream: InputStream): WorkspaceFileEntry {
         val file = resolvePath(root, path)
-        file.parentFile?.mkdirs()
+        val parent = file.parentFile ?: error("Import target has no parent directory")
+        require(parent.mkdirs() || parent.isDirectory) { "Unable to create import directory" }
         val target = if (!file.exists()) file else resolveConflict(file)
-        inputStream.use { input -> target.outputStream().use { input.copyTo(it) } }
-        return target.toEntry(root)
+        val temporary = File(parent, ".${target.name}.${java.util.UUID.randomUUID()}.partial")
+        try {
+            BoundedInputStream(inputStream, config.maxImportBytes).use { bounded ->
+                temporary.outputStream().use { output -> bounded.copyTo(output) }
+            }
+            java.nio.file.Files.move(temporary.toPath(), target.toPath())
+            return target.toEntry(root)
+        } catch (failure: Throwable) {
+            temporary.delete()
+            throw failure
+        }
     }
 
     private fun resolveConflict(file: File): File {
@@ -181,6 +229,9 @@ class WorkspaceFileSystem(
         require(!normalized.contains('\u0000')) { "Path contains invalid character" }
 
         val rootFile = root.canonicalFile
+        require(!containsDanglingSymlink(rootFile, normalized)) {
+            "Path traverses a dangling symbolic link: $path"
+        }
         val target = if (normalized == ".") rootFile else File(rootFile, normalized).canonicalFile
         val rootPath = rootFile.path
         val targetPath = target.path
@@ -191,6 +242,18 @@ class WorkspaceFileSystem(
     }
 
     fun resolve(root: File, path: String): File = resolvePath(root, path)
+
+    private fun containsDanglingSymlink(root: File, path: String): Boolean {
+        var current = root.toPath()
+        path.split('/').forEach { segment ->
+            when (segment) {
+                "", "." -> Unit
+                else -> current = current.resolve(segment)
+            }
+            if (Files.isSymbolicLink(current) && !Files.exists(current)) return true
+        }
+        return false
+    }
 
     private fun File.toEntry(root: File): WorkspaceFileEntry = WorkspaceFileEntry(
         path = relativePath(root),

@@ -2,7 +2,6 @@ package me.rerere.rikkahub.data.db.migrations
 
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
-import android.util.Log
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -500,54 +499,42 @@ class Migration_11_12_Test {
             close()
         }
 
-        // 运行迁移 - 应该不会失败，即使超大对话无法处理
+        // 运行迁移并要求超大对话的所有节点都被迁移，不能静默跳过
         val db = helper.runMigrationsAndValidate(TEST_DB, 12, true, Migration_11_12)
 
-        // 验证超大对话的消息节点（可能被跳过或成功迁移，取决于实际 blob 大小）
         val largeCursor = db.query(
-            "SELECT * FROM message_node WHERE conversation_id = ?",
+            "SELECT id FROM message_node WHERE conversation_id = ?",
             arrayOf(largeConversationId)
         )
-        val largeNodesMigrated = largeCursor.count
+        assertEquals("All 5000 large-conversation nodes should be migrated", 5000, largeCursor.count)
         largeCursor.close()
 
-        // 验证普通对话应该成功迁移
         val normalCursor = db.query(
-            "SELECT * FROM message_node WHERE conversation_id = ?",
+            "SELECT id FROM message_node WHERE conversation_id = ?",
             arrayOf(normalConversationId)
         )
         assertEquals("Normal conversation should be migrated successfully", 1, normalCursor.count)
         normalCursor.close()
 
-        // 验证两个对话记录都还存在
         val conversationsCursor = db.query("SELECT id FROM conversationentity")
         assertEquals("Both conversations should still exist", 2, conversationsCursor.count)
         conversationsCursor.close()
 
-        // 如果超大对话被跳过，其 nodes 字段应该仍然保留原始数据
-        // 如果成功迁移，nodes 字段应该被清空为 "[]"
         val largeConvCursor = db.query(
             "SELECT nodes FROM conversationentity WHERE id = ?",
             arrayOf(largeConversationId)
         )
         assertTrue(largeConvCursor.moveToFirst())
-        val largeConvNodes = largeConvCursor.getString(0)
+        assertEquals("Large conversation source should be cleared after all nodes migrate", "[]", largeConvCursor.getString(0))
         largeConvCursor.close()
 
-        // 验证普通对话的 nodes 应该被清空
         val normalConvCursor = db.query(
             "SELECT nodes FROM conversationentity WHERE id = ?",
             arrayOf(normalConversationId)
         )
         assertTrue(normalConvCursor.moveToFirst())
-        val normalConvNodes = normalConvCursor.getString(0)
-        assertEquals("Normal conversation nodes should be cleared", "[]", normalConvNodes)
+        assertEquals("Normal conversation nodes should be cleared", "[]", normalConvCursor.getString(0))
         normalConvCursor.close()
-
-        Log.i(
-            "Migration_11_12_Test",
-            "Large conversation migration result: $largeNodesMigrated nodes migrated, nodes field: ${if (largeConvNodes == "[]") "cleared" else "preserved"}"
-        )
 
         db.close()
     }

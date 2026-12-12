@@ -112,6 +112,7 @@
   <string name="assistant_page_remove">Remove</string>
   <string name="assistant_page_remove_background">Remove Background</string>
   <string name="assistant_page_save">Save</string>
+  <string name="assistant_page_clear_search">Clear search</string>
   <string name="assistant_page_search_placeholder">Search assistants</string>
   <string name="assistant_page_select_background">Select Background Image</string>
   <string name="assistant_page_select_from_gallery">Select from Gallery</string>
@@ -947,6 +948,7 @@
   <string name="setting_provider_page_edit_model">Edit Model</string>
   <string name="setting_provider_page_embedding_model">Embedding</string>
   <string name="setting_provider_page_enable">Enable</string>
+  <string name="setting_provider_page_audio">Audio</string>
   <string name="setting_provider_page_enabled">Enabled</string>
   <string name="setting_provider_page_filter_example">e.g.: GPT-3.5</string>
   <string name="setting_provider_page_filter_placeholder">Enter model name to filter</string>
@@ -991,6 +993,7 @@
   <string name="setting_provider_page_test">Test</string>
   <string name="setting_provider_page_test_connection">Test Connection</string>
   <string name="setting_provider_page_text">Text</string>
+  <string name="setting_provider_page_video">Video</string>
   <string name="setting_provider_page_title">Providers</string>
   <string name="setting_provider_page_tool">Tool</string>
   <string name="setting_provider_page_use_service_account">Use Service Account</string>
@@ -1201,6 +1204,8 @@
   <string name="workspace_detail_empty_directory">Empty directory</string>
   <string name="workspace_detail_shell_disabled">Disabled</string>
   <string name="workspace_detail_shell_installing">Installing</string>
+  <string name="workspace_detail_shell_interrupted">Interrupted</string>
+  <string name="workspace_detail_retry_rootfs">Retry Rootfs Installation</string>
   <string name="workspace_detail_shell_ready">Ready</string>
   <string name="workspace_detail_shell_broken">Error</string>
   <string name="workspace_detail_downloading">Downloading %1$s%2$s</string>
@@ -1651,6 +1656,7 @@
   <string name="setting_provider_page_account">Account</string>
   <string name="setting_provider_page_signed_in">Signed in</string>
   <string name="setting_provider_page_sign_out">Sign out</string>
+  <string name="setting_provider_page_remote_logout_warning">Remote session revocation was not confirmed. Local sign-out is complete; check your account connected-app settings.</string>
   <string name="setting_provider_page_waiting_authorization">Waiting for authorization</string>
   <string name="setting_provider_page_waiting_authorization_desc">Finish signing in in the browser, or tap to cancel</string>
   <string name="setting_provider_page_chatgpt_disclaimer">Uses your ChatGPT subscription through the Codex backend. Experimental: OpenAI may change or restrict this at any time.</string>
@@ -1858,6 +1864,7 @@
   <string name="chat_message_tool_phone_use_wait">Wait %1$s seconds</string>
   <string name="setting_display_page_split_assistant_bubble_title">Split Bubbles by Paragraph</string>
   <string name="setting_display_page_split_assistant_bubble_desc">Show each paragraph of an assistant reply in its own bubble</string>
+  <string name="workspace_detail_index_for_ai">Index for AI search</string>
   <string name="workspace_detail_storage_title">External storage</string>
   <string name="workspace_detail_storage_desc">Mount folders from the device shared storage into the Rootfs at the same paths. After changes, reopen any open terminals for them to take effect.</string>
   <string name="workspace_detail_storage_permission_missing">All files access not granted</string>
@@ -1881,4 +1888,37 @@
   <string name="backup_page_import_deepseek_complete">DeepSeek import complete</string>
   <string name="backup_page_import_deepseek_summary">Conversations imported: %1$d\nExisting conversations skipped: %2$d\nEmpty conversations skipped: %3$d\nAttachments missing from the export or unable to be imported: %4$d. Their file names have been kept as placeholders.</string>
   <string name="backup_page_import_deepseek_missing_attachment">[Attachment missing from the export or unable to be imported: %1$s]</string>
+  <string name="setting_provider_page_http_endpoint_warning">Insecure HTTP endpoint: API keys and request data are not encrypted in transit. Use HTTPS unless this is a trusted local development service.</string>
+  <string name="chat_page_scroll_to_top">Scroll to top</string>
+  <string name="chat_page_scroll_up">Scroll up</string>
+  <string name="chat_page_scroll_down">Scroll down</string>
+  <string name="chat_message_branch_previous">Previous response</string>
+  <string name="chat_message_branch_next">Next response</string>
+  <string name="search_detail_custom_js_search_placeholder">// Implement search(query, resultSize) and return { items: [{ title, url, text }] }</string>
+
+  <string name="knowledge_page_title">Knowledge &amp; RAG</string>
+  <string name="knowledge_page_description">Manage indexed documents used for AI knowledge search</string>
+  <string name="knowledge_page_empty_title">No knowledge sources yet</string>
+  <string name="knowledge_page_empty_description">Upload a supported document in Chat or import it into a Workspace to index it for AI search</string>
+  <string name="knowledge_page_source_count">%1$d knowledge sources</string>
+  <string name="knowledge_page_status_indexed">Indexed and ready for search</string>
+  <string name="knowledge_page_status_pending">Waiting for indexing</string>
+  <string name="knowledge_page_status_failed">Indexing failed</string>
+  <string name="knowledge_page_status_unsupported">Format is not supported for Knowledge indexing</string>
+  <string name="knowledge_page_global_source">Global knowledge source</string>
+  <string name="knowledge_page_workspace_source">Workspace knowledge source</string>
+  <string name="knowledge_page_chat_source">Chat attachment (conversation-only)</string>
+  <string name="knowledge_page_delete_title">Delete knowledge source?</string>
+  <string name="knowledge_page_delete_message">Delete the indexed content for %1$s? The original file will not be deleted.</string>
+  <string name="knowledge_page_delete_action">Delete knowledge source</string>
+  <string name="knowledge_page_delete_success">Knowledge source deleted</string>
+  <string name="knowledge_page_delete_failed">Could not delete knowledge source. Please try again.</string>
+  <string name="knowledge_page_reindex_action">Re-index</string>
+  <string name="knowledge_page_reindexing">Indexing…</string>
+  <string name="knowledge_page_reindex_success">Knowledge source re-indexed</string>
+  <string name="knowledge_page_reindex_failed">Could not re-index source. Check that the original file still exists.</string>
+  <string name="workspace_editor_saved">File saved</string>
+  <string name="workspace_editor_saved_indexed">File saved and AI index updated</string>
+  <string name="workspace_editor_saved_index_failed">File saved, but AI indexing failed. Re-index the file from Workspace.</string>
+
 </resources>

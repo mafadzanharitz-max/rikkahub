@@ -1,6 +1,5 @@
 package me.rerere.rikkahub.data.db.fts
 
-import android.util.Log
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.Dispatchers
@@ -9,6 +8,7 @@ import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.model.Conversation
+import me.rerere.rikkahub.utils.replaceLoneSurrogates
 import java.time.Instant
 
 data class MessageSearchResult(
@@ -20,13 +20,22 @@ data class MessageSearchResult(
     val snippet: String,
 )
 
+interface ConversationMessageIndexer {
+    suspend fun indexConversation(conversation: Conversation)
+    suspend fun deleteConversation(conversationId: String)
+    suspend fun deleteAll()
+    suspend fun search(
+        keyword: String,
+        sort: MessageSearchSort = MessageSearchSort.RELEVANCE,
+        assistantIds: Collection<String>? = null,
+    ): List<MessageSearchResult>
+}
+
 enum class MessageSearchSort(val orderBy: String) {
     RELEVANCE("message_fts.rank, conversation.update_at DESC"),
     NEWEST_FIRST("conversation.update_at DESC, message_fts.rank"),
     OLDEST_FIRST("conversation.update_at ASC, message_fts.rank"),
 }
-
-private const val TAG = "MessageFtsManager"
 
 /**
  * 建立消息索引用到的表，每次打开数据库时调用。
@@ -68,7 +77,7 @@ internal fun createMessageFtsTables(db: SupportSQLiteDatabase) {
 
 private class IndexedMessage(val rowid: Long, val nodeId: String, val text: String)
 
-class MessageFtsManager(private val database: AppDatabase) {
+class MessageFtsManager(private val database: AppDatabase) : ConversationMessageIndexer {
 
     private val db get() = database.openHelper.writableDatabase
 
@@ -76,7 +85,7 @@ class MessageFtsManager(private val database: AppDatabase) {
      * 增量更新会话的索引：只重写新增或内容变了的消息，删掉已不存在的消息。
      * 每次保存会话都会调用，长会话里大部分消息没变，不必整份删掉重新分词。
      */
-    suspend fun indexConversation(conversation: Conversation) = database.withTransaction {
+    override suspend fun indexConversation(conversation: Conversation) = database.withTransaction {
         val conversationId = conversation.id.toString()
         val indexed = HashMap<String, IndexedMessage>()
         val stale = mutableListOf<Long>()
@@ -119,7 +128,7 @@ class MessageFtsManager(private val database: AppDatabase) {
         }
     }
 
-    suspend fun deleteConversation(conversationId: String) = database.withTransaction {
+    override suspend fun deleteConversation(conversationId: String) = database.withTransaction {
         db.execSQL(
             "DELETE FROM message_fts WHERE rowid IN (SELECT fts_rowid FROM message_fts_rowid WHERE conversation_id = ?)",
             arrayOf(conversationId)
@@ -127,16 +136,16 @@ class MessageFtsManager(private val database: AppDatabase) {
         db.execSQL("DELETE FROM message_fts_rowid WHERE conversation_id = ?", arrayOf(conversationId))
     }
 
-    suspend fun deleteAll() = database.withTransaction {
+    override suspend fun deleteAll() = database.withTransaction {
         db.execSQL("DELETE FROM message_fts")
         db.execSQL("DELETE FROM message_fts_rowid")
     }
 
-    suspend fun search(
+    override suspend fun search(
         keyword: String,
-        sort: MessageSearchSort = MessageSearchSort.RELEVANCE,
+        sort: MessageSearchSort,
         // 只搜这些助手的对话，null 表示不限
-        assistantIds: Collection<String>? = null,
+        assistantIds: Collection<String>?,
     ): List<MessageSearchResult> = withContext(Dispatchers.IO) {
         val results = mutableListOf<MessageSearchResult>()
         if (assistantIds != null && assistantIds.isEmpty()) return@withContext results
@@ -161,7 +170,6 @@ class MessageFtsManager(private val database: AppDatabase) {
             """.trimIndent(),
             arrayOf(matchQuery, *assistantIds.orEmpty().toTypedArray())
         )
-        Log.i(TAG, "search: $keyword")
         cursor.use {
             while (it.moveToNext()) {
                 results.add(
@@ -199,14 +207,29 @@ private const val CJK_NEAR_SLACK = 2
  * 效果接近按词匹配，又不需要 jieba 词典。
  * 没有可搜索的内容时返回 null。
  */
-internal fun buildFtsMatchQuery(keyword: String, asciiQuery: (String) -> String): String? {
-    val terms = QUERY_RUN.findAll(keyword).mapNotNull { match ->
+internal fun buildFtsMatchQuery(keyword: String, asciiQuery: (String) -> String): String? =
+    buildFtsTerms(keyword, asciiQuery)
+        .takeIf { it.isNotEmpty() }
+        ?.joinToString(" AND ")
+
+/**
+ * Broader lexical fallback for natural-language questions.
+ *
+ * Knowledge search tries the strict query first and uses this OR query only
+ * when strict retrieval returns no rows. This prevents unmatched filler words
+ * from hiding chunks that contain useful query terms.
+ */
+internal fun buildFtsFallbackMatchQuery(keyword: String, asciiQuery: (String) -> String): String? =
+    buildFtsTerms(keyword, asciiQuery)
+        .takeIf { it.isNotEmpty() }
+        ?.joinToString(" OR ") { "($it)" }
+
+private fun buildFtsTerms(keyword: String, asciiQuery: (String) -> String): List<String> =
+    QUERY_RUN.findAll(keyword).mapNotNull { match ->
         val text = match.value
         val term = if (text.first().isAsciiLetterOrDigit()) asciiQuery(text) else nearQuery(text)
         term.takeIf { it.isNotBlank() }
     }.toList()
-    return terms.takeIf { it.isNotEmpty() }?.joinToString(" AND ")
-}
 
 private fun nearQuery(text: String): String {
     val chars = text.codePoints().toArray().map { "\"${String(Character.toChars(it)).replace("\"", "\"\"")}\"" }
@@ -220,3 +243,4 @@ private fun UIMessage.extractFtsText(): String =
     parts.filterIsInstance<UIMessagePart.Text>()
         .joinToString("\n") { it.text }
         .take(10_000)
+        .replaceLoneSurrogates()

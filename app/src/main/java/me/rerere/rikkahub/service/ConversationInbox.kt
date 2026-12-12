@@ -51,16 +51,27 @@ sealed interface InboxTurn {
     data object Notices : InboxTurn
 }
 
+internal fun unreferencedAttachmentUrls(
+    candidates: Set<String>,
+    conversations: List<Conversation>,
+    pendingMessages: List<QueuedMessage>,
+): Set<String> {
+    val retainedUrls = conversations
+        .flatMap { conversation -> conversation.messageNodes.flatMap { node -> node.messages } }
+        .flatMap { message -> message.parts }
+        .localFileUrls() + pendingMessages.flatMap { it.parts }.localFileUrls()
+    return candidates - retainedUrls
+}
+
 internal fun unreferencedQueuedAttachmentUrls(
     previous: QueuedMessage,
     conversations: List<Conversation>,
     pendingMessages: List<QueuedMessage>,
-): Set<String> {
-    val retainedParts = conversations.flatMap { conversation ->
-        conversation.messageNodes.flatMap { node -> node.messages.flatMap { it.parts } }
-    } + pendingMessages.flatMap { it.parts }
-    return previous.parts.localFileUrls() - retainedParts.localFileUrls()
-}
+): Set<String> = unreferencedAttachmentUrls(
+    candidates = previous.parts.localFileUrls(),
+    conversations = conversations,
+    pendingMessages = pendingMessages,
+)
 
 /** Pending input is kept outside conversation history until dispatched. */
 class MessageQueuePausedException : IllegalStateException()
@@ -114,13 +125,15 @@ class ConversationInbox {
     /**
      * 取出下一轮：先发用户输入，只剩通知时单独开一轮。
      * 正在编辑的队首挡住后面的用户输入，但不挡通知。
+     * [onMessageDispatched] 在队列移除消息之前调用，供调用方原子转移附件引用。
      */
     @Synchronized
-    fun takeNext(): InboxTurn? {
+    fun takeNext(onMessageDispatched: (QueuedMessage) -> Unit = {}): InboxTurn? {
         val current = state.value
         if (current.paused) return null
         val head = current.messages.firstOrNull()
         if (head != null && !head.isEditing) {
+            onMessageDispatched(head)
             mutableState.value = current.copy(items = current.items.filterNot { it.id == head.id })
             return InboxTurn.Message(head)
         }

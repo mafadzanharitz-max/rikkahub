@@ -2,6 +2,7 @@ package me.rerere.workspace
 
 import java.io.File
 import java.util.UUID
+import kotlin.concurrent.thread
 
 data class WorkspaceBindMount(
     val source: File,
@@ -26,16 +27,21 @@ class ProotShellRunner(
                 stderr = reason,
             )
         }
-        val pidFile = File(context.linuxDir, "${EXEC_DIR.trimStart('/')}/${UUID.randomUUID()}.pid")
+        val id = UUID.randomUUID().toString()
+        val pidFile = File(context.linuxDir, "${EXEC_DIR.trimStart('/')}/$id.pid")
+        val prootPidFile = File(context.tempDir, "rikkahub-proot-$id.pid")
         pidFile.parentFile?.mkdirs()
-        val process = processBuilder(context, buildCommand(context, TRACKED_SCRIPT, "$EXEC_DIR/${pidFile.name}"))
+        prootPidFile.parentFile?.mkdirs()
+        val process = processBuilder(context, buildCommand(context, TRACKED_SCRIPT, "$EXEC_DIR/$id.pid"), prootPidFile)
             .redirectErrorStream(false)
             .start()
         return try {
             // 超时或取消时直接结束, 不留宽限期: 调用方已经不再等这条命令
-            process.readResult(context.timeoutMillis, context.stdin) { terminateProot(this, pidFile) }
+            process.readResult(context.timeoutMillis, context.stdin) {
+                terminateProot(this, pidFile, prootPidFile)
+            }
         } finally {
-            pidFile.delete()
+            cleanupPidFilesAfterExit(process, pidFile, prootPidFile)
         }
     }
 
@@ -45,12 +51,13 @@ class ProotShellRunner(
         val dir = File(context.linuxDir, BACKGROUND_DIR.trimStart('/')).apply { mkdirs() }
         val logFile = File(dir, "$id.log")
         val pidFile = File(dir, "$id.pid")
-        val process = processBuilder(context, buildCommand(context, TRACKED_SCRIPT, "$BACKGROUND_DIR/$id.pid"))
+        val prootPidFile = File(context.tempDir, "rikkahub-proot-$id.pid").apply { parentFile?.mkdirs() }
+        val process = processBuilder(context, buildCommand(context, TRACKED_SCRIPT, "$BACKGROUND_DIR/$id.pid"), prootPidFile)
             .redirectErrorStream(true)
             .redirectOutput(logFile)
             .redirectInput(File("/dev/null"))
             .start()
-        return ProotBackgroundCommand(process, logFile, "$BACKGROUND_DIR/$id.log", pidFile)
+        return ProotBackgroundCommand(process, logFile, "$BACKGROUND_DIR/$id.log", pidFile, prootPidFile)
     }
 
     private fun unavailableReason(context: WorkspaceShellContext): String? = when {
@@ -62,10 +69,21 @@ class ProotShellRunner(
         else -> null
     }
 
-    private fun processBuilder(context: WorkspaceShellContext, command: List<String>): ProcessBuilder {
+    private fun processBuilder(
+        context: WorkspaceShellContext,
+        command: List<String>,
+        prootPidFile: File,
+    ): ProcessBuilder {
         context.tempDir.mkdirs()
         patcher.patch(context.linuxDir)
-        return ProcessBuilder(command)
+        // Record the host PID before exec replaces this shell with PRoot. Unlike the
+        // guest PID file, this cannot be skipped by a RootFS startup failure.
+        val launcher = listOf(
+            "/system/bin/sh", "-c",
+            "printf '%s\\n' \"\$\$\" > \"\$1\" || exit 125; shift; exec \"\$@\"",
+            "rikkahub-proot", prootPidFile.absolutePath,
+        ) + command
+        return ProcessBuilder(launcher)
             .directory(context.filesDir)
             .apply {
                 if (context.shellCompatibilityMode) {
@@ -202,5 +220,17 @@ class ProotShellRunner(
             "LANG=C.UTF-8",
             "LC_ALL=C.UTF-8",
         )
+    }
+}
+
+/** Keep the host PID marker until a process that resisted termination actually exits. */
+private fun cleanupPidFilesAfterExit(process: Process, vararg files: File) {
+    if (!process.isAlive) {
+        files.forEach { it.delete() }
+        return
+    }
+    thread(name = "proot-pid-cleanup", isDaemon = true) {
+        runCatching { process.waitFor() }
+        files.forEach { it.delete() }
     }
 }

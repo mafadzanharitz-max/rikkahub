@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UIMessagePartTest {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
     @Test
     fun `server tool round trip preserves provider payload`() {
@@ -39,6 +39,26 @@ class UIMessagePartTest {
         assertEquals("completed", encodedObject["status"]?.jsonPrimitive?.content)
         assertEquals(part, restored)
         assertTrue(restored.isFinished)
+    }
+
+    @Test
+    fun `legacy video and audio parts decode without MIME metadata`() {
+        val video = json.decodeFromString<UIMessagePart>("""{"type":"video","url":"file:///clip.mp4"}""")
+            as UIMessagePart.Video
+        val audio = json.decodeFromString<UIMessagePart>("""{"type":"audio","url":"file:///voice.mp3"}""")
+            as UIMessagePart.Audio
+
+        assertEquals("video/mp4", video.mime)
+        assertEquals("audio/mp3", audio.mime)
+    }
+
+    @Test
+    fun `video and audio MIME metadata round trips`() {
+        val video: UIMessagePart = UIMessagePart.Video("file:///clip.webm", mime = "video/webm")
+        val audio: UIMessagePart = UIMessagePart.Audio("file:///voice.wav", mime = "audio/wav")
+
+        assertEquals(video, json.decodeFromString<UIMessagePart>(json.encodeToString(video)))
+        assertEquals(audio, json.decodeFromString<UIMessagePart>(json.encodeToString(audio)))
     }
 
     @Test

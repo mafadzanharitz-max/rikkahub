@@ -20,13 +20,24 @@ private data class ParagraphProperties(
 object DocxParser {
     fun parse(file: File): String {
         return try {
+            requireDocumentFileSize(file.length(), MAX_ARCHIVE_INPUT_BYTES)
             file.inputStream().use { fileInputStream ->
                 ZipInputStream(fileInputStream).use { zipStream ->
+                    val budget = DocumentReadBudget(MAX_DOCUMENT_EXPANDED_BYTES)
+                    val textBudget = DocumentTextBudget(MAX_DOCUMENT_TEXT_CHARS)
+                    val boundedStream = BudgetInputStream(zipStream, budget)
+                    var entryCount = 0
                     var entry = zipStream.nextEntry
                     while (entry != null) {
-                        if (entry.name == "word/document.xml") {
-                            return parseDocumentXml(zipStream)
+                        entryCount++
+                        require(entryCount <= MAX_DOCUMENT_ARCHIVE_ENTRIES) {
+                            "DOCX contains too many archive entries"
                         }
+                        if (entry.name == "word/document.xml") {
+                            return parseDocumentXml(boundedStream, textBudget)
+                        }
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        while (boundedStream.read(buffer) != -1) Unit
                         entry = zipStream.nextEntry
                     }
                     "Unable to find document content in DOCX file"
@@ -37,17 +48,17 @@ object DocxParser {
         }
     }
 
-    private fun parseDocumentXml(inputStream: InputStream): String {
+    private fun parseDocumentXml(inputStream: InputStream, textBudget: DocumentTextBudget): String {
         return try {
             val factory = XmlPullParserFactory.newInstance()
             factory.isNamespaceAware = true
             val parser = factory.newPullParser()
             parser.setInput(inputStream, "UTF-8")
 
-            val result = StringBuilder()
+            val result = BoundedTextBuilder(budget = textBudget)
             var inBody = false
 
-            while (parser.eventType != XmlPullParser.END_DOCUMENT) {
+            while (parser.eventType != XmlPullParser.END_DOCUMENT && !textBudget.isExhausted) {
                 when (parser.eventType) {
                     XmlPullParser.START_TAG -> {
                         when (parser.name) {
@@ -69,9 +80,9 @@ object DocxParser {
         }
     }
 
-    private fun processParagraph(parser: XmlPullParser, result: StringBuilder) {
+    private fun processParagraph(parser: XmlPullParser, result: BoundedTextBuilder) {
         val paragraphStartDepth = parser.depth
-        val paragraphContent = StringBuilder()
+        val paragraphContent = BoundedTextBuilder()
         var listInfo: ListInfo? = null
         var headingLevel = 0
 
@@ -114,7 +125,7 @@ object DocxParser {
         }
     }
 
-    private fun extractRunText(parser: XmlPullParser, result: StringBuilder) {
+    private fun extractRunText(parser: XmlPullParser, result: BoundedTextBuilder) {
         val runStartDepth = parser.depth
         var isBold = false
         var isItalic = false
@@ -179,7 +190,7 @@ object DocxParser {
         return Pair(isBold, isItalic)
     }
 
-    private fun processTable(parser: XmlPullParser, result: StringBuilder) {
+    private fun processTable(parser: XmlPullParser, result: BoundedTextBuilder) {
         val tableStartDepth = parser.depth
         val rows = mutableListOf<List<String>>()
 
@@ -252,7 +263,7 @@ object DocxParser {
 
     private fun extractCellText(parser: XmlPullParser): String {
         val cellStartDepth = parser.depth
-        val result = StringBuilder()
+        val result = BoundedTextBuilder()
 
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
             when (parser.eventType) {
@@ -280,7 +291,7 @@ object DocxParser {
 
     private fun extractCellParagraphText(parser: XmlPullParser): String {
         val paragraphStartDepth = parser.depth
-        val result = StringBuilder()
+        val result = BoundedTextBuilder()
 
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
             when (parser.eventType) {

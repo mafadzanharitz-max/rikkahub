@@ -20,6 +20,22 @@ class FtsMatchQueryTest {
     }
 
     @Test
+    fun `builds an OR fallback for natural language queries`() {
+        assertEquals(
+            "(<who>) OR (<is>) OR (<responsible>)",
+            buildFtsFallbackMatchQuery("who is responsible") { "<$it>" },
+        )
+    }
+
+    @Test
+    fun `fallback preserves grouped CJK proximity expressions`() {
+        assertEquals(
+            "(NEAR(\"档\" \"案\", 2)) OR (<recovery>)",
+            buildFtsFallbackMatchQuery("档案 recovery") { "<$it>" },
+        )
+    }
+
+    @Test
     fun `escapes quotes and keeps surrogate pairs whole`() {
         assertEquals("NEAR(\"引\" \"\"\"\", 2)", build("引\""))
         assertEquals("NEAR(\"😀\" \"好\", 2)", build("😀好"))
@@ -29,5 +45,6 @@ class FtsMatchQueryTest {
     fun `returns null for blank keywords`() {
         assertNull(build("   "))
         assertNull(buildFtsMatchQuery("abc") { "" })
+        assertNull(buildFtsFallbackMatchQuery("abc") { "" })
     }
 }

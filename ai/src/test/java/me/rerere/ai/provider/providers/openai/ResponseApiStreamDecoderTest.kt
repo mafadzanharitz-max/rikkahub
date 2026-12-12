@@ -297,6 +297,233 @@ class ResponseApiStreamDecoderTest {
     }
 
     @Test
+    fun `streaming response should preserve url citations`() {
+        val decoder = ResponseApiStreamDecoder()
+        val chunks = buildList {
+            addAll(decoder.decode(buildJsonObject {
+                put("type", "response.output_text.delta")
+                put("item_id", "msg_1")
+                put("content_index", 0)
+                put("delta", "Read the documentation.")
+            }))
+            addAll(decoder.decode(buildJsonObject {
+                put("type", "response.output_text.annotation.added")
+                put("item_id", "msg_1")
+                put("output_index", 0)
+                put("content_index", 0)
+                put("annotation_index", 0)
+                put("annotation", buildJsonObject {
+                    put("type", "url_citation")
+                    put("url", "https://example.com/docs")
+                    put("title", "Example documentation")
+                    put("start_index", 5)
+                    put("end_index", 16)
+                })
+            }))
+            addAll(decoder.decode(buildJsonObject {
+                put("type", "response.output_text.done")
+                put("item_id", "msg_1")
+                put("content_index", 0)
+            }))
+        }
+
+        val handler = StreamChunkHandler(Model(modelId = "test-model"))
+        val message = chunks.fold(listOf(UIMessage.user("hello"))) { messages, chunk ->
+            handler.handle(messages, chunk)
+        }.last()
+
+        assertEquals("Read the documentation.", message.toText())
+        assertEquals(
+            listOf(me.rerere.ai.ui.UIMessageAnnotation.UrlCitation(
+                title = "Example documentation",
+                url = "https://example.com/docs",
+                startIndex = 5,
+                endIndex = 16,
+                sourcePartId = "msg_1:text:0",
+            )),
+            message.annotations,
+        )
+    }
+
+    @Test
+    fun `streaming citations retain text part identity across interrupted segments`() {
+        val decoder = ResponseApiStreamDecoder()
+        val chunks = buildList {
+            addAll(decoder.decode(buildJsonObject {
+                put("type", "response.output_text.delta")
+                put("item_id", "msg_identity")
+                put("content_index", 0)
+                put("delta", "Read ")
+            }))
+            addAll(decoder.decode(buildJsonObject {
+                put("type", "response.reasoning_summary_text.delta")
+                put("item_id", "rs_identity")
+                put("summary_index", 0)
+                put("delta", "Searching")
+            }))
+            addAll(decoder.decode(buildJsonObject {
+                put("type", "response.output_text.delta")
+                put("item_id", "msg_identity")
+                put("content_index", 0)
+                put("delta", "the docs")
+            }))
+            addAll(decoder.decode(buildJsonObject {
+                put("type", "response.output_text.annotation.added")
+                put("item_id", "msg_identity")
+                put("output_index", 0)
+                put("content_index", 0)
+                put("annotation_index", 0)
+                put("annotation", buildJsonObject {
+                    put("type", "url_citation")
+                    put("url", "https://example.com/docs")
+                    put("title", "Docs")
+                    put("start_index", 5)
+                    put("end_index", 12)
+                })
+            }))
+        }
+
+        val handler = StreamChunkHandler(Model(modelId = "test-model"))
+        val message = chunks.fold(listOf(UIMessage.user("hello"))) { messages, chunk ->
+            handler.handle(messages, chunk)
+        }.last()
+        val textParts = message.parts.filterIsInstance<UIMessagePart.Text>()
+        val citation = message.annotations.single() as me.rerere.ai.ui.UIMessageAnnotation.UrlCitation
+
+        assertEquals(listOf("Read ", "the docs"), textParts.map { it.text })
+        assertEquals(listOf("msg_identity:text:0", "msg_identity:text:0"), textParts.map { it.sourcePartId })
+        assertEquals("msg_identity:text:0", citation.sourcePartId)
+    }
+
+    @Test
+    fun `non streaming response maps citations to their output text parts`() {
+        val result = api.parseResponseOutput(buildJsonObject {
+            put("id", "resp_identity")
+            put("model", "test-model")
+            put("status", "completed")
+            put("output", buildJsonArray {
+                add(buildJsonObject {
+                    put("type", "message")
+                    put("id", "msg_identity")
+                    put("content", buildJsonArray {
+                        listOf("First", "Second").forEachIndexed { index, value ->
+                            add(buildJsonObject {
+                                put("type", "output_text")
+                                put("text", value)
+                                put("annotations", buildJsonArray {
+                                    add(buildJsonObject {
+                                        put("type", "url_citation")
+                                        put("url", "https://example.com/$index")
+                                        put("title", "Source $index")
+                                        put("start_index", 0)
+                                        put("end_index", value.lastIndex)
+                                    })
+                                })
+                            })
+                        }
+                    })
+                })
+            })
+        })
+
+        val textParts = result.message.parts.filterIsInstance<UIMessagePart.Text>()
+        val citations = result.message.annotations
+            .filterIsInstance<me.rerere.ai.ui.UIMessageAnnotation.UrlCitation>()
+
+        assertEquals(listOf("First", "Second"), textParts.map { it.text })
+        assertEquals(listOf("msg_identity:text:0", "msg_identity:text:1"), textParts.map { it.sourcePartId })
+        assertEquals(listOf("msg_identity:text:0", "msg_identity:text:1"), citations.map { it.sourcePartId })
+    }
+
+    @Test
+    fun `non streaming response without output item id leaves citation source identity unset`() {
+        val result = api.parseResponseOutput(buildJsonObject {
+            put("id", "resp_without_item_id")
+            put("model", "test-model")
+            put("status", "completed")
+            put("output", buildJsonArray {
+                add(buildJsonObject {
+                    put("type", "message")
+                    put("content", buildJsonArray {
+                        add(buildJsonObject {
+                            put("type", "output_text")
+                            put("text", "Read the docs")
+                            put("annotations", buildJsonArray {
+                                add(buildJsonObject {
+                                    put("type", "url_citation")
+                                    put("url", "https://example.com/docs")
+                                    put("title", "Docs")
+                                    put("start_index", 0)
+                                    put("end_index", 3)
+                                })
+                            })
+                        })
+                    })
+                })
+            })
+        })
+
+        val text = result.message.parts.filterIsInstance<UIMessagePart.Text>().single()
+        val citation = result.message.annotations
+            .filterIsInstance<me.rerere.ai.ui.UIMessageAnnotation.UrlCitation>().single()
+
+        assertEquals("Read the docs", text.text)
+        assertEquals(null, text.sourcePartId)
+        assertEquals("Docs", citation.title)
+        assertEquals("https://example.com/docs", citation.url)
+        assertEquals(null, citation.sourcePartId)
+    }
+
+    @Test
+    fun `non streaming response should preserve url citations and ignore unsupported annotations`() {
+        val result = api.parseResponseOutput(buildJsonObject {
+            put("id", "resp_citations")
+            put("model", "test-model")
+            put("status", "completed")
+            put("output", buildJsonArray {
+                add(buildJsonObject {
+                    put("type", "message")
+                    put("id", "msg_citations")
+                    put("role", "assistant")
+                    put("content", buildJsonArray {
+                        add(buildJsonObject {
+                            put("type", "output_text")
+                            put("text", "Read the documentation.")
+                            put("annotations", buildJsonArray {
+                                add(buildJsonObject {
+                                    put("type", "url_citation")
+                                    put("url", "https://example.com/docs")
+                                    put("title", "Example documentation")
+                                    put("start_index", 5)
+                                    put("end_index", 16)
+                                })
+                                add(buildJsonObject {
+                                    put("type", "file_citation")
+                                    put("file_citation", buildJsonObject {
+                                        put("file_id", "file_123")
+                                    })
+                                })
+                            })
+                        })
+                    })
+                })
+            })
+        })
+
+        assertEquals("Read the documentation.", result.message.toText())
+        assertEquals(
+            listOf(me.rerere.ai.ui.UIMessageAnnotation.UrlCitation(
+                title = "Example documentation",
+                url = "https://example.com/docs",
+                startIndex = 5,
+                endIndex = 16,
+                sourcePartId = "msg_citations:text:0",
+            )),
+            result.message.annotations,
+        )
+    }
+
+    @Test
     fun `non streaming response should parse web search without synthetic output`() {
         val result = api.parseResponseOutput(buildJsonObject {
             put("id", "resp_1")
