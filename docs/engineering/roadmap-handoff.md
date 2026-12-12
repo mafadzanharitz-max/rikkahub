@@ -84,7 +84,7 @@ Verified source evidence on the same official branch (application source has not
 - The Android instrumentation migration tests found in the source tree cover migrations 11→12, 30→31 and 32→33. No dedicated instrumentation test for Knowledge migrations 35→36 / 36→37 or actual ARMv7 Requery FTS5 runtime was found in the inspected tree. This is an evidence gap, not proof the migration/runtime is broken.
 - `SearchTools.kt` exposes `search_web` and `scrape_web`. Multi-search is used only when enabled and at least two explicitly selected providers exist. The tool description prescribes citation markers and instructs the model to inspect title, URL, publication date and content; `MultiSearchEngine` aggregates provider names in result sources and combines highlights. End-to-end citation rendering, provenance integrity and UI navigation still require audit.
 - `SearchVM` is the local conversation-message search screen (scope by current/all assistants, relevance/date sort, debounced query, index rebuild); this is distinct from external web-search routing.
-- No app source code was modified and no CI workflow was triggered during this audit. No Android runtime, rollback, or device test is claimed.
+- No application source code was modified and no CI workflow was triggered during this audit. No Android runtime, rollback, or device test is claimed.
 
 ### Knowledge / Search audit decisions
 
@@ -97,7 +97,7 @@ Verified source evidence on the same official branch (application source has not
 
 ## 2026-12-04 continuation — MCP authorization / tools / Workflow-A2A inventory
 
-Verified against the current official branch HEAD `317696b3ee54a5f3b916d242d9e5819149e0504e`. Repository tree: 2,287 entries, not truncated. `AGENTS.md` and `docs/engineering/skill.md` were re-read.
+Verified against the current official branch HEAD `317696b3ee54a5f3b916d242d9e5819149e0504e`. Repository tree: 2,287 entries, not truncated. `AGENTS.md` and `docs/engineering/skill.md` v1.1 were re-read.
 
 ### MCP security and lifecycle
 
@@ -151,6 +151,7 @@ Verified source evidence:
 ### High-priority verification gate
 
 The checked-in `app/build.gradle.kts` ABI filters are inconsistent with the ARMv7 mandate. This is not a cosmetic finding. Before the next Release build or any source implementation:
+
 1. Read the full `.github/workflows/armv7a-ci.yml` and every invoked patch/build/validation script.
 2. Determine exactly where `armeabi-v7a` is injected and whether both APK split and native dependency packaging include it.
 3. Inspect the final Release APK's ZIP ABI directories and every native ELF header, machine type, and minimum Android API requirement.
@@ -164,14 +165,15 @@ No application source code was modified and no workflow was triggered during thi
 
 The earlier ABI discrepancy is resolved by tracing the full workflow and the exact pinned overlay source; it is **not currently classified as a build-configuration defect**.
 
-- The checked-in `app/build.gradle.kts` is upstream configuration and declares `arm64-v8a` / `x86_64`. The workflow intentionally fetches overlay repository commit `70b7cae6f8c5200bc6af7337a9c83b991bdc1f14`, then runs its pinned `apply-overlay.py`.
+- The checked-in `app/build.gradle.kts` is upstream configuration and declares `arm64-v8a` / `x86_64`. The workflow intentionally applies the vendored overlay snapshot `70b7cae6f8c5200bc6af7337a9c83b991bdc1f14`, then runs its pinned `apply-overlay.py`.
 - That script appends `apply(from = rootProject.file("fork/armv7.gradle"))` to app Gradle configuration and `apply(from = rootProject.file("fork/armv7-libraries.gradle"))` to root Gradle configuration.
 - The exact pinned `fork/armv7.gradle` clears app ABI filters, sets only `armeabi-v7a`, and disables ABI splits. `fork/armv7-libraries.gradle` applies the same ABI to Android library subprojects.
 - The workflow then builds the ARMv7 native components into `app/src/main/jniLibs/armeabi-v7a` and `workspace/src/main/jniLibs/armeabi-v7a`.
 - The Release APK validation rejects every native library path outside `lib/armeabi-v7a/`, requires the expected native library set, and runs `verify-armv7-elf.py` to check ELF32 little-endian, ARM machine, ARMv7 CPU architecture and required exported symbols.
-- The CI mutates a runner-local copy of `fork/config.json` to NDK `28.2.13676358` before applying/building the overlay, aligning with the pinned sqlite-android toolchain. The external overlay's committed default config alone is not the effective workflow value.
+- The CI mutates a runner-local copy of `fork/config.json` to NDK `28.2.13676358` before applying/building the overlay, aligning with the pinned sqlite-android toolchain. The vendored overlay's committed default config is the effective workflow value.
 - Therefore the prior note that the checked-in Gradle ABI mismatch was a high-priority unresolved gate is superseded: the workflow has a deterministic, pinned ARMv7 overlay and strict final APK ABI validation. Actual validation still depends on a successful workflow for the exact source commit under review; source inspection alone does not certify a new artifact.
 - The CI's current release signing check also verifies APK v2 and the permanent certificate SHA-256. No signing configuration or secret was modified during this audit.
+
 
 ## 2026-12-04 continuation — SQLite extension-loading hardening (implemented; runtime test pending)
 
@@ -187,7 +189,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - The vendored Gradle module is scoped to `armeabi-v7a`; the app now depends on the local module instead of the JitPack artifact. The SQLite amalgamation remains version 3.50.4, matching the pinned upstream build.
 - JNI extension loading now uses `sqlite3_db_config(SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION, 1)`, invokes `sqlite3_load_extension()`, then disables the C API loading option. SQL `load_extension()` is not intentionally exposed.
 - The native error pointer is initialized and error formatting falls back to `sqlite3_errmsg()` when no allocated extension error string exists.
-- Added `SQLiteExtensionSecurityTest` to exercise loading the configured `libsimple.so`, FTS5 tokenizer `simple`, and rejection of SQL `load_extension(?)`.
+- Added `SQLiteExtensionSecurityTest` to exercise loading the configured `libsimple.so`, FTS5 tokenizer `simple`, and rejection of SQL `load_extension(?)`.`
 - Added a Python source guard `scripts/ci/test_sqlite_extension_security.py`.
 - Follow-up workflow-only commit `781f2b933131a2a8f1a101e6cfe43c10b4b221be` adds compilation of the Android instrumentation test source to the existing CI Gradle test command. No app Debug APK packaging task was added.
 
@@ -219,22 +221,26 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-07 continuation — emulator workflow diagnosis and Release run #414
 
 **Live branch verification**
+
 - Official branch: `hardening/rootfs-transactional-install`.
 - Current HEAD at the time this note was prepared: `36b1bcac6a76b807c8bdb2b0b13159b5823b29b5`.
 - The two latest commits change only `.github/workflows/armv7a-ci.yml`; no application source, package identity, ABI configuration, signing, or secrets were changed.
 
 **Confirmed #413 failure**
+
 - Workflow #413 / run ID `47766073949`, source commit `22b4227dceed61f18de9c2c394d4b8f513cbb3e5`, failed in the optional Knowledge reconciliation instrumentation step before Gradle instrumentation started.
-- The log reported `/usr/bin/sh: 1: Syntax error: end of file unexpected (expecting ")` after the emulator's ABI property was empty while ADB reported an offline device.
+- The log reported `/usr/bin/sh: 1: Syntax error: end of file unexpected (expecting \")` after the emulator's ABI property was empty while ADB reported an offline device.
 - The pinned `android-emulator-runner` parser handles script input line-by-line; the previous literal YAML block split a multi-line shell construct across invocations. The `case` statement was therefore not executed as one shell program.
 - This is a workflow script/ADB readiness failure, not evidence of an application source or ARMv7 Release build defect.
 
 **Workflow-only corrections**
+
 - Commit `4e89d9ce3d263726739ed2c1cdbc0efb2d26d311` changes the emulator script to a folded YAML scalar and adds bounded ADB device/boot readiness checks before ABI inspection. The shell control flow is separated by explicit semicolons so the runner receives one shell command.
 - Commit `36b1bcac6a76b807c8bdb2b0b13159b5823b29b5` keeps the emulator script in a single folded command and adds `.github/workflows/armv7a-ci.yml` to `push.paths-ignore`, preventing workflow-only edits from triggering another routine Release build.
 - These changes have been inspected in the live workflow file. The emulator script itself has not yet been exercised by a new manual-dispatch run; do not claim the instrumentation issue is runtime-verified fixed.
 
 **Release workflow #414**
+
 - Run ID: `47783379170`.
 - URL: https://github.com/mafadzanharitz-max/rikkahub/actions/runs/47783379170
 - Trigger: push from commit `4e89d9ce3d263726739ed2c1cdbc0efb2d26d311`. Application source matches the current branch; commit `36b1bcac` only adjusts workflow configuration and does not trigger another run because of the new path ignore.
@@ -243,24 +249,29 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Do not start another run while #414 is active. After completion, inspect the exact job result, artifact, ABI/ELF, package identity and permanent signer. If the Release gate passes, classify the APK using section 14 before requesting any device action.
 
 **Cost and verification policy**
+
 - No current GitHub billing amount was available from the repository Actions endpoints; do not infer remaining budget from workflow count or elapsed time.
 - Avoid a manual-dispatch run solely to repeat the same Release build. First assess whether instrumentation can be validated independently or attached to a future necessary integrated source-change run without unnecessary duplicate Release work.
 - The current instrumentation fix remains **implemented but not yet exercised**. Keep this distinction explicit until a manual-dispatch run actually reaches and completes the instrumentation step.
 
 **Next actions**
+
 1. Wait for #414 to finish; inspect failure logs or verify the Release artifact and signing/ELF outputs.
 2. Update this handoff with final run outcome and artifact/checksum only after evidence is available.
 3. Continue the whole-roadmap source audit from the existing 11-workstream inventory. Preserve the accepted/locked Phase 2 scope and avoid reopening it without a material regression.
 
+
 ## 2026-12-07 follow-up — Release run #414 completed
 
 **Live repository state**
+
 - Official branch: `hardening/rootfs-transactional-install`.
 - Current HEAD before this handoff update: `5bfdcfe515debbc3d87a6ff5c727a26ce21308b5`.
 - HEAD commit `5bfdcfe` updates only this handoff document; no app source, package identity, ABI, signing, or secrets were changed by it.
 - The workflow run checked out source commit `4e89d9ce3d263726739ed2c1cdbc0efb2d26d311`. Subsequent branch commits before current HEAD were workflow-only or documentation-only.
 
 **Release run #414 — final evidence**
+
 - Run ID: `47783379170`; conclusion: `success`; event: `push`.
 - Job `build-armv7a`, job ID `146507497622`: completed successfully.
 - Debug unit-test step completed successfully. The separate manual-only Knowledge reconciliation instrumentation step was skipped because this was a push event; the emulator workflow correction is therefore still not exercised by this run.
@@ -273,19 +284,23 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Run URL: https://github.com/mafadzanharitz-max/rikkahub/actions/runs/47783379170
 
 **Scope and limitations**
+
 - This establishes Release packaging, ARMv7 ELF validation, permanent signer verification, and successful CI test steps for source commit `4e89d9c`.
 - It does not establish physical-device installation/install-over, runtime behavior on Android API 27, or successful execution of the optional Knowledge instrumentation test.
 - Package/application ID was not independently extracted from the APK in this verification; do not claim it was checked by this follow-up.
 - Classification: **OPSIONAL** for device installation. No device action is required to continue the source audit; preserve the known device baseline.
 
 **Next actions**
+
 1. Do not rerun Release solely to repeat the successful #414 checks.
 2. Keep emulator/Knowledge instrumentation as **implemented but not runtime-verified** until a future justified run actually executes it.
 3. Continue one bounded workstream from the 11-track roadmap, with source/call-path inspection before any patch.
 
+
 ## 2026-12-07 continuation — instrumentation task coverage and CI cost correction
 
 **Verified source findings**
+
 - `SQLiteExtensionSecurityTest` is located in the Android library module `third_party/sqlite-android`, not in the app module.
 - The existing CI unit-test command only compiled `:sqlite-android:compileDebugAndroidTestJavaWithJavac`; this proves Java test-source compilation, not test execution.
 - The existing emulator command ran only `:app:connectedGithubDebugAndroidTest`. That task targets the app module and does not execute the separate library module's Android instrumentation test source set.
@@ -296,9 +311,11 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - SQLite's official documentation confirms that `SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION` enables/disables the C API independently of the SQL `load_extension()` function. The SQL function remains disabled when the option is set to 1. Sources: https://www.sqlite.org/c3ref/enable_load_extension.html and https://sqlite.org/c3ref/c_dbconfig_defensive.html.
 
 **Root cause**
+
 - The Android library instrumentation test was compiled but was not included in the emulator execution command. The existing workflow therefore could not claim runtime coverage of `SQLiteExtensionSecurityTest`, even if the app module's Knowledge instrumentation tests passed.
 
 **Workflow correction committed**
+
 - Commit: `3d4cc747813ce4f786134c9a246205a7a7dd28e0`.
 - File changed: `.github/workflows/armv7a-ci.yml` only.
 - The manual emulator step now executes `:sqlite-android:connectedDebugAndroidTest` and then `:app:connectedGithubDebugAndroidTest` sequentially on the same booted emulator.
@@ -308,18 +325,23 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No application source, dependency version, ABI, package identity, signing configuration, keystore, or secret was changed.
 
 **Remaining verification**
+
 - The updated manual-dispatch path has not yet been executed. Do not claim either instrumentation test passed or that the emulator script is runtime-verified.
 - No CI run was started for this workflow-only change to avoid a redundant Release build.
 - The vendored SQLite Gradle task downloads the fixed official SQLite 3.50.4 amalgamation URL over HTTPS, but the task does not currently verify a pinned archive digest. The official 3.50.4 release page publishes the SHA3-256 of `sqlite3.c`, not the archive digest. A trustworthy archive digest still needs independent verification before adding an integrity pin. Source: https://www2.sqlite.org/releaselog/3_50_4.html.
 - The SQLite extension-loading source guard remains a textual guard; the Android instrumentation test is the runtime check that is still pending.
 
 **Next bounded task**
+
 1. Independently establish the official SQLite 3.50.4 archive integrity value, or document a reproducible source-file verification strategy based on the official release's published `sqlite3.c` SHA3-256.
 2. Only after the integrity value is independently verified, add the narrow checksum gate and a regression test. Do not change SQLite version or native build flags as part of that task.
 3. Run the manual instrumentation-only dispatch when the next necessary CI window is approved; it now skips Release packaging and should execute both library and app instrumentation suites.
+
+
 ## 2026-12-07 continuation — global Knowledge revision atomicity
 
 **Verified root cause**
+
 - KnowledgeIngestionService.indexExternalText() handles manual text and remote text sources; importDocument() handles Android content-provider documents.
 - Before this correction, both paths persisted a new PENDING source through KnowledgeRepository.saveSource() before extraction/embedding completed.
 - saveSourceInTransaction() deletes the prior revision's FTS rows and chunks immediately when the content hash changes. If extraction or embedding then failed, markIndexingFailed() marked the source failed and deleted its FTS rows/chunks again.
@@ -327,6 +349,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - This is a source-level verified failure path. No claim is made about a user's device data having been affected.
 
 **Correction committed**
+
 - KnowledgeRepository.replaceGlobalIndexedContent() now validates the expected previous revision and atomically publishes source metadata, chunks and FTS rows only after extraction/embedding succeeds.
 - KnowledgeRepository.recordGlobalIndexFailure() records a new failed source, or annotates an existing source while preserving its previous status, content hash, chunks and FTS rows.
 - KnowledgeIngestionService no longer writes a premature PENDING row for global imports. Both remote/manual text and Android document imports use the atomic publish/failure methods.
@@ -335,6 +358,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Test commits: 514989294409a6160cb6abf39dccf9bf1d545599, bc38953a4a075bcc6def9d860bcdd2ff44036135, 14641eb9af95bf3af56af0d990fc42ae2a903824.
 
 **Verification and limits**
+
 - Live branch HEAD: 14641eb9af95bf3af56af0d990fc42ae2a903824.
 - Re-read the updated repository, ingestion and instrumentation test files. Confirmed both global import call paths use atomic publication and no longer call saveSource(source) before indexing.
 - Confirmed all six source/test commits above have zero push-triggered workflow runs.
@@ -343,6 +367,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Knowledge migration SQL is covered by the host SQLite script for 35→36→37→38, but Room/Requery migration behavior and FTS5 libsimple runtime on target hardware remain unverified.
 
 **Next bounded Knowledge checks**
+
 1. Continue source/call-path review of global source deletion, manual-file cleanup and reconciliation; verify there are no orphaned files or stale metadata paths.
 2. Review Knowledge retrieval/citation integration and semantic/FTS fallback behavior, including concurrency and lifecycle boundaries.
 3. Keep migration/runtime gaps explicit. Do not run the manual instrumentation workflow or any APK build merely to claim the trigger works; decide on a justified remote validation window after the remaining static audit.
@@ -351,14 +376,16 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-07 continuation — manual Knowledge file reconciliation and retrieval-scope audit
 
 **Verified manual-file failure path**
-- `KnowledgeVM.deleteSource()` first deletes the Knowledge database row and only then calls `KnowledgeIngestionService.deleteManualSourceFile()`.
+
+- KnowledgeVM.deleteSource() first deletes the Knowledge database row and only then calls KnowledgeIngestionService.deleteManualSourceFile().
 - The filesystem delete is outside the Room transaction. If the process stops after the row deletion but before the file deletion, the file under `filesDir/knowledge_manual/<UUID>.txt` is no longer referenced by any Knowledge source.
 - Startup reconciliation previously handled orphaned Chat attachments and Workspace sources/managed files, but did not enumerate or clean orphaned manual Knowledge files.
 - Manual import writes the file before publishing the source row. A crash in that interval can also leave a file with no source row. The new cleanup must therefore distinguish old orphan files from recent imports.
 
 **Correction committed**
-- `KnowledgeSourceDAO.getManualSourceUris()` returns all persisted `manual://` source URIs, including FAILED/PENDING records, so a failed-but-retained source file is not mistaken for an orphan.
-- `KnowledgeRepository.reconcile()` now performs a best-effort manual-file cleanup after the Room transaction completes.
+
+- KnowledgeSourceDAO.getManualSourceUris() returns all persisted `manual://` source URIs, including FAILED/PENDING records, so a failed-but-retained source file is not mistaken for an orphan.
+- KnowledgeRepository.reconcile() now performs a best-effort manual-file cleanup after the Room transaction completes.
 - Cleanup is restricted to direct `.txt` files whose basename matches the existing 36-character manual source ID format, whose canonical parent is exactly the canonical `filesDir/knowledge_manual` directory, and whose last-modified time is older than a 24-hour grace period.
 - Files referenced by any manual source row are retained regardless of source status. Recent unreferenced files are retained to avoid racing an import that has written its file but has not yet committed its source row.
 - Added an Android instrumentation regression case that checks deletion of an old unreferenced file while retaining an old file referenced by a FAILED source and a recent unreferenced file.
@@ -370,14 +397,16 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
   - Recent-file grace-period case: `ccbd226eb2fa0b310f0711964822a158db4b47ba`
 
 **Retrieval and citation audit**
-- `KnowledgeRepository.searchGuarded()` runs lexical FTS first, then semantic retrieval when a query embedding is available, and fuses both result sets using reciprocal-rank contributions.
-- When embedding is disabled or query embedding fails, `KnowledgeEmbeddingService.embedQuery()` returns `null`; the repository retains lexical FTS results. A provider failure therefore does not inherently disable FTS retrieval.
+
+- KnowledgeRepository.searchGuarded() runs lexical FTS first, then semantic retrieval when a query embedding is available, and fuses both result sets using reciprocal-rank contributions.
+- When embedding is disabled or query embedding fails, KnowledgeEmbeddingService.embedQuery() returns `null`; the repository retains lexical FTS results. A provider failure therefore does not inherently disable FTS retrieval.
 - Semantic candidate collection is deliberately bounded to the 1,500 most recently updated eligible chunks before cosine scoring. This is a recall/performance trade-off; older semantic-only matches can be outside the candidate window, while FTS remains available.
 - Retrieval scope is exactly the active Workspace plus the current conversation's own Chat attachments when a Workspace is selected; without an active Workspace, the global Knowledge scope replaces the Workspace scope. Other conversations' Chat sources are excluded.
 - The system prompt previously described only Workspace and Chat attachments, omitting the global-scope case. The wording now reflects the actual scope selection. The prompt still marks retrieved content as untrusted and includes source name, URI and page number where available, with a combined excerpt cap of 6,000 characters.
 - Prompt wording and its unit-test assertion were updated in commits `7da6ebdfbedf2191b10c21f64b5616608fa2bc17` and `727b2bd492bae80b80adea8537f71d71f86ab0ff`.
 
 **Verification and limits**
+
 - Live branch: `hardening/rootfs-transactional-install`.
 - Latest code commit at the time of this checkpoint: `727b2bd492bae80b80adea8537f71d71f86ab0ff`; the handoff update itself will create a documentation-only commit.
 - Re-read the changed DAO, repository, instrumentation test, ChatRequestFactory and prompt unit test from the live branch. Confirmed the cleanup query, 24-hour grace period, canonical directory guard, recent-file test, and corrected scope wording are present.
@@ -387,6 +416,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - The 24-hour grace period intentionally delays cleanup of interrupted recent imports. No file outside the canonical managed directory or with a non-matching basename is eligible.
 
 **Next bounded checks**
+
 1. Continue auditing source deletion and lifecycle callers for non-manual global sources, including content-provider URI permissions and stale source rows.
 2. Inspect FTS query construction, ranking/fallback behavior and source provenance under mixed global/Workspace/Chat results.
 3. Keep Room migration, FTS5 native runtime, and the pending Knowledge instrumentation suite classified as unverified until the justified manual instrumentation-only workflow is run. Do not run a Release APK build for this static/source change.
@@ -407,6 +437,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-07 continuation — imported-document URI lifecycle and FTS review
 
 **Imported-document lifecycle**
+
 - The Knowledge picker uses ActivityResultContracts.OpenDocument() and attempts takePersistableUriPermission(uri, FLAG_GRANT_READ_URI_PERMISSION) before import. The exception is intentionally swallowed by the current UI code.
 - KnowledgeIngestionService.importDocument() copies the selected document to a temporary cache file for extraction, but persists the original content:// URI as the source identifier. Re-indexing later reopens that provider URI.
 - If the persistable grant was not successfully taken, or the provider later revokes/moves/deletes the document, re-indexing can fail. The already-published chunks remain searchable because the global revision failure path preserves the prior indexed revision.
@@ -415,12 +446,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - **Decision:** do not add a permission-release patch yet. The repository-wide callsite inventory is incomplete, and persisted grants are app-level URI capabilities; releasing one without proving no other feature shares the same URI could break another consumer. GitHub code-search returned no matches for the relevant symbols, but that result is not sufficient proof of complete indexing. This remains an audit item, not a confirmed leak or completed fix.
 
 **Exploratory patch disposition**
+
 - A narrow helper to release the persisted read grant was briefly committed, then reverted after the ownership/callsite review showed the required safety evidence was missing.
 - Revert commits: 5c2ed28fe759198aa66b5fe8ba2987e05cf0a3d7 and e7e80ea9540029db941b78639d9360f42d52371f.
 - The follow-up formatting restoration commit is ad01d2ce753f6bbbd4c56ab423c5d01dca3a7c51. The final KnowledgeVM blob is restored to 43c42e9bd48da87fa6092a26431ea98ab1a80d42; the KnowledgeIngestionService blob is restored to 2b910ff92e3566e01dc55098b8940dfe6948d948.
 - The two revert commits and formatting-only commit have zero push-triggered workflow runs. No build, test, emulator, APK or device activity was started.
 
 **FTS/retrieval review**
+
 - The FTS query builder is implemented in app/src/main/java/me/rerere/rikkahub/data/db/fts/MessageFtsManager.kt, alongside the shared message FTS manager. It tokenizes ASCII runs through the SQLite simple_query() function and builds CJK/non-ASCII runs as quoted code-point terms joined by bounded NEAR expressions.
 - Knowledge search tries the strict AND query first; only if it returns no rows does it try the broader OR fallback. Both paths bind the generated match expression as a SQL parameter; source scope/status/owner checks remain in the SQL query.
 - Existing FtsMatchQueryTest covers CJK proximity, ASCII tokenization, OR fallback, grouped CJK terms, quote escaping, surrogate pairs, and blank input. These are source/test-presence observations; the tests have not been executed in this continuation.
@@ -428,6 +461,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Retrieval remains bounded: up to 1,500 most-recently-updated eligible chunks are considered for semantic scoring. This can omit older semantic-only matches; FTS is still run first and remains the fallback when query embedding is unavailable.
 
 **Live state and limits**
+
 - Official branch: hardening/rootfs-transactional-install.
 - The APK workflows .github/workflows/armv7a-ci.yml and .github/workflows/daily-build.yml are configured with workflow_dispatch only. No APK build was triggered by these source-review commits.
 - Latest code state before this documentation update: ad01d2ce753f6bbbd4c56ab423c5d01dca3a7c51.
@@ -435,6 +469,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Knowledge reconciliation, global revision, and prompt tests are present but remain NOT EXECUTED in this continuation. Room/Requery migration behavior, FTS5 native runtime, and Android API 27 physical-device behavior remain unverified.
 
 **Next bounded actions**
+
 1. Complete a reliable repository-wide inventory of URI picker/grant consumers before deciding whether persisted grants can safely be released on Knowledge deletion.
 2. Continue auditing Knowledge source deletion, source metadata and mixed-scope provenance without changing unrelated lifecycle behavior.
 3. Consider the manual instrumentation-only workflow only when the static audit has identified a runtime question that it can answer; it must not rebuild the Release APK. Do not run a Release build for this source-review work.
@@ -443,6 +478,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-07 continuation — Workspace file deletion and Knowledge stale-index recovery
 
 **Verified lifecycle gap**
+
 - The Workspace UI delete action in WorkspaceDetailVM calls KnowledgeLifecycleCoordinator.deleteWorkspaceFile().
 - deleteWorkspaceFile() holds the per-workspace mutex, deletes the physical file through WorkspaceRepository.deleteFile(), and only afterward removes matching Knowledge source rows, chunks and FTS rows in a Room transaction.
 - If the process stops after the physical delete succeeds but before the Room transaction commits, the old Knowledge index remains.
@@ -451,12 +487,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - This is a source-level verified interruption window. No evidence establishes that it has occurred on the user's device.
 
 **Why no patch was applied**
+
 - Reversing the order (delete index before physical file) would create the opposite failure mode: a failed filesystem deletion could leave a valid source file with its Knowledge index removed.
 - A robust correction needs a recoverable deletion intent/journal or a carefully bounded reconciliation that can verify each Workspace source path without treating an unavailable SSH backend as a missing file.
 - Workspace files can also be changed through shell/terminal operations, so the audit must establish whether external filesystem mutations are intended to invalidate Knowledge snapshots or whether explicit source deletion/reindex is the product contract.
 - No source changes were made for this finding. Treat it as an open lifecycle/data-retention risk pending design and caller analysis.
 
 **Next bounded actions**
+
 1. Trace Workspace file deletion and mutation paths beyond the UI, including shell/terminal tools and SSH backend behavior.
 2. Establish the intended Knowledge contract for deleted/renamed Workspace files and unreachable remote Workspaces.
 3. Design a crash-recoverable deletion protocol that preserves the index if physical deletion fails and removes stale retrieval eligibility after a confirmed delete. Add a regression test for process-interruption state before implementing it.
@@ -464,6 +502,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 
 
 **Expanded Workspace mutation-path review**
+
 - WorkspaceFileEditorPage writes a supported file through WorkspaceRepository.writeText(), then directly calls KnowledgeIngestionService.indexWorkspaceFile(). It does not route the indexing step through KnowledgeLifecycleCoordinator.indexWorkspaceFile(), so it bypasses the per-workspace mutex used by deleteWorkspaceFile().
 - This creates a concrete race window: an editor indexing operation can export/read a source while a concurrent UI deletion proceeds under the coordinator mutex. The direct ingestion path does not participate in that mutex, and replaceWorkspaceIndexedContent() validates Workspace existence/revision but not physical source-path existence at publication time.
 - WorkspaceTools exposes write/edit operations through WorkspaceRepository.writeAbsoluteText() and an arbitrary workspace shell tool. These operations do not update or invalidate Knowledge source rows. The shell can also mutate files outside the UI editor flow.
@@ -476,6 +515,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-07 continuation — Workspace mutation call-path audit
 
 **Verified mutation/indexing paths**
+
 - Workspace file imports through `WorkspaceDetailVM.importFile()` call `KnowledgeLifecycleCoordinator.indexWorkspaceFile()` for supported file types.
 - The explicit “Index for AI” file action in `WorkspaceDetailPage` also calls `WorkspaceDetailVM.indexFile()`, which delegates to `KnowledgeLifecycleCoordinator.indexWorkspaceFile()`.
 - Saving a supported file in `WorkspaceFileEditorPage` re-indexes it. Before this continuation, the editor called `KnowledgeIngestionService.indexWorkspaceFile()` directly and bypassed the shared per-workspace mutex.
@@ -483,11 +523,13 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - The direct editor ingestion call created a concurrency window: if a new source was being indexed while the UI deleted the file, deletion could complete while no source row existed; the in-flight new-source publish could then succeed because the Workspace still existed and the expected previous source was null.
 
 **Correction committed**
+
 - `WorkspaceFileEditorPage` now injects `KnowledgeLifecycleCoordinator` and delegates indexing to `indexWorkspaceFile()`, so editor saves serialize with UI deletion through the same Workspace mutex.
 - Commit: `71da2433c9aeb7eb9ab75e6877ae78cbad6c17cd`.
 - Re-read the committed editor source and coordinator implementation; verified the editor calls the coordinator and the coordinator acquires `lifecycleLocks.workspaceMutex(workspaceId)` before ingestion.
 
 **External mutation paths and product-contract boundary**
+
 - `WorkspaceTools.createWriteFileTool()` and `createEditFileTool()` call `WorkspaceRepository.writeAbsoluteText()` directly; they do not refresh an existing Knowledge index.
 - The `workspace_shell` tool delegates arbitrary commands to `WorkspaceRepository.executeCommand()`; interactive local and SSH terminals also execute arbitrary shell commands. These commands can create, modify, move or delete files without notifying the Knowledge coordinator.
 - The file browser's import and editor-save paths auto-index supported extensions; the explicit file action supports manually indexing existing files. This suggests Knowledge is at least partly a user-managed snapshot, but the intended behavior after arbitrary shell/tool mutation is not explicitly defined in the inspected code.
@@ -496,16 +538,19 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - The process-interruption gap in UI deletion remains: physical deletion occurs before Room index cleanup. A future reconciliation can safely remove a source only after confirming the exact file is missing; remote errors must preserve the source. A deletion journal is another option if the system must resume the user's exact delete request after process death.
 
 **Persisted document URI grants**
+
 - Commits `4b17722fbeae7d40c8d59c37d11aa892c2eea5a5` and `2d324893014a41b83e0811f9a671c5258f1ccc36` added `releaseImportedDocumentPermission()` and invoke it after successful Knowledge source deletion.
 - The release method checks for a persisted read grant and catches/logs release errors. This is implemented, but a complete inventory of all app consumers sharing the same URI grant is still needed before declaring the lifecycle fully verified.
 
 **Verification and limits**
+
 - Latest code commit for this continuation: `71da2433c9aeb7eb9ab75e6877ae78cbad6c17cd`.
 - No Gradle/JVM test, Android instrumentation test, emulator run, APK build, or physical-device test was executed.
 - No source changes were made to shell/terminal mutation semantics, SSH backend APIs, Workspace deletion ordering, or Knowledge reconciliation.
 - Do not claim that shell/terminal mutations automatically synchronize Knowledge. Their current behavior is not coordinated with the Knowledge index.
 
 **Next decision required before a broader patch**
+
 - Define whether an indexed Workspace source is a retained snapshot that remains available after an external shell/tool deletion, or whether confirmed deletion of its backing file must invalidate the Knowledge source.
 - Once that contract is explicit, design the remote-safe reconciliation/deletion protocol and add process-interruption plus unavailable-SSH regression tests before implementation.
 
@@ -513,12 +558,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-08 continuation — SQLite verifier configuration-cache failure
 
 **Workflow failure evidence**
+
 - Run `47808386984` (commit `8bb3ca8`): `:sqlite-android:verifySqliteSource` failed because the task action tried to resolve `downloadSqlite` as a task property (`Could not get unknown property 'downloadSqlite'`).
 - Run `47809038660` (commit `bd9637d`): the same task failed because it accessed `Task.project` at execution time, which Gradle rejects with the configuration cache enabled.
 - In both runs, the preceding host-side Python checks, SDK/NDK setup, native ARMv7 compilation, and signing-key validation steps completed successfully. Unit tests did not complete; instrumentation and Release packaging were skipped.
 - The failures are independent of the Kotlin Knowledge/citation changes. The failing task is the SQLite source-integrity verifier in `third_party/sqlite-android/build.gradle`.
 
 **Correction committed**
+
 - Commit: `d69d41ec88e53da3d3f67986d63f4a16689b24ca` — `fix(sqlite): make source verification configuration-cache safe`.
 - Captured the distribution URL, archive File, source path and expected SHA3-256 as configuration-time values.
 - Removed execution-time `Project` access from the verifier helper and synthetic-fixture test task.
@@ -526,6 +573,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Existing SQLite version, official source-file SHA3-256, NDK, ABI, JNI build flags and dependencies were not changed.
 
 **Verification and limits**
+
 - Live branch: `hardening/rootfs-transactional-install`.
 - Latest HEAD at this documentation update: `d69d41ec88e53da3d3f67986d63f4a16689b24ca`.
 - Changed source file: `third_party/sqlite-android/build.gradle`; blob SHA: `bebf63acbc3a72d1c7c68ad7f4a53b7c527668d2`.
@@ -534,6 +582,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - The fix is source-reviewed but remains **NOT EXECUTED** until the existing remote workflow runs successfully.
 
 **Next bounded actions**
+
 1. Run the existing instrumentation-only `workflow_dispatch` path when an authorized GitHub Actions dispatch mechanism is available; it skips Release signing, APK packaging, ELF/signature validation and Release artifact upload.
 2. Inspect the complete log and verify `verifySqliteSource`, `testSqliteIntegrityVerifier`, all unit tests, and both Android instrumentation suites complete.
 3. Keep the Workspace Knowledge stale-index contract and imported-document URI-grant ownership review open; do not make a broad lifecycle patch without resolving those semantics.
@@ -551,6 +600,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-08 continuation — branch verification and persisted URI grant re-audit
 
 **Repository state**
+
 - Official ARMv7 branch: `hardening/rootfs-transactional-install`.
 - Live branch HEAD verified through the GitHub branch endpoint: `5c42aa497bfa2b17684361b81ed758384577920b`.
 - HEAD parent / latest source-code fix: `1b65213922405470864184a7cc84e6f8e3ff32b9` (`fix(sqlite): avoid capturing download task in verifier`). HEAD itself is a documentation checkpoint.
@@ -558,6 +608,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Repository-wide recent commit search can resolve to the default branch; use the explicit branch endpoint for authoritative ARMv7 HEAD.
 
 **SQLite verifier and CI**
+
 - Re-fetched complete job logs for runs `47808386984` (#415) and `47809038660` (#416).
 - #415 failed because the task action resolved `downloadSqlite` as an unknown task property.
 - #416 confirmed two Configuration Cache violations: execution-time `Task.project` access and serialization of a `Download` task reference.
@@ -567,6 +618,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Do not run a Release APK solely for this verifier. The intended validation is the existing instrumentation-only dispatch path with `run_knowledge_instrumentation=true`, once an authorized dispatch mechanism is available.
 
 **Persisted Android document URI grant — correction to earlier handoff assumptions**
+
 - Commits `4b17722fbeae7d40c8d59c37d11aa892c2eea5a5` and `2d324893014a41b83e0811f9a671c5258f1ccc36` briefly added a persisted read-grant release helper and called it after Knowledge source deletion.
 - Those changes were explicitly reverted by `e7e80ea9540029db941b78639d9360f42d52371f` (`Revert premature persisted URI permission release helper`) and `5c2ed28fe759198aa66b5fe8ba2987e05cf0a3d7` (`Revert premature Knowledge URI permission cleanup call`). The branch history confirms both revert commits are ancestors of the current HEAD.
 - Current `KnowledgePage` calls `takePersistableUriPermission(uri, FLAG_GRANT_READ_URI_PERMISSION)` for selected documents. Current `KnowledgeVM.deleteSource()` deletes the Knowledge row and any manual backing file, but does not release the imported document grant. `KnowledgeIngestionService` has no release helper at HEAD.
@@ -574,10 +626,12 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Do not restore the reverted release helper yet. First establish whether the same URI grant can be shared by another persisted feature/source and define ownership/reference-count semantics. The current state may retain a stale persisted read grant after a Knowledge source is deleted; impact and safe cleanup remain open.
 
 **Workspace Knowledge lifecycle**
+
 - Existing unresolved contract remains: indexed Workspace sources may be intended snapshots, while UI/SAF/shell/SSH mutation paths do not all coordinate with Knowledge indexing. No broad lifecycle patch was made.
 - Keep remote SSH “missing” distinct from “unavailable”; never remove a source based solely on an unreachable backend.
 
 **Session result**
+
 - No application source code, workflow, signing, secrets, package identity, ABI, or dependency configuration changed in this continuation.
 - No Gradle task, unit test, instrumentation test, emulator run, APK build, or physical-device test was executed.
 - Decision remains **HOLD** pending successful remote execution of the SQLite verifier, unit tests, and the selected instrumentation suites.
@@ -586,6 +640,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-08 continuation — imported SAF URI grant lifecycle
 
 **Verified call path**
+
 - KnowledgePage.documentPicker uses ActivityResultContracts.OpenDocument().
 - On every non-null returned URI, it calls takePersistableUriPermission(uri, FLAG_GRANT_READ_URI_PERMISSION) inside runCatching; any grant error is swallowed and import continues.
 - The import then runs through KnowledgeVM.importDocument() to KnowledgeIngestionService.importDocument().
@@ -595,6 +650,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - KnowledgeSourceDAO exposes getBySourceUri(sourceUri) and the table unique index is (scope_key, source_uri), so URI uniqueness is not globally enforced across all possible scopes.
 
 **Newly established lifecycle gap**
+
 - The persisted read grant is acquired before validation and indexing.
 - Failures before a Knowledge row can be created (for example unsupported extension, metadata/provider read failure, or failure while copying the selected content) leave no source row for the user to delete, but the newly acquired persisted grant may remain.
 - Deleting an indexed or FAILED document source also leaves its persisted grant behind.
@@ -603,33 +659,37 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - The previous attempted release helper was correctly reverted before it could be trusted: safe cleanup must account for pre-existing rows, concurrent imports/reindexes, all scopes, and any other consumers of the same persisted URI.
 
 **Decision**
+
 - No source patch was made. The lifecycle is not yet proven safe enough for a release-blocking change.
 - Next implementation design should track whether this import newly acquired the grant, serialize operations for a URI or otherwise protect concurrent users, and release only when no retained Knowledge revision or other feature still owns that grant. On failure, preserve the grant if a source row already exists and needs retry.
 - Add tests around: unsupported document after grant acquisition, failed first import, failed refresh of an existing indexed revision, duplicate/concurrent imports of the same URI, deleting the final source, and retaining the grant while another owner still references it. Platform URI grant behavior itself needs Android instrumentation; pure unit tests alone cannot prove ContentResolver semantics.
 
 **CI dispatch availability**
+
 - Rechecked every installed GitHub action tool name: available Actions operations are read/log/artifact and rerun; no workflow-dispatch operation is exposed.
 - The connected Browser surface in this session is Chat-mode read-only (list_tabs, get_tab_context); no Work-mode browser-control tool is exposed.
 - Therefore CIPHER cannot trigger the required manual-only workflow from the current connected tool surface. Do not rerun #416 because it targets the old failing commit; do not use a Release build as a substitute.
 - Latest branch run list remains #416 failure at bd9637d0ab6bdd3df90e13dacde52e619c6cae5b, #415 failure at 8bb3ca8d8f3c41079a702d585e2c6ba44bc5c933, and #414 success at older source commit 4e89d9ce3d263726739ed2c1cdbc0efb2d26d311.
 
 **Status**
+
 - Branch HEAD before this documentation update: 5421a2cacdca75d09da7e5077b474dba2d489a30.
 - No application source, build configuration, workflow, signing, secrets, package identity, ABI, or dependency changes.
 - No test/build/workflow execution.
 - Decision remains **HOLD**.
 
 
-
 ## 2026-12-08 continuation — Workspace Knowledge mutation-path audit
 
 **Repository verification**
+
 - Official branch endpoint confirms `hardening/rootfs-transactional-install` HEAD is `15506e861ba21b25a4d85df4c6ef85be8d7f2490`.
 - HEAD is the documentation checkpoint whose parent is `5421a2cacdca75d09da7e5077b474dba2d489a30`.
 - Current recent branch run list still ends at #416 (failure, `bd9637d0ab6bdd3df90e13dacde52e619c6cae5b`), #415 (failure, `8bb3ca8d8f3c41079a702d585e2c6ba44bc5c933`), and #414 (success on older source commit `4e89d9ce3d263726739ed2c1cdbc0efb2d26d311`). No run exists for the SQLite verifier fix commit `1b65213922405470864184a7cc84e6f8e3ff32b9` or later documentation commits.
 - Workflow `420376046` remains active. Manual-only dispatch is still the intended instrumentation validation route; no dispatch action is exposed by the connected GitHub tools.
 
 **Workspace mutation paths verified**
+
 - `WorkspaceDetailVM.indexFile()` explicitly indexes a selected file through `KnowledgeLifecycleCoordinator.indexWorkspaceFile()`.
 - `WorkspaceDetailVM.importFile()` imports through `WorkspaceRepository.importFile()` and then indexes supported knowledge file types through the coordinator.
 - `WorkspaceDetailVM.delete()` calls `KnowledgeLifecycleCoordinator.deleteWorkspaceFile()`, which deletes the backend file and its matching Knowledge path under the per-workspace mutex.
@@ -637,25 +697,27 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - `WorkspaceRepository.writeText()`, `importFile()`, and `deleteFile()` are lower-level backend operations; the repository methods themselves do not update Knowledge. The current UI import/delete paths above add coordinator behavior at the caller.
 - `WorkspaceDocumentsProvider` is a separate Android SAF surface over the local workspace `filesDir`. Its `createDocument`, `deleteDocument`, `renameDocument`, `copyDocument`, and `moveDocument` methods mutate files directly and only notify the DocumentsProvider observers. They do not call the Knowledge lifecycle coordinator.
 - `openDocument()` returns a writable ParcelFileDescriptor according to the requested mode, so edits performed through an external SAF client can also bypass Knowledge coordination.
-- `WorkspaceDetailVM.executeTerminalCommand()` delegates arbitrary shell commands to `WorkspaceRepository.executeCommand()`; shell commands can modify workspace files outside the Knowledge coordinator. Workspace SSH editor only manages SSH connection configuration; remote workspace mutation is also possible through backend/shell tooling.
+- `WorkspaceDetailVM.executeTerminalCommand()` delegates arbitrary shell commands to `WorkspaceRepository.executeCommand()`; shell commands can create, modify, move or delete files without notifying the Knowledge coordinator. Workspace SSH editor only manages SSH connection configuration; remote workspace mutation is also possible through backend/shell tooling.
 
 **What is and is not established**
+
 - Confirmed: the SAF DocumentsProvider mutation routes and shell-command route can change workspace files without updating or deleting the corresponding Knowledge index.
 - Confirmed: Workspace Knowledge is explicitly user-indexed/re-indexed from the Workspace UI; the existing unit test `KnowledgeWorkspaceLifecycleTest` covers owner/scope/URI parsing and supported file extensions, not mutation synchronization semantics.
 - Not established: whether product semantics promise a live index or intentionally preserve an explicit point-in-time snapshot until the user re-indexes. No automatic content watcher or version contract was established in this audit.
 - Therefore, do not add automatic reindex/delete hooks yet. In particular, never delete a source merely because a remote SSH backend is unreachable. A correct design needs a documented snapshot-vs-live contract and must distinguish confirmed deletion from unavailable storage.
 
 **Next bounded work**
+
 1. Inspect UI strings, product docs, and Knowledge source presentation/actions for an explicit snapshot/live-index contract.
 2. If no contract exists, propose the smallest product-level rule before changing behavior: either explicitly label Knowledge as a manually refreshed snapshot, or coordinate mutations for all supported write surfaces (including SAF writable descriptors and shell/remote paths, which may require invalidation rather than synchronous reindex).
 3. Keep SQLite verifier execution **NOT EXECUTED** and release decision **HOLD** until the existing remote instrumentation/unit validation runs successfully.
 4. No app source, workflow, signing, secrets, package identity, ABI, or dependency configuration changed in this audit. No tests, instrumentation, Gradle tasks, emulator, or APK build were run.
 
 
-
 ## 2026-12-08 continuation — Workspace Knowledge freshness contract review
 
 **UI/product evidence**
+
 - `app/src/main/res/values/strings.xml` describes Knowledge as "Manage indexed documents used for AI knowledge search"; the empty-state copy says a supported document is imported "to index it for AI search".
 - `KnowledgePage.kt` exposes a per-source `Re-index` action. Its success/failure messages explicitly describe re-indexing a source, and the failure message asks the user to check whether the original file still exists.
 - The Workspace detail UI imports a file and then explicitly calls `KnowledgeLifecycleCoordinator.indexWorkspaceFile()` for supported types. The Knowledge page separately exposes re-indexing for workspace sources.
@@ -663,12 +725,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - `KnowledgeWorkspaceLifecycleTest` tests workspace ownership, URI parsing, and supported file extensions; it does not define freshness or mutation synchronization semantics.
 
 **Engineering interpretation (not a proven formal product specification)**
+
 - The strongest evidence supports treating Workspace Knowledge as an explicitly indexed snapshot that remains searchable until the user re-indexes or deletes that Knowledge source. It is not safe to assume a live index.
 - Existing UI supports manual re-index, which gives a recovery path for changed files that still exist.
 - A deleted or renamed file can leave an old indexed snapshot that cannot necessarily be refreshed through the original URI. SAF and shell mutation routes do not currently mark such sources stale. This is a known consistency limitation, not proof that the product promises live synchronization.
 - Therefore, no automatic reindex/delete behavior should be added to low-level WorkspaceRepository methods or SAF provider callbacks under the current evidence. Such a change would alter semantics and could cause unintended source deletion, expensive re-embedding, or backend-dependent failures.
 
 **Recommended bounded product rule**
+
 1. Define Workspace Knowledge as a user-managed snapshot, not a live filesystem mirror.
 2. Keep explicit Re-index as the supported refresh action for an existing file.
 3. Do not silently delete Knowledge when a backend is unreachable or a path cannot be resolved.
@@ -676,16 +740,17 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 5. Preserve the existing distinction between deleting a Knowledge source (does not delete the original file) and deleting a Workspace file (coordinated UI path deletes its corresponding Knowledge path).
 
 **Decision**
+
 - The snapshot interpretation is the best-supported engineering interpretation from current UI and call paths, but remains an inference until product behavior is explicitly documented.
 - No application source change is justified by this audit alone. Do not patch automatic invalidation/reindexing without a product decision and tests for all mutation surfaces.
 - SQLite verifier fix remains **NOT EXECUTED**; release decision remains **HOLD** pending remote validation.
 - No tests, instrumentation, Gradle tasks, emulator, or APK build were run in this review.
 
 
-
 ## 2026-12-08 continuation — SQLite verifier post-fix review
 
 **Live repository and workflow**
+
 - Official branch: `hardening/rootfs-transactional-install`.
 - HEAD at review start: `ce160fd603313b865aa21038da59cdf1b224daf6`.
 - Current workflow `.github/workflows/armv7a-ci.yml` declares `workflow_dispatch` only. The optional `run_knowledge_instrumentation` input enables SQLite + Knowledge instrumentation and skips permanent signing and Release APK packaging; the common unit-test step still runs first.
@@ -694,6 +759,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Current HEAD is five commits ahead of SQLite fix `1b65213922405470864184a7cc84e6f8e3ff32b9`, with the compare showing only `docs/engineering/roadmap-handoff.md` changed in those five commits. Thus the SQLite source fix is present and was not subsequently modified.
 
 **Current static review of `third_party/sqlite-android/build.gradle`**
+
 - The current verifier captures URL, archive File, source entry path, and expected SHA3-256 before task execution.
 - `verifySqliteSource` uses `dependsOn "downloadSqlite"`; no provider/task instance is dereferenced from another task action.
 - `testSqliteIntegrityVerifier` exercises the same production verifier against valid archive, hash mismatch, missing entry, and missing archive fixtures.
@@ -702,6 +768,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - A possible robust design is a static, self-contained verifier helper (or a dedicated task type) with explicit File/String arguments, while each task captures only immutable values in its task configuration block. Do not implement this speculatively before deciding how to validate it; the existing CI execution path is currently unavailable from the connected tool surface.
 
 **Decision**
+
 - SQLite verifier remains **NOT EXECUTED** on the current fixed source.
 - Unit tests, Android instrumentation, and Release packaging remain **NOT VERIFIED** for the current HEAD.
 - Overall Release decision remains **HOLD**.
@@ -713,6 +780,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-08 continuation — ARMv7a compatibility workflow #417 / OpenAI SSE parser failure
 
 **Workflow evidence**
+
 - Manual workflow #417: run ID `47969042408`, URL https://github.com/mafadzanharitz-max/rikkahub/actions/runs/47969042408.
 - Branch: `hardening/rootfs-transactional-install`; tested HEAD: `025c5ef054494be81200dae0fed594dc16322fb9`.
 - Job `build-armv7a` failed at step `Run unit tests (Debug variants)`; 333/335 tests in module `ai` passed. All prior host-side validation, native ARMv7 build, and SQLite integrity steps passed.
@@ -721,6 +789,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Diagnostic artifact: `armv7a-unit-test-diagnostics`, artifact ID `16126994093`, SHA-256 `f78777438a35e51ab8f6ff3a7d4399cb8ebc191db21f21811c76c60d5a7d6ebd`, expires 2026-12-15T02:16:17Z.
 
 **Exact failure and root cause**
+
 - Both failures are in `ChatCompletionsStreamDecoderNullTest`:
   - `explicit null fields from compatible relays do not break decoding`
   - `unsupported and malformed annotations are ignored while valid citations retain offsets`
@@ -730,20 +799,24 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - The earlier hypothesis that explicit null fields or malformed citation shapes caused these failures was incorrect; the XML pinpoints the failure before field decoding.
 
 **Patch applied**
+
 - Commit `f70a27f7e5048dc6c2dc9020511003737ac3ea78`: `ChatCompletionsStreamDecoder.accept()` now parses the complete trimmed `event.data` once, returns an empty result for blank or non-object payloads (including standalone `null`), and preserves the existing `[DONE]` handling.
 - Follow-up formatting commit `3fe43ad4201999a3c5fa3b18c4c7cf381e150241` normalizes the `buildList` block indentation.
 - The existing two regression tests already contain pretty-printed multi-line payloads and a standalone `null` event, so they directly cover the behavior fixed. No test source was changed.
 - Static diff review confirms the patch is confined to the OpenAI Chat Completions stream decoder. No package identity, signing, ABI, dependency, SQLite version/checksum, or workflow configuration was changed.
 
 **Validation state and next action**
+
 - The patch has **NOT BEEN EXECUTED** in unit tests or CI yet. Passing the pre-patch SQLite checks does not validate this parser fix.
 - Official branch HEAD after the two commits: `3fe43ad4201999a3c5fa3b18c4c7cf381e150241`.
 - APK workflow remains manual-only. The connected GitHub tool surface has no workflow-dispatch operation; do not rerun #417 because it tests the pre-fix commit. A new manual dispatch on the current HEAD with `run_knowledge_instrumentation=true` is required to validate unit tests and the intended instrumentation suite. This consumes Actions minutes; it skips Release APK packaging/signing.
 - Release decision remains **HOLD** until the new run passes the unit tests and the selected Android instrumentation checks. No APK has been built in this continuation.
 
+
 ## 2026-12-08 continuation — ARMv7a compatibility workflow #418 / SQLite instrumentation diagnostic gap
 
 **Workflow evidence**
+
 - Manual workflow #418: run ID `47975063989`, URL https://github.com/mafadzanharitz-max/rikkahub/actions/runs/47975063989.
 - Branch: `hardening/rootfs-transactional-install`; tested commit: `b877198a6b060dd6ef3aed46abbb93e4537f9af4`.
 - All host-side checks, native ARMv7 build, SQLite source/integrity checks, and the full JVM unit-test step passed.
@@ -753,6 +826,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - The artifact upload path included JVM test reports/results but omitted Android instrumentation reports and emulator logcat. The job log therefore reports only “There were failing tests” and does not expose the failed assertion or exception. The early ADB offline message was transient; emulator boot completed and the test task was reached.
 
 **Source-level inspection**
+
 - The failing instrumentation class is `third_party/sqlite-android/src/androidTest/java/io/requery/android/database/sqlite/SQLiteExtensionSecurityTest.java`.
 - Its single test `customExtensionLoadsWithoutExposingSqlLoadExtension()`:
   1. expects `libsimple.so` in the instrumentation APK's `nativeLibraryDir`;
@@ -764,6 +838,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - The native loader currently enables `SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION`, calls `sqlite3_load_extension()`, and disables the setting again. This code path is relevant to the assertion, but no exact failing assertion has been obtained. Do not patch native loader or test semantics speculatively.
 
 **Diagnostic workflow change**
+
 - Commit `4ac7748589dc9d06595b9189bf9f0f7930a82c39`: `ci: capture Android instrumentation failure diagnostics`.
 - Only `.github/workflows/armv7a-ci.yml` changed.
 - On SQLite instrumentation failure, the emulator script now captures filtered logcat before emulator shutdown and prints available instrumentation report paths.
@@ -772,16 +847,17 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - The workflow change has been committed and its live file content/diff inspected. It has **not yet been executed**; YAML/action runtime validity and diagnostic collection remain unverified until a new manual run.
 
 **Decision and next action**
+
 - SQLite instrumentation root cause remains **UNKNOWN**; Release remains **HOLD**.
 - Do not rerun #418; it tested the prior workflow and omitted the needed diagnostics.
 - Next validation requires a new manual dispatch on the latest official branch HEAD with `run_knowledge_instrumentation=true`. Inspect the resulting instrumentation XML and filtered logcat before changing application/native code.
 - No app source, native source, ABI, dependency, signing, secrets, or package identity changed in this investigation. No APK was produced by #418.
 
 
-
 ## 2026-12-08 continuation — workflow #419 failure / emulator script parser correction
 
 **Workflow evidence**
+
 - Manual workflow #419: run ID `47983652448`, URL https://github.com/mafadzanharitz-max/rikkahub/actions/runs/47983652448.
 - Branch: `hardening/rootfs-transactional-install`; tested commit: `c633c57cb5b13fcb9c129f497d1cfa6677de4707`.
 - Host checks, native ARMv7 build, SQLite source/integrity checks, and the full JVM unit-test step all passed.
@@ -790,13 +866,15 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Diagnostic artifact uploaded: `armv7a-unit-test-diagnostics`, ID `16134147043`, SHA-256 `90617d237573ebfcd3af230010b60703efb158e49d22825effbd30889c44bef2`, expires 2026-12-15T04:07:19Z.
 
 **Confirmed root cause**
-- Job log fails at `while [ "$attempt" -lt 60 ]; do` with `/usr/bin/sh: Syntax error: end of file unexpected (expecting "done")`.
+
+- Job log fails at `while [ \"$attempt\" -lt 60 ]; do` with `/usr/bin/sh: Syntax error: end of file unexpected (expecting \"done\")`.
 - The pinned action is `ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d`.
-- Its pinned `src/script-parser.ts` calls `trim().split(/\\r\\n|\\n|\\r/)`, then its main implementation invokes `sh -c` separately for every resulting line. Multi-line shell control structures therefore cannot span lines in the action's `script:` input.
+- Its pinned `src/script-parser.ts` calls `trim().split(/\\\\r\\\\n|\\\\n|\\\\r/)`, then its main implementation invokes `sh -c` separately for every resulting line. Multi-line shell control structures therefore cannot span lines in the action's `script:` input.
 - The emulator action itself already waits for `sys.boot_completed` before executing the custom script; the additional multi-line boot polling loop was redundant and incompatible with the action's line parser.
 - This is a CI workflow-script defect introduced in the diagnostics patch, not evidence of a SQLite/native-extension failure. SQLite instrumentation was never reached, so the original #418 SQLite failure remains undiagnosed.
 
 **Correction applied**
+
 - Commit `c573a8d6bbf6a0d1eb9b5d5ea1f3c54684550922`: `ci: fix emulator diagnostics script execution`.
 - Changed only `.github/workflows/armv7a-ci.yml`.
 - Removed the redundant custom boot loop and retained the emulator action's built-in boot wait.
@@ -806,6 +884,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Workflow trigger remains manual-only; no APK was built by #419 or by this correction.
 
 **Validation and next action**
+
 - Commit diff and live workflow content were inspected. The workflow correction has **NOT YET BEEN EXECUTED**; shell/action runtime behavior and diagnostic capture remain unverified.
 - No application source, native source, ABI, dependency, signing, secrets, package identity, or APK workflow policy changed.
 - Next action: CHIEF 😎 manually dispatch the latest official branch HEAD at dispatch time with `run_knowledge_instrumentation=true`; the workflow correction is committed as `c573a8d6bbf6a0d1eb9b5d5ea1f3c54684550922`. Then inspect whether the SQLite test actually runs; if it fails, read the newly uploaded instrumentation XML and filtered logcat before making any SQLite/native patch.
@@ -815,12 +894,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-08 continuation — J7 Prime single-target CI and ABI lock
 
 **Repository state**
+
 - Official branch: `hardening/rootfs-transactional-install`.
 - HEAD at the start of this continuation: `098d6e712fe189aa5b7a7465fbb328e9ff202022`.
 - Repository API reports `fork=false`, `network_count=0`, and `forks_count=0`.
 - The workflow was changed to manual-only Release and the Android emulator/instrumentation execution path was removed in commit `098d6e712fe189aa5b7a7465fbb328e9ff202022`.
 
 **ABI findings and changes**
+
 - Before the change, `app/build.gradle.kts` declared `arm64-v8a` and `x86_64` in `defaultConfig.ndk.abiFilters` and the ABI split include list.
 - Commit `73fcb06d29b6bc1205b19487b0c3859d41326cff` restricts the app ABI filter to `armeabi-v7a` and removes the multi-ABI split block.
 - Commit `a0fb32b00ee63051c2b9251258a3dc4b0211ed6c` applies the same ABI filter in `AndroidLibraryConventionPlugin`, covering convention-based Android library modules including CMake-backed `:terminal` and `:workspace`.
@@ -830,6 +911,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Official Android documentation confirms `defaultConfig.ndk.abiFilters` controls which ABIs Gradle builds and packages. Source: https://developer.android.com/studio/projects/gradle-external-native-builds.
 
 **Validation state**
+
 - Static review confirms the app Gradle config, shared Android library convention, and SQLite ndk-build configuration now specify ARMv7 only.
 - The CMake modules `:terminal` and `:workspace` inherit the library convention plugin; no separate ABI override was needed in their module build files.
 - The emulator execution path is absent from the current workflow. JVM unit tests and compile-only Android test source compilation remain; no Android runtime instrumentation is run by CI.
@@ -838,18 +920,21 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Application ID, minSdk, signing configuration, secrets, NDK pin, native source, and dependency versions were not changed.
 
 **Next action**
+
 - Perform a final focused static audit of all remaining active ABI declarations and packaging inputs, then inspect the complete diff. Do not start CI solely for this static configuration checkpoint. A Release workflow run is needed only when the next release validation is explicitly approved.
 
 
 ## 2026-12-08 continuation — final static audit of native packaging inputs
 
 **Repository and workflow state**
+
 - Official branch HEAD verified: `b425ec04af14fb434f1f43d4037da30cf441c956`.
 - Latest listed Actions run remains #420 (run ID `47985813853`), failed on older commit `a7ba3c6fee79b715fe3bbb5375ddc099ec9bfed1`; no run is associated with the current HEAD.
 - The current workflow is manual-only (`workflow_dispatch`) and builds the GitHub Release APK. It does not invoke an emulator or Android runtime instrumentation.
 - No build, tests, native compilation, APK packaging, or device test was run in this audit.
 
 **Native input findings**
+
 - The repository still tracks non-target native assets:
   - `app/src/main/jniLibs/arm64-v8a/libsimple.so`
   - `app/src/main/jniLibs/x86_64/libsimple.so`
@@ -862,12 +947,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Android library modules including CMake-backed `:terminal` and `:workspace` inherit the shared convention plugin. External AAR native payloads were not individually resolved/inspected in this static audit; final APK inspection remains authoritative for them.
 
 **Packaging gate review**
+
 - `scripts/ci/verify-armv7-elf.py` inspects every APK entry ending in `.so` and requires the exact canonical path shape `lib/armeabi-v7a/<name>`; it rejects any other ABI path, nested/noncanonical path, duplicate path, or missing required native library.
 - It checks ELF32, little-endian, EM_ARM, `Tag_CPU_arch=10`, expected ELF type (`ET_DYN`, except the intentionally executable `libproot_loader.so`), and required exported SQLite symbols.
 - `scripts/ci/test_verify_armv7_elf.py` contains regression cases for wrong ABI paths, nested and noncanonical paths, duplicates, missing libraries, wrong machine/architecture, and ELF type/symbol validation. These tests were inspected but not executed in this audit.
 - The later workflow ZIP audit repeats an ABI-path and required-library check; it is less strict by itself, but it runs after the strict ELF validator, so the combined gate is appropriately fail-closed for packaged native libraries.
 
 **Decision**
+
 - No source or workflow patch is justified by the current evidence. Removing tracked non-target binaries is deferred: the existing filters prevent their selection for this target, while the strict APK gate will reject any accidental non-ARMv7 packaging. Avoid an unnecessary binary deletion.
 - Static audit is complete for active app/library ABI filters, native overlay generation, tracked JNI inputs, SQLite ABI, and APK native-library validation.
 - Remaining unknowns: resolved external AAR contents before packaging, actual generated ARMv7 ELF outputs on current HEAD, and actual Release APK contents. These require the approved remote Release workflow; no claim is made that they have been validated.
@@ -920,6 +1007,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-08 continuation — upstream fixes and OCR privacy mitigation
 
 **Repository state**
+
 - Official branch: `hardening/rootfs-transactional-install`.
 - Starting HEAD: `ccd257fc166f7a65c2d3c86c5d11b0d86e5384b9` (Build #422).
 - Implementation commit: `f53e9d5572bf495c9a85e1e479fd0282c865ad2e`.
@@ -927,6 +1015,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Source-code cleanup commit before the handoff update: `9f75bfbc3c777b5fb65744bb0cc9f17115037955`.
 
 **Changes**
+
 - Added `SurrogateUtils.kt` to replace unpaired UTF-16 surrogate code units before persisting JSON text in SQLite.
 - Applied normalization to message-node JSON, chat-suggestion JSON, conversation-config JSON, FTS message text, and favorite metadata JSON.
 - Added a conservative legacy node decoder: normal decode first; then attempt repair only when exactly one possible quote/backslash surrogate-merge candidate exists. Ambiguous/unrecoverable nodes are skipped in memory only; the stored database row is not deleted or rewritten.
@@ -938,6 +1027,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No package ID, minSdk, ABI filters, native dependencies, signing, secrets, or workflow trigger was changed.
 
 **Review notes / remaining risks**
+
 - The legacy SQLite repair is intentionally conservative because valid emoji such as U+1F45C can share low-surrogate values with a swallowed backslash. If multiple candidates are present, the decoder does not guess; that node may remain unavailable until a future dedicated recovery method is designed.
 - OCR cache still stores extracted text in the app-private cache directory as plaintext for up to three days. The raw Logcat exposure is removed, but at-rest cache encryption/retention is a separate privacy decision and has not been changed.
 - This workflow does not run Android instrumentation for the app database. JVM tests exercise the sanitizer and simulated conversion only; they do not prove Android SQLite's actual runtime behavior.
@@ -945,6 +1035,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Build #422 remains the last successful CI run. Build #414 remains the last user-confirmed physical J7 Prime runtime baseline.
 
 **Next verification**
+
 - Re-fetch and inspect the complete diff at current HEAD, then run the existing manual CI once when authorized to execute a meaningful verification. Review the JVM test reports and any compile failures before considering a Release APK.
 - Do not claim SQLite Android runtime recovery is validated until an actual Android SQLite test is executed in a suitable remote environment.
 
@@ -952,16 +1043,19 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-08 continuation — Build #423 and removal of unsafe SQLite surrogate repair
 
 **Workflow evidence**
+
 - Build #423: run ID `48001986269`, tested commit `b5b270584b54b0fc4300914ba1f8852ae59fd8db`.
 - The host/native prechecks completed; the JVM test task failed with 694 tests completed, 1 failed, and 1 skipped.
 - The failing test was `SurrogateUtilsTest > ambiguousEmojiCandidatesAreNotModified` at line 55. Release packaging and APK validation were skipped.
 
 **Root cause and design review**
+
 - The fixture contained 👜, whose valid UTF-16 low surrogate has low 10 bits equal to the backslash marker, plus 😢, which does not create a second marker candidate. The test therefore exercised the single-candidate path rather than the ambiguous path.
 - More importantly, the heuristic cannot distinguish a valid Unicode supplementary character from a malformed surrogate pair reconstructed by SQLite using only the resulting UTF-16 code units. A single valid emoji can be misidentified and modified.
 - The failure exposed an unsafe recovery assumption, not just a bad test fixture.
 
 **Correction**
+
 - Removed `splitSqliteMergedSurrogates()` and its automatic invocation from the conversation node decoder.
 - Kept `replaceLoneSurrogates()` for new writes; it replaces only unpaired UTF-16 surrogate code units and preserves valid pairs.
 - Malformed legacy message-node JSON is now skipped in memory after normal decoding fails. The stored database row is not deleted, rewritten, or heuristically modified.
@@ -969,17 +1063,21 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No package ID, minSdk, ABI, native dependencies, signing, secrets, or workflow trigger was changed.
 
 **Validation status**
+
 - This correction has not yet been run through CI. No new tests or APK build are claimed as passing.
 - The change deliberately favors data integrity over speculative automatic recovery: a legacy malformed node may remain unavailable until a deterministic recovery method is established.
 - Android SQLite runtime behavior remains unverified by this JVM-only test suite.
 - Build #422 remains the last successful Release CI run; Build #414 remains the last user-confirmed physical J7 Prime runtime baseline.
 
 **Next action**
+
 - Review the resulting commit diff, then perform one meaningful manual workflow validation when available. If JVM tests pass, inspect the remaining Release, ARMv7 ELF, and signing gates. Do not repeat a workflow without a new diagnostic reason.
+
 
 ## 2026-12-08 continuation — Build #424 successful verification
 
 **Repository and workflow evidence**
+
 - Official branch: `hardening/rootfs-transactional-install`.
 - Branch HEAD verified: `7139ba59a1f9ed1a726abcee4a9b5912ffafd2eb`.
 - Corrective commit: `7139ba59a1f9ed1a726abcee4a9b5912ffafd2eb` — `fix: remove unsafe SQLite surrogate recovery heuristic`.
@@ -989,6 +1087,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - The JVM Gradle test task reported `BUILD SUCCESSFUL in 2m 24s`. The earlier #423 failure in `SurrogateUtilsTest` therefore no longer blocks this workflow; no claim is made about Android SQLite runtime behavior.
 
 **Release APK and validation**
+
 - APK path in CI: `app/build/outputs/apk/github/release/app-github-release.apk`.
 - Reported APK size: 15.45 MiB.
 - Strict APK validator accepted 13 native libraries: ELF32, little-endian, `EM_ARM`, `Tag_CPU_arch=10` (ARMv7); `libproot_loader.so` is intentionally `ET_EXEC`, other checked libraries `ET_DYN`.
@@ -1000,6 +1099,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Unit-test diagnostics artifact: `armv7a-unit-test-diagnostics`, ID `16142846241`, SHA-256 `f6fcdcdef125fec3dd128077216d27a7d0cafd5a8ea080e3cc0e743fb67dbdae`.
 
 **Scope and remaining risks**
+
 - The #423 root-cause correction is now CI-verified, including JVM unit tests and a full ARMv7 Release package.
 - This is not proof of actual SQLite behavior on Android runtime; no Android instrumentation or emulator is run under the single-device policy.
 - Physical install/upgrade, startup, conversation-history integrity, and data retention on Samsung Galaxy J7 Prime remain unconfirmed for #424. Last user-confirmed physical baseline remains #414.
@@ -1008,12 +1108,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No application source, package identity, minSdk, ABI target, native dependency set, signing material, secrets, or workflow trigger was changed by this verification checkpoint.
 
 **Next action**
+
 - Preserve #424 as the latest successful CI Release candidate. Before any new build, perform a focused static review of the current handoff and the SQLite malformed-legacy-node handling/data-loss implications. Physical runtime validation, if CHIEF approves it, must be limited to the actual J7 Prime using a safe install procedure; never request heavy work on the phone or Termux.
 
 
 ## 2026-12-08 continuation — Preserve unreadable SQLite message nodes during conversation updates
 
 **Repository and implementation**
+
 - Official branch: `hardening/rootfs-transactional-install`.
 - Starting HEAD: `fe610a6608aa9ed1a80f2efa0baed69a8a3a6cec`.
 - Implementation commit: `c17980357173328ec2368cf17cb5cd53e855912a` — `fix: preserve unreadable conversation nodes on update`.
@@ -1025,11 +1127,13 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Because preserved raw rows remain in `message_node`, the existing `hasFileReference()` SQL scan can continue to see attachment URLs contained in those rows.
 
 **Regression tests added**
+
 - `UnreadableMessageNodePreservationTest` covers raw JSON preservation, deterministic reindexing, preserving unreadable rows when no readable nodes remain, and rejecting ID collisions.
 - These tests have been added but have **not yet been executed**. No test pass is claimed.
 - The test exercises the pure entity-merging rule; it does not replace a Room/Android SQLite integration test.
 
 **Risks and limits**
+
 - This change protects unreadable rows from ordinary `updateConversation()` replacement. Explicit conversation deletion still removes its rows through the existing foreign-key cascade, as intended.
 - An unreadable node remains unavailable in the UI and is placed at the end of persisted node order. No deterministic reconstruction of its message JSON is attempted.
 - If reading an existing row fails (including an oversized/corrupt SQLite blob), the update now fails and rolls back rather than deleting data. This favors integrity over write availability.
@@ -1037,6 +1141,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No package ID, minSdk, ABI target, native dependency, signing material, secret, or workflow trigger was changed.
 
 **Validation status**
+
 - Static repository review and GitHub commit/branch verification completed.
 - JVM tests: added, not run.
 - Android Room/SQLite runtime: not verified.
@@ -1044,12 +1149,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Physical J7 Prime validation: not run.
 
 **Next action**
+
 - Run the focused JVM regression test and relevant full JVM test suite in the existing manual CI only when a meaningful verification run is authorized/needed. Inspect any failure logs before rerunning. Separately assess whether a lightweight Room database test can be run in the remote CI environment without emulator/instrumentation.
 
 
 ## 2026-12-08 continuation — Audit message deletion, branching, favorites, attachments, and FTS
 
 **Verified call paths**
+
 - `ChatService.conversationStore.write()` persists normal session changes through `ConversationRepository.updateConversation()`. When node lists change, it computes removed IDs only from the loaded in-memory model and then requests favorite cleanup for those IDs.
 - `Conversation.deleteMessage()` and `Conversation.selectBranch()` operate only on nodes present in the in-memory `Conversation`. An unreadable persisted node is absent from that model; ordinary message deletion or branch selection therefore cannot directly target that row.
 - Explicit `deleteConversation()` intentionally removes node favorites and deletes the conversation; the `message_node` foreign key cascades its rows. This remains an explicit destructive user action, not an ordinary update.
@@ -1060,6 +1167,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - `rebuildAllIndexes()` explicitly clears and rebuilds the FTS index from decodable in-memory nodes. Unreadable rows remain in `message_node` but cannot contribute to the rebuilt search index.
 
 **Audit conclusion**
+
 - No additional source patch was justified for ordinary deletion, favorite cleanup, or attachment cleanup after inspecting the call paths above.
 - Known functional limitation: unreadable nodes are hidden from conversation UI and forks; their FTS search entries are dropped on index reconciliation/rebuild. These are consequences of intentionally not fabricating message contents.
 - The raw attachment-reference guard is grounded in the SQL and data flow but has not been exercised with a real Android SQLite database.
@@ -1067,12 +1175,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No code changes, CI run, or APK build were made during this audit checkpoint.
 
 **Next action**
+
 - Run the added JVM regression tests and the complete configured JVM test suite in the manual remote workflow when a workflow run can be started. Inspect the resulting reports/logs. Keep Android Room/SQLite integration and physical J7 Prime behavior explicitly unverified until tested on a suitable runtime.
 
 
 ## 2026-12-09 continuation — Verify Build #425 and assess Room integration-test feasibility
 
 **Repository / workflow evidence**
+
 - Official branch: `hardening/rootfs-transactional-install`.
 - HEAD at this checkpoint: `fecd34f4b50f1a8d95bb2d91f7758d1c95117190` — `docs: record conversation data-path audit`.
 - Build #425: workflow run `48111258132`, event `workflow_dispatch`, completed `success` on the exact HEAD above.
@@ -1087,23 +1197,27 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Unit-test diagnostics artifact: ID `16190883749`, SHA-256 `dc4e05b91608c114099f2aa9d69b5a7a75633dd2459ee03a788c0b59860f18db`; expires 2026-12-15T16:56:08Z.
 
 **Room / SQLite integration-test feasibility review**
+
 - `AppDatabase` is schema version 38. Production `AppDatabaseFactory` constructs Room with Android `Context`, `RequerySQLiteOpenHelperFactory`, and a custom `libsimple` extension loaded from `applicationInfo.nativeLibraryDir`; its open callback creates message and Knowledge FTS tables.
 - `app/build.gradle.kts` currently places JUnit and coroutine-test in `testImplementation`, while `androidx.room:room-testing` is only in `androidTestImplementation`. No Robolectric dependency or host-JVM Room test setup is declared in the inspected app test configuration.
 - The current Release workflow runs JVM unit tests but no Android instrumentation/emulator tests. The new unreadable-node tests exercise the pure entity merge helper; they do not execute `ConversationRepository.updateConversation()`, a Room transaction, or Android SQLite.
 - Conclusion: a repository-level Room integration test is not available in the existing plain JVM test setup. It may be possible to add a dedicated Robolectric/test SQLite harness or an instrumentation test, but that requires a deliberate design for the custom SQLite extension/FTS callback and must not be presented as already verified. No such test harness was added in this checkpoint.
 
 **Validation boundary**
+
 - Build #425 proves the configured CI/JVM suite, Release packaging, ARMv7 ELF validation, and permanent signing checks passed on the recorded commit.
 - Android Room/SQLite runtime semantics and physical install-over/startup/data retention on Samsung Galaxy J7 Prime remain unverified for #425. Last physical runtime-confirmed baseline remains #414.
 - No application source, package identity, minSdk, ABI target, native dependency, signing material, secret, or workflow trigger was changed in this checkpoint.
 
 **Next action**
+
 - Design the smallest isolated test seam for the `updateConversation()` transaction that can run in remote CI without an emulator and without loading production-only native extensions. First verify whether the test can use Room with a standard test SQLite driver while preserving the transaction and DAO behavior under test; do not add dependencies or trigger another workflow until the design and cost are justified.
 
 
 ## 2026-12-09 continuation — Add Room repository integration tests for unreadable nodes
 
 **Implementation**
+
 - Added `ConversationMessageIndexer` as a narrow abstraction for the FTS side effects invoked by `ConversationRepository`. Production Koin wiring still resolves this interface to the existing singleton `MessageFtsManager`; no production indexing behavior was intentionally changed.
 - Added Robolectric 4.18 to app JVM test dependencies and enabled Android resources plus the Java 17 module-open flags documented by Robolectric.
 - Added `ConversationRepositoryRoomTest`, using an in-memory instance of the actual generated `AppDatabase` at simulated API 27. The test does not call `AppDatabaseFactory`, load `libsimple`, or create the production FTS tables; it injects a no-op indexer so the test isolates the repository/Room transaction path.
@@ -1112,12 +1226,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
   - A forced SQLite delete failure aborts the Room transaction and leaves both conversation metadata and the original node row unchanged.
 
 **Scope and limitations**
+
 - This exercises Room-generated DAOs, the actual `ConversationRepository.updateConversation()`, SQLite table operations, and Room transaction rollback in the host JVM test process.
 - It does not exercise the production `RequerySQLiteOpenHelperFactory`, `libsimple` extension, custom FTS callbacks, Android 8.1 device SQLite implementation, or physical J7 Prime behavior.
 - Android's current Room testing guidance says Robolectric local unit tests are not recommended and points to Room KMP for host-JVM database tests. This repository's app module is currently Android-only and does not declare a Room KMP desktop test target. Robolectric is therefore a scoped interim test harness, not a claim of parity with the production Android database stack. See https://developer.android.com/training/data-storage/room/testing-db.
 - The current CI workflow remains manual-only (`workflow_dispatch`). No workflow dispatch capability is available through the connected GitHub actions in this session, so the new test has **not** been executed yet. No APK build has been requested or started.
 
 **Repository changes**
+
 - Commits:
   - `3254635681eaac03f4125a3c80a43809be797846` — `test: cover conversation updates with Room on JVM`
   - `8043e81d46d5074bb329cf5698495d559bd31d43` — `fix: inherit message indexer search defaults`
@@ -1126,6 +1242,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No application ID, minSdk, ABI, native library, signing material, secrets, release workflow trigger, or APK artifact was changed.
 
 **Validation status**
+
 - GitHub branch and commit refs verified at `cbf24ba04e6d7ac25dc5878d192e10b9de21925c`.
 - Static source review completed for the interface, Koin binding, repository constructor, test setup, and Gradle test configuration.
 - Robolectric/Room tests: added, **not run**.
@@ -1134,12 +1251,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Physical J7 Prime: no additional action required; #425 remains the latest user-confirmed installed build.
 
 **Next action**
+
 - Run only the focused `:app:testGithubDebugUnitTest --tests me.rerere.rikkahub.data.repository.ConversationRepositoryRoomTest` task first in the manual remote CI, inspect the complete logs and XML report, then run the configured full JVM suite only if the focused task passes. Do not assemble an APK for this test-only change.
 
 
 ## 2026-12-09 — Build #426 verification: Room repository tests passed
 
 **Workflow evidence**
+
 - Run #426: https://github.com/mafadzanharitz-max/rikkahub/actions/runs/48122305027
 - Run ID: `48122305027`
 - Branch: `hardening/rootfs-transactional-install`
@@ -1149,6 +1268,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Run sequence verified from GitHub: #422 success, #423 failure, #424 success, #425 success, #426 success.
 
 **Test evidence**
+
 - Full job log retrieved (401,813 characters). `:app:testGithubDebugUnitTest` and configured module JVM unit-test tasks completed with `BUILD SUCCESSFUL in 3m 30s`.
 - Downloaded diagnostics artifact ID `16197345666`, name `armv7a-unit-test-diagnostics`, size 701,133 bytes, digest `0778e9ac30e2df0449cf79e5385c51b7864739045ba70333868397cb3c1aac03`.
 - Parsed 222 JUnit XML suites: 1,449 tests total, 0 failures, 0 errors, 2 skipped.
@@ -1159,6 +1279,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - These results establish that the Robolectric/Room integration tests compile and pass in the current CI runner. They do not establish parity with production `RequerySQLiteOpenHelperFactory`, `libsimple`, custom FTS callbacks, or the physical Android 8.1 SQLite runtime.
 
 **Release artifact verification**
+
 - Release APK build completed: `BUILD SUCCESSFUL in 5m 41s`.
 - APK path: `app/build/outputs/apk/github/release/app-github-release.apk`; reported size 15.45 MiB.
 - Verified 13 native libraries as ELF32 little-endian, EM_ARM, Tag_CPU_arch=10 (ARMv7); `libproot_loader.so` is intentionally ET_EXEC.
@@ -1167,17 +1288,22 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Artifact URL: https://github.com/mafadzanharitz-max/rikkahub/actions/runs/48122305027/artifacts/16196656551
 
 **Validation boundary / next action**
+
 - Build #426 is a verified successful CI Release build on current HEAD. It is not evidence of physical #426 installation or runtime behavior; the user has previously confirmed #425 works on the J7 Prime.
 - No additional APK install is requested. Continue source audit and identify next high-risk persistence paths without triggering unnecessary builds.
+
+
 ## 2026-12-09 continuation — Persistence audit after Build #426
 
 **Repository state**
+
 - Official branch HEAD at audit start: `4b4e47260d90393e8c8041258b9c1aa2974cb6ea` — docs-only checkpoint for Build #426.
 - Recursive Git tree: 2,381 entries, not truncated.
 - App database schema version: 38.
 - No application source changes or CI runs were made during this audit.
 
 **Current conversation persistence paths inspected**
+
 - `ConversationRepository.updateConversation()` updates conversation metadata, reads all persisted message-node pages inside one Room transaction, retains rows that fail normal UIMessage decoding, deletes/replaces the rows, and appends the preserved raw rows with stable IDs and select indices. A read failure aborts before deletion; transaction failure rolls metadata back.
 - `ChatService`'s `ConversationStore.write()` routes normal session flushes to insert/update. The inspected title/config/folder/pin/assistant metadata operations use column-specific DAO updates and do not rewrite message-node rows.
 - Explicit conversation deletion is a separate user action; it removes node favorites and deletes the conversation, allowing the message-node foreign-key cascade. Forking copies only loaded/decodable nodes and does not modify the source conversation.
@@ -1187,21 +1313,26 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Current Room/Robolectric tests from #426 cover preservation during ordinary update and transaction rollback, but not production Requery SQLite, `libsimple`, custom FTS callbacks, or Android 8.1 runtime.
 
 **Historical migration risks found**
+
 1. `Migration_15_16` (15 → 16) decodes message-node rows into an in-memory list and logs/skips rows that fail decoding. If any successfully decoded rows require tool-node migration, it deletes every old row for that conversation and reinserts only the successfully decoded/migrated rows. The transaction can therefore commit while silently dropping unreadable rows. This is a confirmed code-path risk for databases that still need this migration; no evidence establishes that the owner's current database is on that old schema.
 2. `Migration_11_12` (11 → 12) converts an invalid/non-array legacy `conversationentity.nodes` payload to an empty array, skips non-object nodes, and then clears the legacy column after the loop. This can discard malformed legacy node data during that historical upgrade. A `SQLiteBlobTooBigException` follows a different path and leaves the original column unchanged.
 3. `Migration_13_14` uses `migrateMessagesJson()`, which returns the original JSON when parsing/migration fails; no destructive rewrite was identified in that helper.
 4. `Migration_6_7` throws when message decoding fails while inside a transaction, so the migration fails/rolls back rather than committing a partially emptied conversation.
 
 **Decision / next work**
+
 - Do not alter current runtime persistence paths without further evidence; the current `updateConversation()` protection and #426 tests are retained.
 - Prepare a focused migration-hardening change for `Migration_11_12` and `Migration_15_16`: represent every unconvertible legacy payload as an intentionally unreadable raw message-node row (or otherwise retain the original bytes), and preserve unreadable rows when tool-node migration rebuilds a conversation.
 - Add JVM regression tests for malformed top-level legacy JSON, malformed individual legacy nodes, and mixed readable/unreadable rows where valid tool-node migration causes a rewrite. Verify row IDs/raw JSON/select indices and resulting node ordering.
 - Before editing, inspect the exact legacy node/message JSON contracts and existing migration test conventions. Review the complete diff before committing.
 - The connected GitHub tools expose repository reads/writes and workflow-run inspection but no workflow-dispatch action. Do not claim the new tests pass or trigger an APK build; a focused CI run must be explicitly started through an available authorized workflow interface. No Release APK is warranted for a migration-only test change.
 - These are historical upgrade-path risks, not evidence of damage to the current schema-v38 database. Keep that distinction in future reports.
+
+
 ## 2026-12-09 checkpoint — Migration 15 → 16 unreadable-row preservation
 
 **Implementation committed**
+
 - Updated `Migration_15_16` to retain the original `messages` JSON for rows that fail `List<UIMessage>` decoding.
 - Unreadable rows now form boundaries between readable segments, so legacy TOOL-node merging cannot jump across unknown message data.
 - If another readable segment requires migration and the conversation is rebuilt, all retained raw rows are reinserted with the same node ID, original JSON string, and `select_index`; row order is preserved and `node_index` is normalized as before.
@@ -1209,12 +1340,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Migration logs now report the number of unreadable rows encountered and retained.
 
 **Regression test added**
+
 - Added `app/src/test/java/me/rerere/rikkahub/data/db/migrations/Migration_15_16_RoomTest.kt` using the existing Robolectric SDK 27 / in-memory AppDatabase test pattern.
 - Fixture includes two assistant/TOOL pairs separated by a valid-JSON row with an unknown future role. Assertions cover merged tool outputs, surviving node IDs/order, exact raw JSON retention, and `select_index` retention.
 - The test exercises the actual SQL migration against the Room database's SQLite connection, not only a pure helper.
 - Test has NOT been executed yet. No test/build success is claimed.
 
 **Commits on official branch**
+
 - `ab1d059cb7bb0948fb9a5399da9df09193e8b259` — preserve unreadable rows in Migration 15 → 16.
 - `8b9f70ee77e5f99242f4e33ae8f92af5662f5df5` — add migration regression test.
 - `15f4549da3964b1f53a23eaeb79d82fa233105fc` — use explicit serializer call.
@@ -1223,6 +1356,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Source/test HEAD before this documentation checkpoint: `715b3a4e7841d00ae4c2e530e7284b4ad12e5004`; the current branch HEAD after recording this checkpoint is the documentation-only commit.
 
 **Validation boundary / next action**
+
 - Latest observed workflow remains #426 (success on its earlier source SHA); no workflow ran for these commits.
 - The available GitHub tool surface does not expose workflow dispatch. Do not claim the new migration test passes until a CI run executes it.
 - Next unit: audit and harden `Migration_11_12`, including malformed top-level legacy `nodes` JSON and malformed individual node elements. Preserve original payloads rather than clearing them when conversion is incomplete.
@@ -1231,24 +1365,28 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-09 checkpoint — Migration 11→12 and TOOL-result preservation
 
 **Source revision**
-- Source/test revision: \`78bfc0a404d943ad655492b95c0d4e2b06317571\`.
-- Commit \`9aebef5011f91efb9edaa633bee2fc1906b43b69\` contains the source and regression-test changes; \`78bfc0a404d943ad655492b95c0d4e2b06317571\` corrects the added test declarations.
+
+- Source/test revision: `78bfc0a404d943ad655492b95c0d4e2b06317571`.
+- Commit `9aebef5011f91efb9edaa633bee2fc1906b43b69` contains the source and regression-test changes; `78bfc0a404d943ad655492b95c0d4e2b06317571` corrects the added test declarations.
 - The following roadmap/handoff commits are documentation-only and do not change that audited source tree.
 
 **Changes made**
-- \`Migration_11_12\` reads legacy \`nodes\` through bounded SQLite \`substr()\` windows to avoid placing one oversized value into a single CursorWindow.
-- Legacy node UUIDs and \`selectIndex\` are retained. Invalid root JSON, non-object node entries, missing/non-array \`messages\`, invalid IDs/indexes, and SQL failures now abort the migration transaction instead of committing an empty/partial conversation. The old \`nodes\` column is cleared only after all nodes for that conversation have been copied.
+
+- `Migration_11_12` reads legacy `nodes` through bounded SQLite `substr()` windows to avoid placing one oversized value into a single CursorWindow.
+- Legacy node UUIDs and `selectIndex` are retained. Invalid root JSON, non-object node entries, missing/non-array `messages`, invalid IDs/indexes, and SQL failures now abort the migration transaction instead of committing an empty/partial conversation. The old `nodes` column is cleared only after all nodes for that conversation have been copied.
 - Added JVM/Robolectric tests for node ID and selected-branch preservation, malformed root rollback, malformed node rollback, missing messages rollback, and a 3 MiB payload.
-- \`migrateToolNodes\` now retains orphan TOOL nodes and unmatched ToolResult parts. It removes only results that were actually merged into a preceding assistant call.
+- `migrateToolNodes` now retains orphan TOOL nodes and unmatched ToolResult parts. It removes only results that were actually merged into a preceding assistant call.
 - Extended AI unit tests and the Migration 15→16 Room regression test to cover orphan, unmatched, partial-match, and unreadable-row boundary behavior.
 
 **Risks and limits**
+
 - This is a fail-closed migration policy. A schema-11 database with malformed legacy JSON or invalid node metadata will not complete the upgrade; the transaction preserves the original payload, but the app cannot finish startup migration until that data is repaired or recovered. No evidence shows the owner's current schema-38 database is affected by this historical path.
 - Chunked SQLite reads avoid the single-cell CursorWindow limit, but the JSON is still reassembled and parsed in memory. The 3 MiB regression fixture is not proof that arbitrarily large payloads fit every device heap.
-- Added tests have **not been run**. Build #426 remains successful only on its earlier source SHA \`3e6027fd30436a0fb0a66d81782f5ca16dd1e1e3\`, 20 commits before the audited source revision.
-- The official workflow remains manual \`workflow_dispatch\`. The connected GitHub tool surface exposes run inspection/logs but no dispatch action. No APK build or physical-device test was started.
+- Added tests have **not been run**. Build #426 remains successful only on its earlier source SHA `3e6027fd30436a0fb0a66d81782f5ca16dd1e1e3`, 20 commits before the audited source revision.
+- The official workflow remains manual `workflow_dispatch`. The connected GitHub tool surface exposes run inspection/logs but no dispatch action. No APK build or physical-device test was started.
 
 **Current status**
+
 - R2 remains **IN PROGRESS**. Source changes and regression tests are committed; CI validation and the remaining database/backup acceptance evidence are still open.
 - Continue the R2 source audit from the live repository. When an authorized workflow-dispatch interface is available, run the configured JVM suite and inspect all test reports before claiming validation. Do not run a Release build solely to validate these migration tests unless the Release gate is separately required.
 
@@ -1256,45 +1394,50 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-09 continuation — Backup snapshot and FTS5 SQLite-stack correction
 
 **Finding**
-- \`BackupManager.rewriteSshCredentials()\` was called for both backup creation and restore and previously opened the staged database through the platform \`android.database.sqlite.SQLiteDatabase\`.
-- The production database is created with \`RequerySQLiteOpenHelperFactory\` and loads the app's \`libsimple\` extension for FTS5/tokenizer support. Requery's upstream README recommends its own SQLite classes for modern SQLite features and explicitly describes FTS5 support; Android's platform SQLite is not compiled with FTS5 according to the AndroidX/Google source note.
+
+- `BackupManager.rewriteSshCredentials()` was called for both backup creation and restore and previously opened the staged database through the platform `android.database.sqlite.SQLiteDatabase`.
+- The production database is created with `RequerySQLiteOpenHelperFactory` and loads the app's `libsimple` extension for FTS5/tokenizer support. Requery's upstream README recommends its own SQLite classes for modern SQLite features and explicitly describes FTS5 support; Android's platform SQLite is not compiled with FTS5 according to the AndroidX/Google source note.
 - This was a high-risk compatibility mismatch in a core backup/restore path. No runtime failure is claimed because the Android instrumentation test has not been run.
 
 **Change committed**
-- Backup snapshots are now opened through \`AppDatabaseFactory.create(context, snapshot.absolutePath)\`; SSH credential rewriting receives that Room database's \`SupportSQLiteDatabase\` connection.
+
+- Backup snapshots are now opened through `AppDatabaseFactory.create(context, snapshot.absolutePath)`; SSH credential rewriting receives that Room database's `SupportSQLiteDatabase` connection.
 - Restore validates/opens the staged copy through the same Requery-backed Room factory before rewriting SSH credentials. Both paths checkpoint WAL, close Room, and remove sidecars before archiving or publishing.
-- Added an explicit FTS5-table fixture assertion to \`BackupManagerTest.newArchiveContainsStandaloneDatabaseAndNoWalOrShm\`.
+- Added an explicit FTS5-table fixture assertion to `BackupManagerTest.newArchiveContainsStandaloneDatabaseAndNoWalOrShm`.
 
 **Evidence and validation boundary**
-- Source commit: \`d15383f5093d81658aceee5ba371caa40094393c\` — \`fix: use app SQLite stack for backup credential rewrites\`.
+
+- Source commit: `d15383f5093d81658aceee5ba371caa40094393c` — `fix: use app SQLite stack for backup credential rewrites`.
 - Relevant upstream references: [Requery sqlite-android README](https://github.com/requery/sqlite-android#readme) and [Android source note on bundled SQLite/FTS5](https://android.googlesource.com/platform/frameworks/support/+/835b2a85be93812f792a3ac2e9860a6f83c7174e).
 - Build #426 is 28 commits before this source revision. No workflow run exists for this source revision.
-- \`BackupManagerTest\` is an Android instrumentation test and is not run by the current workflow. The new fixture assertion is added but **not executed**. No Release APK or device test was started.
+- `BackupManagerTest` is an Android instrumentation test and is not run by the current workflow. The new fixture assertion is added but **not executed**. No Release APK or device test was started.
 
 **Current status**
+
 - R2 remains **IN PROGRESS**. The SQLite-stack mismatch is corrected in source, but backup/restore runtime validation, all new migration tests, and the latest-source Release gate remain unverified.
 - Keep the distinction between the historical migration path and the owner's current schema-38 database. Do not claim current user data was damaged.
 
 
 ## 2026-12-09 follow-up — duplicate TOOL results and Unicode migration chunks
 
-- \`migrateToolNodes\` now consumes only the first ToolResult for each matched call ID. Additional duplicate results remain in their original TOOL node instead of being silently removed.
+- `migrateToolNodes` now consumes only the first ToolResult for each matched call ID. Additional duplicate results remain in their original TOOL node instead of being silently removed.
 - Added an AI unit regression test for duplicate ToolResult IDs.
-- The Migration 11→12 Robolectric large-payload fixture now uses mixed Unicode (\`🙂x\`) at roughly 3 MiB encoded size. This checks that SQLite \`length()/substr()\` character offsets do not skip or duplicate supplementary Unicode characters across chunk boundaries.
-- Audited source/test revision: \`50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334\`.
+- The Migration 11→12 Robolectric large-payload fixture now uses mixed Unicode (`🙂x`) at roughly 3 MiB encoded size. This checks that SQLite `length()/substr()` character offsets do not skip or duplicate supplementary Unicode characters across chunk boundaries.
+- Audited source/test revision: `50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334`.
 - Build #426 is 31 commits before this revision. No workflow run exists for it; these tests remain unexecuted.
 - R2 remains **IN PROGRESS** pending remote test evidence and Release-gate validation.
-
 
 
 ## 2026-12-09 continuation — runtime unreadable-node ordering preservation
 
 **Repository state**
+
 - Official branch: `hardening/rootfs-transactional-install`.
 - Previous audited source revision: `50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334`.
 - Source/test changes were committed on the same official branch; no branch creation or force update was performed.
 
 **Confirmed issue addressed**
+
 - `ConversationRepository.updateConversation()` already retained raw JSON for unreadable message-node rows, but appended every such row after all readable rows. This changed historical order during an ordinary conversation save.
 - The change now snapshots old row order inside the same Room transaction before deleting/replacing rows.
 - Readable rows are retained in the snapshot only as ID/order anchors; their JSON payload is discarded from the temporary snapshot. Full raw JSON is retained only for unreadable rows.
@@ -1302,6 +1445,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - On a metadata-only update, readable IDs/order remain unchanged and unreadable rows return to their original gaps. Appending a node leaves the unreadable row in place before its original successor.
 
 **Commits**
+
 - `606dc71aeb62476c008d6fe83d4fcfd1f0b9ea2e` — anchor unreadable rows to surviving readable neighbors.
 - `246cce273f9f993d9bf4bfd5a53855f1a4df86f6` — precompute neighbor anchors.
 - `c6c3cd50ddb858ea7cf1c80fca3667b3489355bb` — keep only unreadable JSON payloads in the ordering snapshot.
@@ -1309,16 +1453,19 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Latest code/test branch HEAD before this documentation update: `5ef4a76d9f563e8a2516888d3a3743435eca02b4`.
 
 **Validation boundary**
+
 - Source and test diffs were reviewed through GitHub; the branch compare against `50b39c7` showed only `ConversationRepository.kt`, its focused test, and the existing roadmap/handoff documentation changes.
 - No workflow run exists for the latest test commit under either `push` or `workflow_dispatch`.
 - The repository workflow is manual-only. The connected GitHub tool surface exposes workflow-run inspection but no workflow-dispatch action. Nine focused tests are **added, not executed**. No Release APK was built and no device action is required for this source-only persistence fix.
 - No claim is made that JVM tests, Android runtime, backup/restore, or the current device database have been validated by this change.
 
 **Next action**
+
 - Obtain an authorized remote workflow dispatch for the focused JVM suite and inspect the complete test report. Do not trigger a Release APK solely for this test-only persistence change.
 - Continue the remaining R2 acceptance review only after the focused regression test result is known. R2 remains **IN PROGRESS**.
 
 - Follow-up test commit `31cd46f873508dad668b26f16c8435bc6d6c3c39` adds coverage for conversations containing only unreadable rows; raw payload order and normalized indexes are asserted. This test also remains unexecuted pending authorized remote CI.
+
 
 ## 2026-12-09 follow-up — trailing unreadable-node run ordering
 
@@ -1331,12 +1478,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-09 continuation — R6 provider capability preflight
 
 **Repository state**
+
 - Official branch: `armv7/mainline`.
 - HEAD before this checkpoint: `8132befeeff6d55536c701aa89d76ebfe00a3306`.
 - Latest source/test HEAD: `5bd73b0b4ec0d4cb672601997c0ec46813684c98`; latest documentation HEAD: `d0ac55d957715f2bc26312baa483b305952d3470`.
 - The branch list returned by GitHub contains `armv7/mainline` and `master`; repository default branch remains `master`.
 
 **R6 findings and source changes**
+
 - `ProviderManager` is a registry for five adapters: OpenAI, Google, Claude, ChatGPT and Grok. It previously resolved only by ProviderSetting subtype and did not expose operation support.
 - The `Provider` interface has text generation methods and default embedding/image methods that throw when not implemented.
 - Source inspection confirms OpenAI implements text, embedding, image generation and image editing. Google, ChatGPT and Grok implement text generation only. Claude implements text generation; its explicit `generateImage` method throws "Claude provider does not support image generation", and image editing uses the unsupported default. **Claude does not support image generation in this source revision.**
@@ -1348,6 +1497,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Added `ProviderCapabilityTest` to assert the operation declarations of all five built-in adapters.
 
 **Commits**
+
 - Memory selection: `1bec79671ab0526ed88302313d798aa5ddff5577`.
 - Memory fallback regression tests: `291f44e3752a370153ede22332fab7cd182e8f48`.
 - Test import cleanup: `8132befeeff6d55536c701aa89d76ebfe00a3306`.
@@ -1355,13 +1505,15 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Knowledge embedding preflight and import ordering: `4fdf2473a1a9fe6178585b56234480b0fd6c29d7`, `5bd73b0b4ec0d4cb672601997c0ec46813684c98`.
 
 **Validation boundary**
-- GitHub compare from `e86d4d81d7078173825bc8e5cde43f3f9b68e873` to the latest source revision shows exactly six source/test files changed: `Provider.kt`, `ProviderManager.kt`, `OpenAIProvider.kt`, `ProviderCapabilityTest.kt`, `KnowledgeEmbeddingService.kt`, and `ImgGenVM.kt), plus the prior two memory files.
+
+- GitHub compare from `e86d4d81d7078173825bc8e5cde43f3f9b68e873` to the latest source revision shows exactly six source/test files changed: `Provider.kt`, `ProviderManager.kt`, `OpenAIProvider.kt`, `ProviderCapabilityTest.kt`, `KnowledgeEmbeddingService.kt`, and `ImgGenVM.kt`, plus the prior two memory files.
 - Source/test file contents were fetched again from the live branch after commits.
 - The memory regression tests and provider capability test are added but **not executed**.
 - No workflow run or commit status check exists for the latest HEAD. The connected GitHub tool surface still does not expose workflow dispatch.
 - No Release APK was built; no physical-device action is required for this source-only capability preflight.
 
 **Next R6 direction**
+
 - Continue mapping direct text-generation callsites and model-selection surfaces before defining a shared request-routing contract.
 - Keep automatic cross-provider fallback disabled until request-mode compatibility, pre-output boundary, tool execution, cancellation, auth/rate-limit/invalid-request handling, message identity, and actual-provider usage attribution are proven.
 - R6 remains **IN PROGRESS**. No roadmap status is changed by this checkpoint.
@@ -1370,11 +1522,13 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-09 continuation — R6 callsite audit and OCR cancellation
 
 **Repository state**
+
 - Official branch: `armv7/mainline`.
 - Source/test HEAD before this documentation update: `ea54f33d68937f516eda0671ef5b034f33b71f89`.
 - The source and focused regression test were fetched again from the live branch after commits.
 
 **R6 callsite findings**
+
 - `ChatRequestFactory` resolves the conversation's model/provider once for the turn; chat and compression requests use the same provider selection and `UsageRecorder`.
 - `ConversationMetaGenerator` uses enabled-provider resolution and usage recording for title and suggestion generation.
 - `MemoryConsolidator` uses the enabled-provider fallback introduced in the previous R6 checkpoint.
@@ -1384,12 +1538,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Adapter capability does not prove per-model or custom-endpoint support. A generic router and safe automatic cross-provider fallback remain unimplemented.
 
 **Change committed**
+
 - `OcrTransformer.performOcr()` now rethrows `CancellationException` while retaining the existing fallback text for ordinary failures.
 - Extracted `getOrElseRethrowCancellation` so the behavior is directly unit-testable.
 - Added `OcrTransformerCancellationTest` covering cancellation identity propagation and ordinary failure fallback.
 - Source import ordering was corrected.
 
 **Commits**
+
 - `49e51818fd12ad8cc60b012798e1b8ebf68b5fa3` — initial OCR cancellation propagation source change.
 - `c5f170f285446c29c2a6b731ce9faca19c4bf497` — initial focused test draft, superseded by the helper-based test below.
 - `d78853916af426d50536cd388453d86af53d2eea` — extract the cancellation-aware result helper into production source.
@@ -1398,24 +1554,29 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - The final test file calls the production helper; the initial test draft is retained only as superseded commit history.
 
 **Validation boundary**
+
 - GitHub compare from the prior overall HEAD `035e4a665e09d1759261667569866fe704958d47` to source/test HEAD `ea54f33d68937f516eda0671ef5b034f33b71f89` showed exactly two files changed: `OcrTransformer.kt` and `OcrTransformerCancellationTest.kt`.
 - The focused test is added but **not executed**. No `workflow_dispatch` or `push` run exists for this source/test HEAD. No Release APK was built.
 - The connected GitHub tools still expose workflow inspection but not workflow dispatch.
 - No Samsung/Termux action is required.
 
 **Current status and next action**
+
 - R6 remains **IN PROGRESS**. No roadmap status was closed.
 - Continue mapping the remaining direct text-generation callers, especially translation, then define a shared typed routing contract only after the complete call graph and model/endpoint capability semantics are established.
 - Keep automatic cross-provider fallback disabled until request compatibility, pre-output safety, tool/stream behavior, cancellation, error classification, and actual-provider usage attribution are proven.
 
+
 ## 2026-12-09 continuation — R6 translation callsite mapping
 
 **Repository state**
+
 - Official branch: `armv7/mainline`.
 - Recursive Git tree fetched from the live branch reports HEAD `cc714ae63fdec2eea6cbdf0d7c58b8ad127700c9` and 1,747 blob entries.
 - The previous OCR source/test checkpoint remains `ea54f33d68937f516eda0671ef5b034f33b71f89`; this pass made no application-source change.
 
 **Translation call path verified**
+
 - Translation UI entry point: `TranslatorVM.translate()`.
 - `TranslatorVM` starts a cancellable coroutine, calls `TranslationHandler.translateText()`, rethrows `CancellationException`, emits other exceptions through `errorFlow`, and persists a successful nonblank result to translation history.
 - `TranslationHandler` resolves the selected translation model from `Settings.providers` using `translateModeId`, then resolves its provider through `Model.findProvider()`. This means the enabled-owner and enabled-override policy is applied before the request.
@@ -1425,12 +1586,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No translation-specific regression test was found in the inspected source tree. No defect is asserted from that absence.
 
 **R6 audit conclusion**
+
 - Translation is now a verified direct text-generation callsite, not an unmapped path. It already uses enabled-provider resolution and usage attribution.
 - The Qwen branch is non-streaming while the regular branch is streaming; a future routing contract must preserve this request-mode distinction and custom body semantics.
 - This pass does not prove the complete repository-wide direct-call graph. GitHub code search did not return usable results, so no exhaustive symbol-reference count is claimed.
 - No source patch, test, or workflow was created/run. No Release APK was built.
 
 **Next direction**
+
 - Continue tree-guided source inspection of remaining app-layer direct provider calls and request construction sites. Before changing routing, enumerate each caller's request mode, model metadata, provider override, custom headers/body, tools, cancellation, and UsageTag.
 - R6 remains **IN PROGRESS**; automatic cross-provider fallback remains disabled.
 
@@ -1438,10 +1601,12 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-09 continuation — R6 direct request contract mapping
 
 **Repository state**
+
 - Pre-audit baseline: comparing `armv7/mainline` with `49dacaf5f3a4c3c0a822118364753d3e07ec8466` reported identical refs before this documentation checkpoint was committed.
 - The application source files below were fetched from `armv7/mainline`. No source changes were made in this audit.
 
 **Caller contracts verified**
+
 - **Chat:** `ChatRequestFactory.createContext()` resolves the conversation-pinned model and enabled provider once. `createAgent()` supplies the assistant's stream preference, conversation tools, retry policy, and `UsageSource.CHAT`. Request parameters merge assistant and model custom headers/bodies and use the conversation ID as session ID.
 - **Compression:** uses the same resolved provider and `buildStep()` request prefix as chat, but calls non-streaming `generateText()`, clears `maxTokens`, applies retry policy, and records `UsageSource.COMPRESSION`.
 - **Title/suggestions:** `ConversationMetaGenerator` selects the configured fast model, resolves its enabled provider, calls non-streaming `generateText()`, uses only model-level custom headers/bodies through `backgroundTextGenerationParams()`, and records distinct `TITLE` / `SUGGESTION` sources.
@@ -1450,6 +1615,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - **Translation:** the previous checkpoint's mapping is confirmed from the live file: regular prompt translation streams; Qwen MT uses non-streaming generation and a provider-specific `translation_options` custom body. Both record `UsageSource.TRANSLATION`.
 
 **Routing and usage implications**
+
 - `Model` exposes model ID/type, input/output modalities, abilities, built-in tools, provider override, and context length. These are model-level facts distinct from `ProviderCapability`, which is explicitly adapter-level.
 - `ProviderManager.getProviderByType(setting, capability)` checks only whether the selected adapter declares the requested operation. Its own KDoc says this does not guarantee model-specific or custom-endpoint support.
 - `UsageRecorder` records the supplied `ProviderSetting.id` and `params.model.id/modelId`; stream usage snapshots are merged and persisted in `finally`. Writes are asynchronous and failures are logged without failing generation. A future fallback router must wrap/attribute the provider actually selected, not the originally configured provider.
@@ -1457,6 +1623,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - This is a verified mapping of the inspected callers, **not proof of a complete repository-wide call graph**. The connected code-search query returned no usable matches, so no exhaustive call count is claimed.
 
 **Validation boundary**
+
 - No source patch or regression test was added in this audit. No tests, workflow, or Release APK were run.
 - For source/test HEAD `ea54f33d68937f516eda0671ef5b034f33b71f89`, workflow queries for `push` and `workflow_dispatch` returned no runs and combined status was empty. The commits after that source/test HEAD change only `docs/engineering/ROADMAP.md` and `docs/engineering/roadmap-handoff.md`; the latest docs HEAD has no build evidence either.
 - R6 remains **IN PROGRESS**. Automatic cross-provider fallback remains disabled pending full caller inventory and proven request compatibility, pre-output safety, tool/stream behavior, cancellation/error classification, and actual-provider usage attribution.
@@ -1465,23 +1632,27 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-09 continuation — R6 stale image model selection guard
 
 **Repository state**
+
 - Official branch: `armv7/mainline`.
 - Pre-handoff documentation HEAD: `716bbeddfc11e0c509109fb27bfa768c8c97e349`.
 - Recursive tree at the preceding audited source baseline was complete (`truncated=false`, 1,019 Kotlin files). Direct-call inventory is still not claimed exhaustive because GitHub code search did not provide usable results.
 
 **Confirmed defect**
+
 - `SettingProviderDetailPage` allows an existing model's `ModelType` to be changed.
 - `Settings.withoutInvalidReferences()` removes stale favorite model IDs, but does not clear or revalidate `imageGenerationModelId`.
 - Both `ImgGenVM.generateImage()` and `editImage()` previously resolved that ID with `findModelById()` and sent the returned model without checking `ModelType.IMAGE`.
 - Therefore, changing a previously selected image model to CHAT or EMBEDDING leaves a stale but resolvable ID; the image request can reach provider capability/request handling with the wrong model category. This is a concrete model-level validation gap, not a provider fallback finding.
 
 **Source and regression test changes**
+
 - Added `Settings.getImageGenerationModel()`: fails clearly when the selected ID is missing and requires `ModelType.IMAGE`.
 - Both image generation and image editing now resolve through this helper before selecting the provider or constructing the request.
 - Added `ImageGenerationModelSelectionTest` for a valid IMAGE model, stale CHAT model, stale EMBEDDING model, and missing model.
 - No settings migration or silent reassignment is performed; the invalid selection is surfaced rather than selecting another model without user intent.
 
 **Commits**
+
 - `46feb3c2d2618d7e4d7e6dd7d5d14773d182b938` — add image model type validation.
 - `85ba7782c3de87ab28cb3132ec3c0f8d2645939b` — apply validation to generate/edit entry points.
 - `e4fe0c992221b301347365a302a243df2751bbad` — add four focused regression cases.
@@ -1489,6 +1660,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - `716bbeddfc11e0c509109fb27bfa768c8c97e349` — update the authoritative R6 roadmap evidence and correct the translation callsite status.
 
 **Additional R6 inventory**
+
 - Confirmed translation as a direct text callsite: regular translation streams; Qwen MT uses non-streaming generation and a custom `translation_options` body. Both use `UsageRecorder` and the VM propagates cancellation.
 - Confirmed image generation/editing call through `ImgGenVM` and adapter capability preflight.
 - Confirmed three Knowledge embedding call paths in `KnowledgeEmbeddingService`; they validate selected model type EMBEDDING, enabled provider resolution, adapter embedding capability, response vector count/dimension/finite values, and cancellation.
@@ -1496,6 +1668,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - The inspected text callers now include chat/compression, title/suggestions, memory consolidation, OCR, and translation. This remains a mapping of inspected callsites, not a proven complete repository-wide call graph.
 
 **Validation boundary**
+
 - Four focused regression tests are **added, not executed**. No test command was run.
 - For source/test checkpoint `872eed9b54fe61ef313938e8dfe4e5de948ac7e5` and roadmap docs commit `716bbeddfc11e0c509109fb27bfa768c8c97e349`, `push` and `workflow_dispatch` queries returned no runs; combined status was empty.
 - No Release APK was built. No Samsung/Termux action was requested or performed.
@@ -1505,11 +1678,13 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-09 follow-up — R6 typed model resolution across text callers
 
 **Additional confirmed root cause**
+
 - Provider model type is editable in `SettingProviderDetailPage`, while the selected IDs for chat, fast, memory, translation, and OCR are stored separately.
 - Before this follow-up, those text callsites resolved IDs without checking `ModelType.CHAT`. Changing a selected model to IMAGE or EMBEDDING could therefore leave a valid UUID pointing to a model of the wrong operation category.
 - The first stale-selection guard fixed the image-generation setting only. This follow-up extends the same type invariant to the remaining text-model selectors rather than leaving parallel stale-reference paths.
 
 **Changes**
+
 - Added typed overload `Settings.findModelById(uuid, expectedType)`, which returns a model only when its persisted `ModelType` matches.
 - Applied `ModelType.CHAT` resolution to:
   - global/current chat model and assistant/conversation-pinned chat model;
@@ -1522,6 +1697,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Added `ModelTypeResolutionTest` for matching and mismatching typed lookups. Existing image-selection tests cover IMAGE, CHAT, EMBEDDING, and missing-model cases.
 
 **Commits**
+
 - `255fe10b89a25427f3a98a91d2b3a4328d4dd950` — typed settings model lookup and current-chat model guard.
 - `d04adbce0607f1a70afed2ea4ba1a818f9325ece` — conversation/assistant chat model type guard.
 - `7f5ced9cac412dbc44c8add1cefaec9fdee24553` — fast model type guard.
@@ -1532,6 +1708,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - `73b98030b25f2c80f58ad53610aa354fa90a941f` — update authoritative R6 roadmap evidence.
 
 **Validation boundary**
+
 - The two typed lookup tests and four image model selection tests are **added, not executed**.
 - No workflow, JVM test, lint, or Release APK was run. The repository workflow remains manual-only; no workflow dispatch action is available in the connected GitHub tools.
 - R6 remains **IN PROGRESS**. Adapter capability is not model/endpoint capability; complete repository-wide caller inventory, routing policy, safe cross-provider fallback, and actual-provider usage attribution remain unaccepted.
@@ -1547,22 +1724,24 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - These two tests are **added, not executed**. No workflow or Release APK was run. R6 remains **IN PROGRESS**.
 
 
-
 ## 2026-12-09 continuation — R6 multimodal input contract audit
 
 **Repository state**
+
 - Official branch: `armv7/mainline`.
 - Source and documentation baseline before this handoff update: `882d9ae92e50011901e6a339c26b0616bd8eabed`.
 - Repository metadata confirms the default branch remains `master`; this work is confined to the official ARMv7 branch.
 - `.github/workflows/armv7a-ci.yml` remains `workflow_dispatch` only. No workflow, test, or Release APK was run in this audit.
 
 **Confirmed request path**
+
 - `ChatAttachmentPicker` accepts image, video, audio, and document files. `ChatInputState` stores them as `UIMessagePart.Image/Video/Audio/Document`; `ChatVM.handleMessageSend()` forwards the parts to `ChatService.sendMessage()`.
 - `ChatRequestFactory.buildStep()` applies the input transformer chain in this order: document extraction, OCR, template and other prompt transformations, then sends the transformed messages to the selected provider. No provider/model media preflight exists in this path.
 - `DocumentAsPromptTransformer` adds extracted text for documents but retains the original `Document` part. Current text/image serializers ignore that part; the extracted text is the content that reaches the model.
 - `OcrTransformer` only transforms local `file:` image parts when the selected model does not declare IMAGE input. Remote/data image parts are not OCR-transformed.
 
 **Confirmed adapter behavior**
+
 - Google `GenerateContent` serialization has branches for Image, Video, and Audio. Its separate Interactions API serializer also has branches for all three, but the actual Google request mode depends on provider settings.
 - Claude `toContentBlock()` serializes Text, Image, and Reasoning; other part types return null. Therefore Video/Audio are silently omitted from the serialized request.
 - OpenAI `ResponseAPI` constructs user content from Text and Image only; Video/Audio fall through and are omitted. ChatGPT and Grok both delegate to this ResponseAPI implementation.
@@ -1570,12 +1749,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Google Video/Audio serialization hardcodes `video/mp4` and `audio/mp3`; `FileEncoder` accepts local file URIs and reads the complete media stream into a Base64 string. The picker accepts arbitrary `video/*` and `audio/*` types. MIME mismatch and memory/request-size behavior require a separate bounded encoding review before claiming those paths are production-safe.
 
 **External API reference check**
+
 - Current Google Gemini documentation demonstrates audio/video input through the Interactions API and describes inline media size limits and supported video formats: https://ai.google.dev/gemini-api/docs/audio and https://ai.google.dev/gemini-api/docs/video-understanding.
 - Anthropic Messages vision documentation supports image blocks with base64, URL, or Files API sources: https://platform.claude.com/docs/en/build-with-claude/vision.
 - OpenAI Responses image documentation accepts image URLs or base64 data URLs: https://developers.openai.com/api/docs/guides/images-vision.
 - These docs support provider-specific protocol handling; they do not establish that every model or custom endpoint accepts every modality.
 
 **R6 assessment**
+
 - Confirmed defect: chat accepts Video/Audio attachments, but Claude and OpenAI Responses serializers omit them without an explicit error or user-visible warning. This is silent input loss, not merely a missing test.
 - Confirmed contract gap: model metadata and provider adapter metadata cannot represent Audio/Video support. Existing `ProviderCapability` describes generation operations (text/embedding/image generation/editing), not input modalities.
 - Do not add a blanket rejection or claim all Google models support audio/video based solely on adapter serialization. A safe fix must validate both model-declared input modality and adapter-supported input modality after input transformations, while preserving local-image OCR behavior and handling historical/tool-output media deliberately.
@@ -1583,22 +1764,25 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No application source or test was changed in this audit. No tests were executed. R6 remains **IN PROGRESS**; no roadmap status changed.
 
 **Next action**
-- Complete the R6 patch design for typed input modalities and adapter input support. Include model catalog parsing, model editor metadata, post-transform validation, accurate media MIME handling and bounded media encoding. Add focused regression tests for supported and unsupported media on each adapter. Do not merge this with unrelated provider routing or automatic fallback work.
 
+- Complete the R6 patch design for typed input modalities and adapter input support. Include model catalog parsing, model editor metadata, post-transform validation, accurate media MIME handling and bounded media encoding. Add focused regression tests for supported and unsupported media on each adapter. Do not merge this with unrelated provider routing or automatic fallback work.
 
 
 ## 2026-12-09 R6 continuation — attachment pipeline correction and protocol edge cases
 
 **Repository state**
+
 - Live branch: `armv7/mainline`.
 - Current HEAD before this handoff update: `9384fd9ac03e189b4a38c7c41c7103d41f248500` (the prior multimodal audit note commit).
 - The canonical engineering documents and ROADMAP were re-read. R6 remains IN PROGRESS. No accepted/locked work was reopened.
 
 **Correction to the prior audit note**
+
 - The earlier phrase “without a bound visible on the encoder path” must not be read as unbounded file ingestion. `FilesManager.createChatFilesByContents()` copies selected attachments through `copyToBounded()` with a **50 MiB per-file cap**. Therefore the original file size is bounded before it reaches `FileEncoder`.
 - The remaining memory concern is an **inference/risk**, not a confirmed unbounded-read defect: `FileEncoder` materializes Base64 into a String (and request JSON later materializes another representation); a 50 MiB attachment can therefore produce substantial transient heap pressure. No heap profile, OOM reproduction, or target-device measurement is available. Do not call this an observed crash or claim the cap is absent.
 
 **Additional confirmed protocol facts**
+
 - `FilesManager.createChatFilesByContents()` preserves the source MIME in the managed-file record and builds a local filename with its extension, but `UIMessagePart.Video` and `UIMessagePart.Audio` contain only a URL. Their encoder discards the stored MIME and hardcodes `video/mp4` / `audio/mp3`.
 - Google GenerateContent and Google Interactions serializers include Video/Audio branches. Both currently use the encoder output with hardcoded MIME; Interactions labels those parts as `video/mp4` / `audio/mp3` too. The adapter does not check the selected model's media support before serialization.
 - Google encoder failures are silently converted to null with `getOrNull()`, so an unsupported URL or file read error can drop the media part without an explicit request error.
@@ -1607,12 +1791,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - The chat attachment picker copies selected files into app-managed local files. `FilesManager` preserves MIME in the managed-file database and uses a 50 MiB cap. This means MIME can potentially be resolved at attachment ingestion and carried forward, but changing the serialized `UIMessagePart` schema requires backward-compatible defaults and a migration-free serialization review.
 
 **Official documentation checked**
+
 - OpenAI Responses image inputs accept a fully qualified URL or base64 data URL: https://developers.openai.com/api/docs/guides/images-vision and https://developers.openai.com/api/reference/resources/responses/methods/create.
 - Anthropic Messages image blocks support base64, URL, and Files API sources; supported image types include JPEG, PNG, GIF and WebP: https://platform.claude.com/docs/en/build-with-claude/vision.
 - Google documentation lists supported audio/video MIME types and endpoint-specific payload constraints. Inline base64 adds roughly 33% overhead; the mobile Firebase guide gives a 20 MB request limit for its specific flow, while current Gemini platform docs describe larger endpoint/model-specific limits. Therefore do not hardcode a universal Google limit from one page; use endpoint and model contract: https://firebase.google.com/docs/ai-logic/analyze-audio, https://firebase.google.com/docs/ai-logic/analyze-video, https://docs.cloud.google.com/gemini/platform/models/capabilities/video-understanding.
 - These docs establish protocol features and endpoint-specific limits, not universal model-level support or custom gateway compatibility.
 
 **Current disposition**
+
 - Confirmed silent loss remains for Video/Audio on Claude and Responses adapters.
 - Confirmed Google MIME mismatch and silent serialization failure remain.
 - Remote image URL handling on Claude/Google is a confirmed mismatch at the serializer/encoder boundary, but its user-facing reachability depends on whether remote URL image parts can enter chat history; this callsite inventory remains open.
@@ -1620,15 +1806,16 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No source patch or test was applied in this continuation. No test/build/workflow/Release APK was run. No device or Termux activity occurred.
 
 **Next action**
+
 - Finish mapping all producers of remote `UIMessagePart.Image` (including MCP/tool results, generated images, imported conversation history, and remote URLs) and determine whether each path normalizes to a local file or remains remote.
 - Then implement one coherent R6 contract: preserve MIME metadata with backward-compatible defaults; validate media after input transformations against both model-declared modalities and adapter serialization support; reject unsupported media explicitly rather than silently dropping it; serialize remote images according to each provider protocol; and enforce bounded encoding without duplicating large Base64 strings unnecessarily.
 - Add focused tests for old serialized messages, all media URI forms, provider-specific request bodies, MIME preservation, unsupported media rejection, and size boundaries. Keep automatic cross-provider fallback out of scope.
 
 
-
 ## 2026-12-09 R6 continuation — remote-image producer trace
 
 **Producer paths checked**
+
 - Chat attachment picker copies selected images into the app-managed upload directory via `FilesManager.createChatFilesByContents()`; the resulting `UIMessagePart.Image` uses the local file URI.
 - MCP `ImageContent` is decoded under the existing 20 MiB MCP image limit, written through `FilesManager.saveUploadFromBytes()`, and returned as a local file URI. It does not create an HTTP(S) `UIMessagePart.Image`.
 - Google Interactions and GenerateContent image responses are decoded from inline data into `data:image/...;base64,...` parts. The existing `Base64ImageToLocalFileTransformer` is in the input transformer chain and converts data images into local files before subsequent requests.
@@ -1636,12 +1823,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - `RemoteFileStore` intentionally creates HTTPS presigned URLs for S3-backed media-generation/reference workflows. Its existence alone does not prove those URLs are inserted as `UIMessagePart.Image` in chat messages.
 
 **Revised assessment**
+
 - The highest-confidence user-facing defect remains Video/Audio attachments silently omitted by Claude/OpenAI Responses adapters.
 - Google Video/Audio branches use incorrect hardcoded MIME types and suppress encoder failures with `getOrNull()`. FilesManager has a 50 MiB per-file cap and preserves MIME in the managed-file record, but `UIMessagePart.Video/Audio` do not carry that MIME. The Base64 encoder therefore cannot reliably reconstruct the original media type.
 - The 50 MiB source-file cap is confirmed. Base64 materialization can cause substantial transient memory overhead; this is an unmeasured resource risk, not a confirmed OOM.
 - No source patch was made. No tests, workflow, or Release build were run.
 
 **Implementation boundary**
+
 - First fix silent loss with a provider/model-aware post-transform input validation contract and explicit errors for unsupported media. Preserve OCR's local-image conversion behavior.
 - Extend modality metadata in a backward-compatible way only if the model catalog and model editor can represent and preserve it. Existing serialized models must continue decoding with their current defaults.
 - Preserve MIME from file ingestion into Video/Audio message parts (or resolve it from managed-file metadata without introducing a DB lookup into the AI SDK layer). Do not assume every Google model supports these modalities merely because the adapter can serialize them.
@@ -1652,12 +1841,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-09 R6 continuation — prevent silent media loss in provider serializers
 
 **Repository state**
+
 - Official branch: `armv7/mainline`.
 - Live branch HEAD before this patch: `efcc7cfd4be2f6260abc5df3b4991d0da0a7fa4e`.
 - Source/test HEAD after nested tool-output validation: `7e94f3ac56596c2315c3dc684af53147b7ffdedf`.
 - The branch advanced by nine commits, all on the official ARMv7 branch. No other branch or default-branch changes were made.
 
 **Changes committed**
+
 - `3af377883a5fe6c91d15b63d92fab20dd8dde80b`: OpenAI Responses request serialization rejects Video/Audio message parts explicitly.
 - `dd4e9e17126a6e36f510c3413483f9d95fe7fb67`: Claude Messages request serialization rejects Video/Audio message parts explicitly.
 - `0328b3ea2b869fc9eea69928fdd050cf1c342ba7` and `48807a0db0a1e6b8c0885a12aa0ec7912714ae41`: Google GenerateContent surfaces Video/Audio encoder failures instead of converting them to null parts.
@@ -1668,26 +1859,30 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - `bbbc73d75564aee7366a7f0db3cfeaf8b651316f` and `7e94f3ac56596c2315c3dc684af53147b7ffdedf`: Claude and OpenAI preflight also inspect nested media parts inside client tool outputs.
 
 **Behavioral boundary**
+
 - Claude and OpenAI Responses still do not support Video/Audio input through these adapters; requests now fail explicitly rather than silently omitting the parts.
 - Google adapters still encode Video/Audio using legacy hardcoded MIME defaults (`video/mp4` and `audio/mp3`). This patch only makes encoding failures visible; it does not fix MIME preservation or establish model-level modality support.
 - No changes were made to `UIMessagePart` serialization schema, persisted messages, model modality enum, model editor, or model catalog. Existing serialized message compatibility is therefore untouched by this patch.
 - Validation is at provider request-message serialization; a full post-transform model/adapter modality contract remains pending.
 
 **Validation**
+
 - GitHub compare confirms nine commits ahead of the verified starting HEAD, with seven changed source/test files in the source/test patch.
 - Regression tests were added but **not executed**. No Gradle task, CI workflow, or Release APK was run. The workflow remains manual-only and no dispatch action is available through the connected GitHub tools.
 - No activity was performed on the owner's Samsung device or Termux.
 
 **Next action**
+
 - Implement a backward-compatible media MIME field on Video/Audio message parts and preserve the MIME from managed-file ingestion.
 - Extend model input modality metadata and model editor/catalog parsing without changing defaults for old serialized models.
 - Add adapter input modality declarations and validate after input transformations (preserving OCR behavior). Google support must be model/endpoint-aware, not inferred from adapter serializer presence.
 - Add request-body tests for real local Video/Audio MIME values and compatibility tests for historical messages. Then request remote CI validation before further expansion.
 
- 
+
 ## 2026-12-10 R6 continuation — MIME propagation, modality metadata, and post-transform preflight
 
 **Verified starting state**
+
 - Official branch: `armv7/mainline`; starting HEAD: `dc174c358bc33b8b5b366d98e9eaf617c7717c4a`. Live ref was re-read before writing; no unexpected branch movement occurred.
 - Canonical engineering documents were re-read. `ROADMAP.md` remains the sole authority for the eight-track scope; R6 remains **IN PROGRESS**.
 - Default branch remains `master`. No work was moved to master.
@@ -1695,6 +1890,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Latest visible Actions run #428 failed on `hardening/rootfs-transactional-install` at `5de48e70c833f0a7958da5ef33a815e7ae428408`; it is not evidence of a failure on `armv7/mainline`.
 
 **Source/test changes**
+
 - `dfe62758dc90161439a19f95ba741429b7682614` — introduced the multimodal input contract, source MIME propagation, model catalog/UI support, provider adapter modality declarations, and post-transform Chat/compression validation.
 - `14a9e33381aded9fc14f5ab27145fb9c4aa8baa3` — finalized nullable-source MIME handling, added a 50 MiB media encoder guard using the concrete MIME type, and added request-body coverage for Google GenerateContent and Interactions.
 - `Model.Modality` now includes AUDIO and VIDEO. Models.dev MIME-specific values (for example `image/jpeg`, `audio/mp3`, and `video/mp4`) normalize to the corresponding broad modality; PDF remains outside this enum because the document transformer handles extracted text.
@@ -1705,11 +1901,13 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Media encoding keeps the existing 50 MiB file bound. The Base64 payload is still materialized for JSON request construction; transient peak memory remains a resource risk that has not been measured on target hardware.
 
 **Tests and CI evidence**
+
 - Added/updated tests for old-message MIME defaults, MIME round-trip, MIME-specific models.dev modality parsing, model-versus-adapter validation, nested Tool media, assistant-generated media exclusion, media MIME/Base64 encoding, Google GenerateContent request bodies, Google Interactions request bodies, and ChatInputState MIME propagation.
 - These tests are **added, not executed**. No CI run or Release APK was produced for source/test HEAD `14a9e33381aded9fc14f5ab27145fb9c4aa8baa3`.
 - No Samsung/Termux activity was requested or performed. No signing, package identity, secrets, or release configuration was changed.
 
 **Remaining R6 work**
+
 - Trace and classify all remaining direct provider callsites; do not imply the new ChatRequestFactory preflight covers OCR, translation, title/suggestion, memory, or every tool path.
 - Verify model- and endpoint-specific Google audio/video support before enabling it for any model; adapter serialization capability alone is insufficient.
 - Obtain remote test and Release validation when a supported workflow-dispatch route is available. Keep routine builds Release-only.
@@ -1720,19 +1918,23 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-10 R6 follow-up — enforce media size bound for Audio
 
 **Verified starting state**
+
 - Official branch: `armv7/mainline`; prior HEAD: `be266392845c35ca0f38f2cdafef701bdbb9da62`.
 - The source/test revision `14a9e33381aded9fc14f5ab27145fb9c4aa8baa3` had introduced a 50 MiB media bound for Video, but source inspection showed Audio still called the unbounded Base64 encoder. This was a concrete asymmetry, not a hypothetical risk.
 
 **Change**
+
 - `a519ba0b53d04223f168a18944f6c87785c451d8` changes Audio encoding to use the same bounded media encoder as Video.
 - Added a regression test that creates sparse temporary Video and Audio files sized 50 MiB + 1 byte and asserts both encoders reject them before reading/encoding their contents.
 - Verified the live branch ref and both changed blobs after the commit. Current source/test HEAD: `a519ba0b53d04223f168a18944f6c87785c451d8`.
 
 **Validation**
+
 - The new regression test and all previously added R6 tests are **not executed**. No workflow run is associated with this commit; no Release APK was produced.
 - No Samsung/Termux activity occurred. Signing, package identity, minSdk, ABI, and secrets were untouched.
 
 **Remaining**
+
 - Continue tracing direct provider callsites and verify model-/endpoint-specific Google audio/video support.
 - Obtain remote test and Release validation when workflow dispatch is available through a supported route.
 - R6 remains **IN PROGRESS**.
@@ -1741,19 +1943,23 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-10 R6 follow-up — OCR image input preflight
 
 **Verified finding**
+
 - `OcrTransformer.performOcr()` was a direct provider callsite outside `ChatRequestFactory.buildStep()`.
 - It sent a local image to the configured OCR model without checking whether the model declared IMAGE input support. Adapter-level serialization support alone is insufficient.
 
 **Change**
+
 - Commit `e529a00355fae1663d95e8af593ef6aa876e33cb` now resolves the OCR adapter, validates the OCR request against both `Model.inputModalities` and `Provider.inputModalities`, and only then wraps the adapter with `UsageRecorder` and sends the request.
 - Unsupported OCR model/adapter combinations follow the existing OCR error-result path; cancellation handling remains unchanged.
 - Live branch ref and changed source blob were verified after commit.
 
 **Validation**
+
 - Existing `InputModalityValidatorTest` covers independent model and adapter rejection, but no OCR integration test was added in this change.
 - No tests, workflow, or Release APK were executed/produced for this commit. No Samsung/Termux activity occurred.
 
 **Remaining**
+
 - Continue the direct provider callsite classification. Chat/compression and OCR now have model/adapter modality preflight; title/suggestion, memory, translation, and embedding paths are text-only or separate operations and need explicit confirmation from their request construction.
 - R6 remains **IN PROGRESS**.
 
@@ -1761,6 +1967,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-10 R6 follow-up — direct callsite and usage coverage audit
 
 **Verified callsite classification**
+
 - `ConversationMetaGenerator`: title/suggestion requests contain prompt text plus text summaries; wrapped by `UsageRecorder`.
 - `TranslationHandler`: regular prompt streaming and Qwen MT non-streaming both send text; wrapped by `UsageRecorder`.
 - `MemoryConsolidator`: agent input is a bounded text transcript and tool context; provider is wrapped by `UsageRecorder`.
@@ -1770,6 +1977,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Image generation/edit entry points use their respective adapter capability and typed model resolver (previously recorded in ROADMAP).
 
 **Verified gap — Google embedding model discovery**
+
 - `GoogleProvider.listModels()` includes entries whose `supportedGenerationMethods` contain `embedContent` and marks embed-only entries as `ModelType.EMBEDDING`.
 - `GoogleProvider` does not override `generateEmbedding()`; its inherited adapter capability set is TEXT_GENERATION only.
 - `KnowledgeEmbeddingService` and the Knowledge model selector currently filter to `ProviderSetting.OpenAI`, so these Google embedding entries are not usable by the existing Knowledge embedding workflow.
@@ -1777,11 +1985,13 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No source change was made: hiding the listed models versus implementing Google embedding support and extending Knowledge is a product/scope decision. Keep the mismatch visible as an R6 finding; do not claim Google embeddings are supported.
 
 **Verified usage attribution boundary**
+
 - `UsageRecorder` wraps only `generateText` and `streamText`, records text token usage, and preserves stream usage on cancellation/failure after usage was received.
 - `EmbeddingGenerationResult` currently contains model and vectors but no usage payload; `generateEmbedding` is not recorded by `UsageRecorder`. Image generation/edit are also outside this text-token wrapper.
 - Therefore current attribution is verified for text generation callsites, not all provider operations. Do not expand the usage schema without a clear per-provider usage contract and storage design.
 
 **Validation**
+
 - Repository source and tests were inspected remotely. No tests were run, no CI workflow was dispatched, and no Release APK was produced.
 - No Samsung/Termux activity occurred.
 - R6 remains **IN PROGRESS**.
@@ -1790,22 +2000,27 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-10 R6 decision — Google embedding discovery
 
 **Owner decision**
+
 - Hide Google models that expose only `embedContent` until the Google adapter and Knowledge workflow support embedding generation end to end.
 - Do not expand Knowledge to Google or change embedding storage/dimensions as part of this fix.
 
 **Source change**
+
 - Commit `be5d79de04e3e1564a5c8965b2796ff02b5661b1` limits Google model discovery to entries whose supported methods include `generateContent`.
 - Models supporting both `generateContent` and `embedContent` remain discoverable as CHAT models; embedding-only models are omitted.
 - Added focused model-listing tests for embedding-only exclusion, chat inclusion, and mixed-method chat inclusion.
 
 **Validation**
+
 - Source and test files were re-fetched from the live branch after commit and their expected changes verified.
 - Tests have not been executed. No workflow was dispatched and no Release APK was produced.
 - No Samsung/Termux activity occurred. R6 remains IN PROGRESS.
 
+
 ## 2026-12-10 R6 follow-up — Google endpoint-specific discovery and modality catalog
 
 **Verified source state**
+
 - `GoogleProvider.listModels()` always requests the Google `models?pageSize=100` endpoint and filters on `generateContent`.
 - `GoogleProvider.usesInteractionsApi()` switches both text and streaming requests to `InteractionsAPI` when enabled (and under the existing Vertex AI service-account/location condition). Model discovery does not apply a separate Interactions-supported-model filter.
 - Official Google Interactions documentation lists a subset of supported Gemini models. Therefore discovery can expose a model through GenerateContent discovery while the configured provider routes requests through Interactions. The exact per-model request failure has not been reproduced; classify this as a confirmed discovery/endpoint contract mismatch, not as a reproduced API failure.
@@ -1813,14 +2028,17 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Google’s official model page identifies `gemini-3.8-flash` as accepting audio and video input and supporting GenerateContent and Interactions. This is model-specific evidence and must not be generalized to all Google models/endpoints.
 
 **References**
+
 - Google Interactions supported models: https://docs.cloud.google.com/gemini/platform/models/capabilities/interactions
 - Gemini 3.8 Flash model modalities and APIs: https://docs.cloud.google.com/gemini/platform/models/gemini/3-8-flash
 - Upstream models.dev metadata: https://github.com/anomalyco/models.dev/blob/dev/models/google/gemini-3.8-flash.toml
 
 **Disposition**
+
 - No source patch made. Do not add a guessed static allowlist. First map official model IDs exposed by discovery to the Interactions-supported set and account for custom base URLs and Vertex AI routing.
 - No tests, CI workflow, or Release APK were run. No Samsung/Termux activity occurred.
 - R6 remains **IN PROGRESS**.
+
 
 ## 2026-12-10 R6 — Google Interactions model discovery filter
 
@@ -1831,15 +2049,18 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Official source of truth: https://docs.cloud.google.com/gemini/platform/models/capabilities/interactions
 - Tests have been added but not executed. No workflow or Release APK was run. R6 remains IN PROGRESS.
 
+
 ## 2026-12-10 checkpoint — Build #436 validation reconciliation
 
 **Repository and workflow evidence**
+
 - Official branch: `armv7/mainline`. Build #436 workflow run `48488709521` completed successfully for source commit `7118e2c30bc44df4614116e0dbd326b3887deb24`.
 - The live workflow `.github/workflows/armv7a-ci.yml` is triggered by pushes to `armv7/mainline`; `workflow_dispatch` remains available for deliberate manual runs. Earlier handoff/ROADMAP statements describing the Release workflow as manual-only are stale.
 - The job's full step list reports success, including `Run unit tests (Debug variants)`, Release APK creation, ARMv7 ELF validation, optimized APK audit, and permanent release certificate verification.
 - Test diagnostics artifact `16373648416` was downloaded and inspected directly. Across 230 suites there are 1,502 test cases, 0 failures, 0 errors, and 2 skipped tests due to optional fixtures.
 
 **R2 — database and data portability**
+
 - `Migration_11_12_RoomTest`: 5/5 passed.
 - `Migration_15_16_RoomTest`: 1/1 passed.
 - `UnreadableMessageNodePreservationTest`: 9/9 passed.
@@ -1848,6 +2069,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - R2 remains **IN PROGRESS**.
 
 **R6 — provider/model resolution and multimodal validation**
+
 - `GoogleModelListingTest`: 9/9 passed.
 - `InputModalityValidatorTest`: 4/4 passed.
 - `FileEncoderExifTransformTest`: 8/8 passed.
@@ -1859,10 +2081,12 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Generic routing, full direct-callsite coverage, safe cross-provider fallback, and comprehensive usage attribution remain unaccepted. R6 remains **IN PROGRESS**.
 
 **Build #436 device acceptance**
+
 - CHIEF confirmed installation on Samsung Android 8.1, normal app startup without black screen/crash, and preservation of existing conversations and stored data after update.
 - The corresponding device acceptance evidence is recorded in `docs/engineering/ROADMAP.md`. Build #436 does not need to be reinstalled.
 
 **Next engineering focus**
+
 - Continue R2 by determining the safest remote way to compile and execute the existing app Android instrumentation tests, especially `BackupManagerTest`; inspect current CI/Gradle support before adding emulator infrastructure or increasing CI cost.
 - Do not modify database/backup source without a reproduced defect or a test failure. No Samsung/Termux work is required.
 - The two documentation pushes unexpectedly triggered Release workflow runs #441 (`48579588886`, in progress at checkpoint) and #442 (`48579852331`, pending at checkpoint), because the push trigger has no path filter. The connected GitHub actions do not expose a cancellation operation, so these runs could not be stopped from this session. For this correction-only commit, `[skip ci]` is used to avoid a third unnecessary run. This does not change the workflow trigger or its required code-validation behavior.
@@ -1871,6 +2095,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-11 checkpoint — Build #449 R2/R3 instrumentation evidence
 
 **Repository state**
+
 - Official branch: `armv7/mainline`.
 - Source/test commit validated by Build #449: `609e9fed800f39de1e9bcc43c97eabf7e73bd7d8`.
 - Build #449 run `48732060074` completed with conclusion `success`.
@@ -1878,6 +2103,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Working tree state is not applicable/observable through the GitHub API; no local checkout is available in this session.
 
 **R2 — database**
+
 - Downloaded and inspected diagnostics artifact `16496210841`.
 - Android API 28 x86 emulator with ARMv7 translation produced 48/48 instrumentation tests, 0 failures, 0 errors, 0 skipped.
 - Suites: UsageRecordDAO 1/1; MessageFtsManager 3/3; Migration_11_12 7/7; Migration_30_31 1/1; Migration_32_33 2/2; KnowledgeGlobalRevision 7/7; KnowledgeRepositoryReconcile 4/4; MediaCreationRepository 7/7; BackupManager 12/12; DatabaseBackup 3/3; ExampleInstrumented 1/1.
@@ -1885,23 +2111,27 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - This supersedes Build #447's 47/47 result. R2 remains IN PROGRESS; passing these tests is not blanket acceptance of every database criterion.
 
 **R3 — Knowledge & RAG**
+
 - `KnowledgeGlobalRevisionTest` passed 7/7.
 - The new `lexicalSearchUsesProductionSimpleTokenizerAndReturnsSnippet` test passed. It invokes production repository lexical search on the Android runtime and verifies matching chunk/source/content plus nonblank snippet.
 - `KnowledgeRepositoryReconcileTest` passed 4/4.
 - Boundary: emulator is API 28 x86 with ARMv7 translation, not native physical ARMv7 and not API 27. Hybrid/vector retrieval and overall R3 acceptance remain unproven. R3 remains IN PROGRESS.
 
 **Release and artifact**
+
 - Release artifact ID `16495677223`, name `RikkaHub-3.3.0-ARMv7a-release`, 15,308,458 bytes, expires 2026-12-14.
 - Diagnostics artifact ID `16496210841`, 789,545 bytes, SHA-256 `e4c87ce5bfc303d5033744ea2e25ad230f96d717290ba113281b9b0d4b19342a`, expires 2026-12-18.
 - Release APK creation, ELF validation, optimized APK audit, APK Signature Scheme v2 and permanent certificate verification, and artifact upload all succeeded.
 - No device installation is required for this test-only change.
 
 **Documentation**
+
 - ROADMAP was updated to point to Build #449/source HEAD and record the new R2/R3 evidence and its limits.
 - This handoff entry records the checkpoint only; it does not create new scope or a new workstream.
 - Both documentation commits use `[skip ci]` because no application code or build configuration changed; no extra Release workflow was requested.
 
 **Next**
+
 - Continue against the existing eight ROADMAP workstreams only. Do not infer R2/R3 closure from these tests.
 - Map current acceptance criteria to objective measurable units before recalculating progress.
 - No Samsung/Termux build, compile, or heavy test activity.
@@ -1910,6 +2140,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-11 checkpoint — Build #454 R2/R3 instrumentation
 
 **Repository and workflow evidence**
+
 - Official branch: `armv7/mainline`; source HEAD validated: `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`.
 - Commit `test: seed hybrid FTS fixture before asserting [r2-instrumentation]` changes only `KnowledgeGlobalRevisionTest.kt`; it moves the FTS precondition assertion after direct FTS fixture insertion. No production algorithm was changed.
 - Workflow #454 run `48806750367` completed SUCCESS. All 61 job steps completed successfully, including app Android instrumentation, Release APK creation, ARMv7 ELF validation, optimized APK verification, v2 signature/permanent certificate checks, and artifact upload.
@@ -1918,11 +2149,13 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Debug unit-test XML across the downloaded diagnostics artifact reports 776 tests, 0 failures, 0 errors, 1 skipped. This total is separate from the 50 Android instrumentation tests.
 
 **Release artifact**
+
 - Artifact ID `16534299441`, `RikkaHub-3.3.0-ARMv7a-release`, 15,307,291 bytes; expires 2026-12-14.
 - Archive SHA-256: `ffa054cfaf586167041129c1992821c06df9628d3c4bbee0fecc87725bbf13ae` (archive digest, not APK digest).
 - No device installation is required for this test-only change. No Samsung/Termux activity occurred.
 
 **Disposition and limits**
+
 - R2 and R3 remain IN PROGRESS; this test pass is additional evidence, not full workstream acceptance.
 - R3 now has direct passing evidence for lexical, semantic, and hybrid production repository retrieval paths on the stated emulator environment. Broader acceptance criteria remain outstanding.
 - R8 remains NOT VERIFIED. Other workstream statuses are unchanged pending a full criteria-based remeasurement.
@@ -1939,6 +2172,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - `final-acceptance-lock.md` confirms five owner-accepted groups remain CLOSED/LOCKED: SIWC authentication/inference, SIWC refresh/revocation, MCP OAuth, RootFS recovery, and accepted security/integrity audit. Do not reopen them absent the documented exception.
 - Audit R1 and R4–R8 is beginning against the existing ROADMAP criteria and Build #454 diagnostics. No source changes or new tests have been made in this checkpoint.
 - GitHub ref after the ROADMAP update must be re-read before final checkpoint; working-tree state remains unavailable through GitHub API.
+
 
 ## 2026-12-11 checkpoint — R1 and R4–R8 acceptance evidence map
 
@@ -1957,6 +2191,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-11 checkpoint — live HEAD correction and R1–R8 acceptance mapping
 
 **Repository**
+
 - Branch: `armv7/mainline`.
 - Live HEAD after the ROADMAP correction commit: `0c6fb78ea03b4bc8a0c1da215b0ac1c4addabe41`.
 - The branch pointer immediately before that docs-only commit was verified as `0615bbd9bce115e3f3a0f2368032bc10c129c554`.
@@ -1964,12 +2199,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - GitHub API does not expose the local working tree; local clean/dirty state remains UNKNOWN.
 
 **Documentation changes**
+
 - `docs/engineering/ROADMAP.md` header corrected from stale snapshot `3a73e24de4f24c64f2225dc042b0efca92ec0ee0` to verified live pointer `0615bbd9bce115e3f3a0f2368032bc10c129c554` (the pointer immediately before the correction commit).
 - Added an equal-weight, measurement-only decomposition of the existing acceptance scope into independent units for R1–R8, including evidence levels and limitations.
 - Recorded per-workstream progress and the overall index; no workstream, subtrack, or product scope was added.
 - Five owner-accepted CLOSED/LOCKED groups remain unchanged. MCP OAuth and Multi-Search Engine Build #287 acceptance were not reopened.
 
 **Acceptance mapping and measurement (2026-12-11)**
+
 - R1: 5 units — target identity/config; Release/signing/artifact; ELF/ARMv7 CI; latest-source native API 27 runtime; latest-source install-over/data preservation.
 - R2: 5 units — migration integrity; conversation/node preservation; DB/index/DAO behavior; backup archive/snapshot; restore/rollback/credential protection.
 - R3: 5 units — ingestion/chunk/embedding; scope isolation; revision/reconciliation/lifecycle; lexical retrieval; semantic/hybrid retrieval.
@@ -1983,6 +2220,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Important limits: API 28 x86 with ARMv7 translation is not native API 27/ARMv7 evidence. Build #436 physical install-over evidence is not reassigned to Build #454. R8 remains NOT VERIFIED; no Workflow Engine product implementation was identified. MCP OAuth remains CLOSED/LOCKED.
 
 **Validation and disposition**
+
 - Documentation-only change. No application source, tests, workflows, signing configuration, secrets, or APK artifacts changed or were run.
 - No APK needs to be installed: **TIDAK ADA APK YANG PERLU DIPASANG**.
 - No Samsung/Termux build, compile, dependency installation, or heavy test activity requested or performed.
@@ -1992,6 +2230,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-11 checkpoint — evidence strengthening R1/R4/R5/R6/R7/R8
 
 **Repository/source**
+
 - Branch: `armv7/mainline`.
 - HEAD after ROADMAP evidence update: `6014ded7aa10ec27304d59b6b6e24abaee991d3e`.
 - Source/test baseline: Build #454 `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`.
@@ -1999,6 +2238,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Local working-tree state remains UNKNOWN via GitHub API.
 
 **Newly verified source/test evidence**
+
 - **R1:** `app/build.gradle.kts` on #454 confirms package `me.rerere.rikkahub`, minSdk 27, ABI `armeabi-v7a`, versionCode 197, versionName 3.3.0. CI instrumentation explicitly uses API 28 x86 with ARMv7 translation. No native API 27/ARMv7 device evidence on #454; physical install-over evidence remains #436 only.
 - **R4:** `SearchTools` adds six-character result IDs while preserving source URLs; Markdown citation parsing recognizes `[citation,domain](id)`; `ChatMessage` resolves the clicked ID against executed `search_web` output and opens the matching URL. URL citation annotations also render and export separately. No one test proves provider → tool → conversation → markdown → tap → navigation/provenance as a complete E2E chain. Citation tap implementation unit moved 25% → 50%.
 - **R5:** `ChatVM` forwards approval to `ChatService`; ChatService updates approval state, flushes session state, and resumes generation only when pending approvals are resolved. `ConversationSession` serializes flushes and persists partial output on failed/cancelled generation. `ConversationSessionTest` includes failed-stream partial persistence and cancelled-generation persistence; Build #454 app unit-test task passed. Persistence/recovery unit moved 50% → 75%. Whole-surface E2E remains outstanding. Phone Use requires API 30+, not API 27.
@@ -2009,12 +2249,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - **R3:** scope/SQL/repository tests exist, but API 28 x86 translation is not native API 27/ARMv7 device evidence.
 
 **Progress remeasurement**
+
 - R1 65%, R2 75%, R3 70%, R4 65%, R5 65%, R6 50%, R7 50%, R8 6.25%.
 - Overall index: **55.78%**, up from 54.53%. Only R4 citation-chain implementation (25→50) and R5 session persistence/recovery (50→75) changed because of newly verified evidence.
 - 0/8 workstreams DONE/CLOSED. The index remains evidence progress, not product readiness.
 - No CLOSED/LOCKED acceptance reopened.
 
 **Changes and validation**
+
 - ROADMAP documentation commit: `6014ded7aa10ec27304d59b6b6e24abaee991d3e` (`[skip ci]`).
 - Handoff is being synchronized in the following documentation-only commit.
 - No source patch, new test, workflow run, build, signing change, or APK artifact.
@@ -2025,6 +2267,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-12 checkpoint — R8 architecture approved and acceptance finalized
 
 **Repository**
+
 - Repository: mafadzanharitz-max/rikkahub.
 - Branch: armv7/mainline.
 - ROADMAP documentation commit: 7c945908a91b49d8ee47024a131cf100960f371f.
@@ -2033,16 +2276,19 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Local working tree status is BELUM DIKETAHUI; GitHub API does not expose Papah's local working tree.
 
 **Decision and R8 scope**
+
 - CHIEF 😎 approved the Workflow Orchestrator architecture on 2026-12-12.
 - ROADMAP now records a separate orchestrator using AgentLoop as execution engine; bounded sequential execution and conditional branching; seven step types; workflow/step states; persistence and recovery; approval binding; side-effect/idempotency safeguards; and user-visible plan/progress/history.
 - Nine equal-weight R8 acceptance units are recorded in ROADMAP: goal decomposition; ordered orchestration; I/O validation; condition/evaluation; approval/control; persistence/recovery; side-effect safety; integration through existing R2–R7 contracts; final result/history.
 - Scope remains exactly R1–R8. No parallel execution, unbounded loops, arbitrary code execution, new workstream, or reopening of CLOSED/LOCKED groups.
 
 **Changes actually made**
+
 - Updated docs/engineering/ROADMAP.md: R8 status changed from NOT VERIFIED to IN PROGRESS; approved architecture and nine acceptance units added; previous R8 measurement superseded.
 - This handoff entry records the decision and evidence. No application source or test files changed.
 
 **Progress measurement (2026-12-12)**
+
 - R1 65% | R2 75% | R3 70% | R4 65% | R5 65% | R6 50% | R7 50% | R8 25%.
 - Overall simple mean: 58.13%.
 - R8's nine units are each 25%: design/integration boundaries are documented, but implementation, integration tests, and acceptance are not claimed.
@@ -2050,11 +2296,13 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - 0/8 workstreams DONE/CLOSED. No R1–R7 values changed; no new test/build evidence was introduced.
 
 **Validation and APK**
+
 - Documentation-only change; no tests, workflow, build, source, signing, secret, or artifact were run or changed.
 - APK status: TIDAK PERLU DIPASANG — TIDAK ADA APK YANG PERLU DIPASANG.
 - No build, compile, dependency installation, or heavy test was requested from Papah's Samsung Android 8.1/Termux.
 
 **Next action**
+
 - Inspect current R2 persistence and R5 AgentLoop interfaces/callers before designing concrete contracts/state transitions in source.
 - Then implement the smallest coherent R8 slice, add relevant remote tests, inspect diff, and validate remotely. Do not infer APIs or persistency schema before source inspection; do not touch signing/package identity or CLOSED/LOCKED work.
 
@@ -2064,6 +2312,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 **Audited source revision:** branch armv7/mainline at 3dc34f56f7c529cc02d3fc37cf0ba927ace3351e (source files are unchanged from the documented Build #454 source baseline b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf). This audit is read-only.
 
 **R2 — facts from source**
+
 - Room AppDatabase is schema version 38. It registers existing entities and DAOs; AppDatabaseFactory wires explicit migrations through Migration_37_38.
 - Conversation state is persisted in ConversationEntity plus MessageNodeEntity. ConversationRepository.insertConversation/updateConversation wrap the conversation row and message-node writes in Room transactions. updateConversation also preserves unreadable message-node rows before replacing readable nodes.
 - ConversationRepository exposes conversation-centric persistence; no generic workflow-definition/run/step DAO or entity appeared in the inspected source tree.
@@ -2071,6 +2320,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - The repository's database backup/restore and schema validation paths still need inspection before defining the migration and export/restore behavior.
 
 **R5 — facts from source**
+
 - AgentRequest is a single agent run over a message history, tool list, provider and retry policy. runAgent emits MessageUpdated, Retrying, and a terminal Finished reason.
 - AgentFinishReason supports Completed, AwaitingApproval, Paused, and StepLimitReached. AgentLoop executes tool calls sequentially; any pending approval pauses the current run. Re-running with the updated assistant message resumes the pending tool flow.
 - AgentHooks provides prepareStep, previewStep, finishStep, pendingParts, and shouldPause. ChatRequestFactory.createAgent builds provider/tool context from the current Conversation and creates hooks; it is the existing provider/agent integration boundary.
@@ -2080,6 +2330,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Current tool approval is tied to a UIMessage toolCallId and ToolApprovalState; it is not a persisted workflow-level approval bound to a workflow run, step, and immutable parameter digest.
 
 **Engineering implications (inference; not implementation claims)**
+
 1. Keep Workflow Orchestrator as a separate R8 domain/service. Do not turn ConversationSession into the workflow persistence model and do not embed workflow state in message-node JSON.
 2. R2 first implementation likely needs dedicated Room entities/DAOs for workflow definition/version, workflow run, and step execution/attempt, with foreign keys/indexes and transactional state transitions. Exact schema is not finalized until backup/restore and migration validation are audited.
 3. R8 should invoke existing Agent Runtime through ChatRequestFactory/AgentRequest boundary or a narrowly extracted execution facade; avoid directly constructing a second provider/tool stack. The exact public seam must be designed after reviewing ChatRequestFactory callsites, tool construction constraints, and current ChatService lifecycle.
@@ -2088,6 +2339,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 6. Do not claim process-death recovery yet: ConversationSession jobs and registry are process-local. Workflow recovery must be driven from durable run/step records and reconcile any interrupted RUNNING step before scheduling further work.
 
 **Next audit before source changes**
+
 - Inspect DatabaseBackup, staged restore validation, schema JSON generation/verification, migration test conventions and CI test selection.
 - Inspect ChatRequestFactory and ChatToolFactory callers/constructors to determine the safest reusable execution boundary and whether workflow execution can be scoped without changing normal chat behavior.
 - Then finalize a minimal schema and state-transition contract. No production source patch is justified until these compatibility and side-effect boundaries are understood.
@@ -2098,6 +2350,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-12 — R8 persistence and execution-boundary follow-up audit
 
 **Additional source facts at the same source revision**
+
 - DatabaseBackup uses a consistent VACUUM INTO snapshot and validates staged SQLite integrity; PendingRestore stages files, journals installation, rolls back interrupted restore, and installs the database before consumers start.
 - AppDatabaseFactory is shared by the app and staged backup validation. It wires explicit migrations through 37→38; BackupManager tests construct the actual AppDatabase through this factory.
 - AppDatabase schema is version 38. Adding workflow tables must update Room entities/DAOs, schema export (including version 39 JSON), and explicit 38→39 migration wiring. It must be validated through staged backup/restore paths as well as direct migration tests; no migration or backup change has been made.
@@ -2106,6 +2359,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - AgentRequest/AgentHooks/AgentEvent are a reusable runtime API, but createAgent's existing request factory is specifically chat-scoped. Reusing runAgent directly would require a safe way to preserve provider selection, permissions, transformations, UsageRecorder attribution and side-effect controls. No new provider/tool construction path should be introduced casually.
 
 **Updated implementation boundary (design conclusion)**
+
 - The first vertical slice should be persistence/state-machine foundation only: workflow definition/version and workflow run/step records with explicit ownership and status invariants; no AI/provider/tool execution in the first patch.
 - Keep workflow execution out of ConversationSession's generation-job slot. A workflow may invoke chat/Agent Runtime, but its durable run lifecycle must survive session eviction and process death independently.
 - A workflow step record needs an explicit execution-attempt identity and persisted outcome boundary. For non-idempotent Tool Tasks, RUNNING after process restart is ambiguous and must transition to reconciliation-required rather than automatic re-execution.
@@ -2113,6 +2367,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Do not add Workflow tables to the existing conversation message-node JSON, and do not persist transient Coroutine Job/session objects.
 
 **Next source-level work**
+
 1. Inspect backup archive entry validation and schema migration test fixtures to define compatibility tests for 38→39.
 2. Inspect every ChatRequestFactory.createContext/createAgent callsite and relevant ChatToolFactory tests to determine a shared R5 execution facade without changing chat behavior.
 3. Define state transition invariants and transaction boundaries for the workflow tables; then implement only the persistence foundation and its migration/restore tests.
@@ -2121,6 +2376,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-12 — R8 backup, migration-fixture and R5 callsite audit
 
 **Repository/source evidence**
+
 - Live branch remains `armv7/mainline`; HEAD at audit start: `035c979dab4af00ce0a6c6c2c04190fef634131c`. The commit is documentation-only and source baseline remains unchanged. Local working tree is not observable through GitHub.
 - Backup archive extraction enforces a 2 GiB archive limit, 100,000-entry cap, 4 GiB per-entry expanded limit and 8 GiB total expanded limit. Streamed byte counts are authoritative; selected duplicate entries are rejected; attachment paths are constrained by allowed folder/depth and canonical-path checks. WAL without its database is rejected; SHM is ignored/rebuilt. Unknown or unselected entries are skipped rather than extracted.
 - A staged database is normalized and opened with the same `AppDatabaseFactory`/Requery SQLite stack used by the app, allowing current Room migrations and FTS extensions to be applied before restore publication. `BackupManagerTest.unsupportedSchemaIsRejectedBeforePublishing` verifies a future schema is rejected while the live database remains unchanged. `DatabaseBackupTest` covers WAL normalization, consistent snapshots with FTS tables, and corrupt database rejection. `PendingRestoreTest` covers journal failure, rollback, interruption/resume and path traversal. `BackupArchiveLimitTest` covers exact/oversized stream and output limits.
@@ -2128,12 +2384,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - CI runs app/unit tests in the regular job. Android instrumentation (`:app:connectedGithubDebugAndroidTest`) is conditional on workflow_dispatch input `run_r2_instrumentation` or a push commit message containing `[r2-instrumentation]`. Diagnostics upload includes `app/schemas/**/*.json`. A 38→39 migration must therefore be explicitly covered by the instrumentation path or an equivalent verified migration test; a passing unit-only run is not sufficient evidence for Room migration/restore acceptance.
 
 **R5 source callsites and tests**
+
 - In the inspected app source, `ChatRequestFactory` is injected into `ChatService`. `ChatService` calls `createContext` for the normal turn and compression-summary path, and calls `createAgent` in the normal run loop. No separate workflow caller was found. Repository-wide symbol search was not available through the connected code-search endpoint, so this is a source-tree inspection result, not a claim that every possible generated/reflection reference was exhaustively ruled out.
 - `createContext` resolves assistant/model/provider from the active `Conversation`, carries conversation system prompt/workspace/cwd, loads memory, and builds the complete conversation-bound tool set through `ChatToolFactory`.
 - `createAgent` constructs `AgentRequest`, wraps the provider with `UsageRecorder` tagged as `UsageSource.CHAT` plus assistant/conversation IDs, and supplies hooks for input preparation, output transformations, pending notices and pause-after-tools. A workflow facade cannot simply call this factory unchanged because attribution and approval scope are chat-specific.
 - `ChatToolFactory` builds local, search, memory, conversation-reference, workspace, skills and MCP tools from assistant/settings/conversation context. MCP tool wrappers preserve server identity and approval-aware execution. No dedicated `ChatRequestFactoryTest` or `ChatToolFactoryTest` source file is present in the inspected app test tree; existing tests cover AgentLoop and ConversationSession behavior, not the complete factory contract.
 
 **Implementation consequences**
+
 1. Backup/restore already validates the staged database through the production factory before publishing it. Add a regression proving new workflow tables survive snapshot/restore and remain queryable after migration; do not alter archive format or restore transaction logic unless that test exposes a real defect.
 2. Before writing migration tests, inspect CI-generated `app/schemas/38.json` from a relevant run or confirm KSP/asset task ordering. Prefer the Requery migration helper for the new Room schema path. Include direct 38→39 migration validation, schema validation, staged backup/restore round-trip and existing-data preservation.
 3. Keep the first R8 patch persistence/state-machine only. It must not depend on `ChatRequestFactory` or `ChatToolFactory` yet.
@@ -2144,6 +2402,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ## 2026-12-12 — R8 schema-export evidence and persistence invariants
 
 **New CI evidence (Build #454, run 48806750367, source `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`)**
+
 - Run #454 completed successfully. Its job confirms the Android instrumentation step `:app:connectedGithubDebugAndroidTest` ran and succeeded on the API 28 x86 emulator with ARMv7 translation; this is not native API 27 device acceptance.
 - Downloaded the exact `armv7a-unit-test-diagnostics` artifact (ID 16533723560, SHA-256 `9468d17a3e43a5df093491dd510b1be10f30dec424bb107a6d7ae846f01b1ffb`). It contains Room schema JSON only through version 34; its version-34 identity hash is `4c94f9b43fb6614c97afcc5e53648650`. It contains no versions 35–38.
 - Job logs show `:app:kspGithubDebugKotlin` and `:app:kspGithubReleaseKotlin` both reported `FROM-CACHE`. Diagnostics are uploaded before the separate `assembleGithubRelease` invocation. Therefore Build #454 does not prove a generated schema-38 JSON was exported or captured. The schema export must not be treated as verified from the green workflow alone.
@@ -2152,6 +2411,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - CI step order: unit tests → conditional API28 instrumentation → upload diagnostics → release APK KSP/build. Instrumentation is enabled by workflow_dispatch input `run_r2_instrumentation` or push commit message marker `[r2-instrumentation]`. A future schema migration test must be explicit and must not infer success from an APK build.
 
 **Persistence contract proposal for the first R8 slice (within CHIEF-approved R8 scope)**
+
 - Workflow definitions are immutable by version. A run references the exact `(workflow_id, definition_version)`; editing a definition creates a new version and cannot mutate a running run's plan.
 - A run has one authoritative status. A step execution belongs to exactly one run and has a stable step key unique within that run. Step ordering and dependency declarations remain in the immutable definition payload; execution rows store the resolved step identity and durable execution state.
 - Every execution attempt is append-only and has a unique attempt number within its step. Retrying creates a new attempt; it never overwrites the prior attempt's inputs, output, error or timestamps.
@@ -2163,6 +2423,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - The proposed relational minimum is versioned definition, run, step execution, attempt, approval and event/history records. Exact column types, indexes, deletion policy, and whether definition version is composite-key or a separate row ID remain implementation details to validate against Room conventions before coding.
 
 **Disposition**
+
 - No source/schema/test/workflow/build/signing/secrets/APK changes were made in this follow-up. The artifact was inspected read-only.
 - R8 remains 25%; the schema-export gap is a validation constraint, not implementation progress. R1–R7 remain unchanged.
 - Next: implement the persistence schema only after selecting a migration-test strategy that starts from the checked-in version-34 snapshot plus verified 34→38 migrations, or otherwise obtains a genuine version-38 fixture. Add an explicit CI assertion for the generated current Room schema so cache behavior cannot silently omit the schema artifact. Keep the first patch free of Agent Runtime execution.
