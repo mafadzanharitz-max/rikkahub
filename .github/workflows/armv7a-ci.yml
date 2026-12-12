@@ -55,32 +55,21 @@ jobs:
         working-directory: web-ui
         # Require the checked-in lockfile to match package.json; fail instead of resolving floating versions.
         run: pnpm install --frozen-lockfile --reporter=append-only
-      - name: Fetch pinned ARMv7 native build overlay
+      - name: Validate vendored ARMv7 overlay
         run: |
-          git clone https://github.com/jacob-ayang/rikkahub-armv7a.git "$RUNNER_TEMP/armv7-overlay"
-          git -C "$RUNNER_TEMP/armv7-overlay" checkout 70b7cae6f8c5200bc6af7337a9c83b991bdc1f14
-          cp -a "$RUNNER_TEMP/armv7-overlay/fork" ./fork
-          mkdir -p scripts/ci
-          cp "$RUNNER_TEMP/armv7-overlay/scripts/ci/apply-overlay.py" scripts/ci/
-          cp "$RUNNER_TEMP/armv7-overlay/scripts/ci/build-native.py" scripts/ci/
-          cp "$RUNNER_TEMP/armv7-overlay/scripts/ci/setup-android.py" scripts/ci/
-          # Verify and adapt the pinned overlay to this fork's current RootFS test layout.
+          set -euo pipefail
+          # The overlay is vendored in this repository (imported from pinned snapshot
+          # 70b7cae6f8c5200bc6af7337a9c83b991bdc1f14); fork/config.json and the
+          # Armv7Updates templates are already pre-adapted to this repository.
+          test -f fork/config.json
+          test -f fork/gitignore
+          test -f fork/native/sources.json
+          test -f fork/native/talloc-cross-answers.txt
+          for script in apply-overlay.py build-native.py setup-android.py; do
+            test -f "scripts/ci/$script"
+          done
+          # Adapt the vendored overlay scripts to this repo's current RootFS test layout.
           python3 scripts/ci/patch-overlay-compat.py
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          cfg = Path("fork/config.json")
-          data = json.loads(cfg.read_text())
-          data["repository"] = "mafadzanharitz-max/rikkahub"
-          # Align NDK version with upstream sqlite-android (28.2.13676358) to avoid toolchain mismatch
-          data["ndk"] = "28.2.13676358"
-          cfg.write_text(json.dumps(data, indent=2) + "\n")
-          for name in ("Armv7Updates.kt", "Armv7UpdatesTest.kt"):
-              path = Path("fork/templates") / name
-              path.write_text(path.read_text().replace(
-                  "jacob-ayang/rikkahub-armv7a", "mafadzanharitz-max/rikkahub"
-              ))
-          PY
       - name: Apply fail-closed ARMv7 source adaptations
         run: python3 scripts/ci/apply-overlay.py .
       - name: Apply bounded RootFS archive extraction hardening
