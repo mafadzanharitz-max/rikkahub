@@ -1,0 +1,74 @@
+name: Sync Upstream
+
+on:
+  schedule:
+    # 每周一 02:23 UTC 检查一次上游更新；只开 PR，不自动合并。
+    - cron: "23 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch upstream and detect new commits
+        id: detect
+        env:
+          UPSTREAM_REMOTE: https://github.com/rikkahub/rikkahub.git
+        run: |
+          set -euo pipefail
+          git remote add upstream "$UPSTREAM_REMOTE"
+          git fetch --no-tags upstream master
+          COUNT="$(git rev-list --count HEAD..upstream/master)"
+          UP_SHA="$(git rev-parse --short upstream/master)"
+          echo "behind=$COUNT" >> "$GITHUB_OUTPUT"
+          echo "upstream_sha=$UP_SHA" >> "$GITHUB_OUTPUT"
+          echo "This fork is $COUNT commit(s) behind upstream master ($UP_SHA)."
+
+      - name: Open sync pull request
+        if: steps.detect.outputs.behind != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BEHIND: ${{ steps.detect.outputs.behind }}
+          UP_SHA: ${{ steps.detect.outputs.upstream_sha }}
+        run: |
+          set -euo pipefail
+          # Skip when a sync PR is already open; the next scheduled run will retry.
+          if gh pr list --state open --json headRefName --jq '.[].headRefName' | grep -q '^sync/upstream-'; then
+            echo "An open upstream sync PR already exists; skipping."
+            exit 0
+          fi
+
+          BRANCH="sync/upstream-$(date -u +%Y%m%d-%H%M)-$UP_SHA"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+
+          if ! git merge --no-edit upstream/master; then
+            echo "::error::Merge conflict while syncing upstream; manual resolution required."
+            exit 1
+          fi
+
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$BRANCH"
+          gh pr create \
+            --base master \
+            --head "$BRANCH" \
+            --title "sync: upstream $UP_SHA ($BEHIND new commits)" \
+            --body "Automated upstream sync from [rikkahub/rikkahub@master](https://github.com/rikkahub/rikkahub).
+
+          - Behind by **$BEHIND** commit(s)
+          - Upstream head: \`$UP_SHA\`
+
+          Review, then merge manually to keep control over what enters \`master\`."
