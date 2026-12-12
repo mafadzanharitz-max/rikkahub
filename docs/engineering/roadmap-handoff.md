@@ -2057,3 +2057,39 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 **Next action**
 - Inspect current R2 persistence and R5 AgentLoop interfaces/callers before designing concrete contracts/state transitions in source.
 - Then implement the smallest coherent R8 slice, add relevant remote tests, inspect diff, and validate remotely. Do not infer APIs or persistency schema before source inspection; do not touch signing/package identity or CLOSED/LOCKED work.
+
+
+## 2026-12-12 — R2/R5 source audit for first R8 implementation boundary
+
+**Audited source revision:** branch armv7/mainline at 3dc34f56f7c529cc02d3fc37cf0ba927ace3351e (source files are unchanged from the documented Build #454 source baseline b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf). This audit is read-only.
+
+**R2 — facts from source**
+- Room AppDatabase is schema version 38. It registers existing entities and DAOs; AppDatabaseFactory wires explicit migrations through Migration_37_38.
+- Conversation state is persisted in ConversationEntity plus MessageNodeEntity. ConversationRepository.insertConversation/updateConversation wrap the conversation row and message-node writes in Room transactions. updateConversation also preserves unreadable message-node rows before replacing readable nodes.
+- ConversationRepository exposes conversation-centric persistence; no generic workflow-definition/run/step DAO or entity appeared in the inspected source tree.
+- Existing migration chain has no 38→39 migration. A workflow persistence table therefore requires a deliberate Room schema change and migration (not reuse of conversation message nodes as an opaque workflow store).
+- The repository's database backup/restore and schema validation paths still need inspection before defining the migration and export/restore behavior.
+
+**R5 — facts from source**
+- AgentRequest is a single agent run over a message history, tool list, provider and retry policy. runAgent emits MessageUpdated, Retrying, and a terminal Finished reason.
+- AgentFinishReason supports Completed, AwaitingApproval, Paused, and StepLimitReached. AgentLoop executes tool calls sequentially; any pending approval pauses the current run. Re-running with the updated assistant message resumes the pending tool flow.
+- AgentHooks provides prepareStep, previewStep, finishStep, pendingParts, and shouldPause. ChatRequestFactory.createAgent builds provider/tool context from the current Conversation and creates hooks; it is the existing provider/agent integration boundary.
+- ChatService.runTurn streams AgentEvents into ConversationSession and persists the final/partial state via ConversationSession.finishGeneration.
+- ConversationSession is an in-memory runtime coordinator. Its ConversationStore flushes Conversation state through ConversationRepository. It owns generation jobs, cancellation, inbox, approval wait state and lifecycle; ConversationSessionManager owns the runtime registry and idle eviction.
+- ChatService.handleToolApproval writes the tool approval decision into the existing assistant message, flushes it, and resumes runTurn only after all pending tool calls have been handled.
+- Current tool approval is tied to a UIMessage toolCallId and ToolApprovalState; it is not a persisted workflow-level approval bound to a workflow run, step, and immutable parameter digest.
+
+**Engineering implications (inference; not implementation claims)**
+1. Keep Workflow Orchestrator as a separate R8 domain/service. Do not turn ConversationSession into the workflow persistence model and do not embed workflow state in message-node JSON.
+2. R2 first implementation likely needs dedicated Room entities/DAOs for workflow definition/version, workflow run, and step execution/attempt, with foreign keys/indexes and transactional state transitions. Exact schema is not finalized until backup/restore and migration validation are audited.
+3. R8 should invoke existing Agent Runtime through ChatRequestFactory/AgentRequest boundary or a narrowly extracted execution facade; avoid directly constructing a second provider/tool stack. The exact public seam must be designed after reviewing ChatRequestFactory callsites, tool construction constraints, and current ChatService lifecycle.
+4. Existing AgentLoop approval can pause/resume a single tool call, but R8 still needs its own approval envelope (run ID, step ID, parameter digest, decision, actor/time) and must validate that the pending step has not changed before forwarding the decision to the runtime.
+5. Never automatically retry a Tool Task after process death merely because the persisted step is RUNNING. Existing AgentLoop tool execution may perform external side effects; an ambiguous outcome must enter reconciliation unless the tool provides a safe idempotency contract or evidence the operation did not occur.
+6. Do not claim process-death recovery yet: ConversationSession jobs and registry are process-local. Workflow recovery must be driven from durable run/step records and reconcile any interrupted RUNNING step before scheduling further work.
+
+**Next audit before source changes**
+- Inspect DatabaseBackup, staged restore validation, schema JSON generation/verification, migration test conventions and CI test selection.
+- Inspect ChatRequestFactory and ChatToolFactory callers/constructors to determine the safest reusable execution boundary and whether workflow execution can be scoped without changing normal chat behavior.
+- Then finalize a minimal schema and state-transition contract. No production source patch is justified until these compatibility and side-effect boundaries are understood.
+
+**Validation/status:** source inspection only. No code, schema, tests, workflow, build, signing, secrets, or APK changed. No APK needs installation: TIDAK ADA APK YANG PERLU DIPASANG. R1–R7 progress unchanged; R8 remains 25% (design evidence only).
