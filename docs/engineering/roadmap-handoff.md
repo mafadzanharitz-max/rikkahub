@@ -2139,3 +2139,30 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 3. Keep the first R8 patch persistence/state-machine only. It must not depend on `ChatRequestFactory` or `ChatToolFactory` yet.
 4. For later R5 integration, extract a narrow shared execution boundary that reuses provider resolution, tool permissions/approval wrappers, transformations and usage recording while accepting workflow run/step attribution. Add explicit factory contract tests before changing the normal chat path.
 5. No source, schema, tests, workflow, build, signing, secrets or APK were changed/run during this audit. R1–R7 remain unchanged; R8 remains 25% (design evidence only). No APK needs installation: **TIDAK ADA APK YANG PERLU DIPASANG**.
+
+
+## 2026-12-12 — R8 schema-export evidence and persistence invariants
+
+**New CI evidence (Build #454, run 48806750367, source `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`)**
+- Run #454 completed successfully. Its job confirms the Android instrumentation step `:app:connectedGithubDebugAndroidTest` ran and succeeded on the API 28 x86 emulator with ARMv7 translation; this is not native API 27 device acceptance.
+- Downloaded the exact `armv7a-unit-test-diagnostics` artifact (ID 16533723560, SHA-256 `9468d17a3e43a5df093491dd510b1be10f30dec424bb107a6d7ae846f01b1ffb`). It contains Room schema JSON only through version 34; its version-34 identity hash is `4c94f9b43fb6614c97afcc5e53648650`. It contains no versions 35–38.
+- Job logs show `:app:kspGithubDebugKotlin` and `:app:kspGithubReleaseKotlin` both reported `FROM-CACHE`. Diagnostics are uploaded before the separate `assembleGithubRelease` invocation. Therefore Build #454 does not prove a generated schema-38 JSON was exported or captured. The schema export must not be treated as verified from the green workflow alone.
+- Source confirms `AppDatabase.version = 38`; migrations 34→35, 35→36, 36→37 and 37→38 are manual and registered by `AppDatabaseFactory`. `Migration_34_35.kt` explicitly documents that the historical Room 35 snapshot is absent. This explains why the tracked schema chain intentionally has a gap; do not fabricate schema35–38 files.
+- Existing tests include Robolectric API 27 tests that exercise migration methods against an in-memory current AppDatabase, and instrumentation backup tests that create/validate real AppDatabase instances through AppDatabaseFactory. These patterns do not by themselves prove a full on-disk 38→39 migration from a genuine version-38 database.
+- CI step order: unit tests → conditional API28 instrumentation → upload diagnostics → release APK KSP/build. Instrumentation is enabled by workflow_dispatch input `run_r2_instrumentation` or push commit message marker `[r2-instrumentation]`. A future schema migration test must be explicit and must not infer success from an APK build.
+
+**Persistence contract proposal for the first R8 slice (within CHIEF-approved R8 scope)**
+- Workflow definitions are immutable by version. A run references the exact `(workflow_id, definition_version)`; editing a definition creates a new version and cannot mutate a running run's plan.
+- A run has one authoritative status. A step execution belongs to exactly one run and has a stable step key unique within that run. Step ordering and dependency declarations remain in the immutable definition payload; execution rows store the resolved step identity and durable execution state.
+- Every execution attempt is append-only and has a unique attempt number within its step. Retrying creates a new attempt; it never overwrites the prior attempt's inputs, output, error or timestamps.
+- Every state transition, approval request/decision, and terminal result is committed in the same Room transaction as the affected run/step/attempt row updates and an append-only event/history row. A failed transaction must leave both current state and history unchanged.
+- Approval is immutable and bound to run ID, step key/ID, attempt ID, and a canonical parameter digest. Any parameter change creates a new approval request; an earlier approval cannot authorize changed parameters.
+- Process recovery inspects persisted RUNNING attempts before scheduling work. A step with an unresolved external side effect is not automatically re-executed. Record an explicit unknown outcome/reconciliation marker, pause automatic progression, and require reconciliation evidence before a retry.
+- Cancellation and pause are durable state transitions. They do not erase attempts or event history. Terminal workflow states cannot silently return to RUNNING; a retry/re-execution must be represented by a new run or an explicitly permitted new attempt under the approved transition rules.
+- Foreign keys use RESTRICT/NO ACTION for immutable definition versions and CASCADE only where deleting an owning workflow/run is explicitly allowed by product policy. No destructive delete API is included in the first slice until retention/ownership policy is defined.
+- The proposed relational minimum is versioned definition, run, step execution, attempt, approval and event/history records. Exact column types, indexes, deletion policy, and whether definition version is composite-key or a separate row ID remain implementation details to validate against Room conventions before coding.
+
+**Disposition**
+- No source/schema/test/workflow/build/signing/secrets/APK changes were made in this follow-up. The artifact was inspected read-only.
+- R8 remains 25%; the schema-export gap is a validation constraint, not implementation progress. R1–R7 remain unchanged.
+- Next: implement the persistence schema only after selecting a migration-test strategy that starts from the checked-in version-34 snapshot plus verified 34→38 migrations, or otherwise obtains a genuine version-38 fixture. Add an explicit CI assertion for the generated current Room schema so cache behavior cannot silently omit the schema artifact. Keep the first patch free of Agent Runtime execution.
