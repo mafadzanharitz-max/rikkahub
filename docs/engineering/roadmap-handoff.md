@@ -2020,3 +2020,40 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No source patch, new test, workflow run, build, signing change, or APK artifact.
 - APK status: **TIDAK ADA APK YANG PERLU DIPASANG**.
 - No Samsung/Termux build, compile, dependency installation, or heavy test activity.
+
+
+## 2026-12-12 checkpoint — R8 architecture approved and acceptance finalized
+
+**Repository**
+- Repository: mafadzanharitz-max/rikkahub.
+- Branch: armv7/mainline.
+- ROADMAP documentation commit: 7c945908a91b49d8ee47024a131cf100960f371f.
+- This is the verified branch update created in this checkpoint. The pre-update live HEAD could not be extracted from the compare response; it remains BELUM DIKETAHUI.
+- Source/test baseline remains Build #454: b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf.
+- Local working tree status is BELUM DIKETAHUI; GitHub API does not expose Papah's local working tree.
+
+**Decision and R8 scope**
+- CHIEF 😎 approved the Workflow Orchestrator architecture on 2026-12-12.
+- ROADMAP now records a separate orchestrator using AgentLoop as execution engine; bounded sequential execution and conditional branching; seven step types; workflow/step states; persistence and recovery; approval binding; side-effect/idempotency safeguards; and user-visible plan/progress/history.
+- Nine equal-weight R8 acceptance units are recorded in ROADMAP: goal decomposition; ordered orchestration; I/O validation; condition/evaluation; approval/control; persistence/recovery; side-effect safety; integration through existing R2–R7 contracts; final result/history.
+- Scope remains exactly R1–R8. No parallel execution, unbounded loops, arbitrary code execution, new workstream, or reopening of CLOSED/LOCKED groups.
+
+**Changes actually made**
+- Updated docs/engineering/ROADMAP.md: R8 status changed from NOT VERIFIED to IN PROGRESS; approved architecture and nine acceptance units added; previous R8 measurement superseded.
+- This handoff entry records the decision and evidence. No application source or test files changed.
+
+**Progress measurement (2026-12-12)**
+- R1 65% | R2 75% | R3 70% | R4 65% | R5 65% | R6 50% | R7 50% | R8 25%.
+- Overall simple mean: 58.13%.
+- R8's nine units are each 25%: design/integration boundaries are documented, but implementation, integration tests, and acceptance are not claimed.
+- Previous R8 four-unit 6.25% figure is historical and superseded by the approved acceptance decomposition.
+- 0/8 workstreams DONE/CLOSED. No R1–R7 values changed; no new test/build evidence was introduced.
+
+**Validation and APK**
+- Documentation-only change; no tests, workflow, build, source, signing, secret, or artifact were run or changed.
+- APK status: TIDAK PERLU DIPASANG — TIDAK ADA APK YANG PERLU DIPASANG.
+- No build, compile, dependency installation, or heavy test was requested from Papah's Samsung Android 8.1/Termux.
+
+**Next action**
+- Inspect current R2 persistence and R5 AgentLoop interfaces/callers before designing concrete contracts/state transitions in source.
+- Then implement the smallest coherent R8 slice, add relevant remote tests, inspect diff, and validate remotely. Do not infer APIs or persistency schema before source inspection; do not touch signing/package identity or CLOSED/LOCKED work.
