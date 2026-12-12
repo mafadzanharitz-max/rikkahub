@@ -140,7 +140,7 @@ jobs:
               {
                 "client_info": {
                   "mobilesdk_app_id": "1:000000000000:android:0000000000000002",
-                  "android_client_info": {"package_name": "me.rerere.rikkahub.debug"},
+                  "android_client_info": {"package_name": "me.rerere.rikkahub.debug"}
                 },
                 "api_key": [{"current_key": "ci-placeholder-not-a-real-key"}],
                 "services": {}
