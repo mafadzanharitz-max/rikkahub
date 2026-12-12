@@ -58,7 +58,7 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 | R5 | Agent Runtime, tools, Skills, Phone Use, Workspace dan execution lifecycle | **IN PROGRESS** |
 | R6 | Provider/model resolution, routing, capability, fallback dan usage attribution | **IN PROGRESS** |
 | R7 | MCP dan A2A, discovery, transport, session, tool trust dan protokol authorization | **IN PROGRESS** |
-| R8 | Workflow Engine generik sebagai kemampuan produk multi-langkah | **NOT VERIFIED** |
+| R8 | Workflow Engine generik sebagai kemampuan produk multi-langkah | **IN PROGRESS** |
 
 ### R1 — Platform Android, ARMv7, dan Release
 
@@ -146,9 +146,33 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 
 ### R8 — Workflow Engine
 
-**Bukti yang tersedia:** AgentLoop mengatur satu siklus agent/tool; GitHub Actions menjalankan CI repository.
+**Keputusan produk CHIEF 😎 (2026-12-12):** RikkaHub harus dapat menyelesaikan satu tujuan besar melalui beberapa langkah AI yang direncanakan, bukan hanya menjawab satu pertanyaan. CHIEF 😎 menyetujui arsitektur Workflow Engine berikut sebagai dasar acceptance R8.
 
-**Belum terverifikasi:** tidak ditemukan bukti implementasi Workflow Engine generik sebagai fitur produk di source tree yang diperiksa. AgentLoop dan GitHub Actions bukan pengganti workflow produk multi-langkah. Jalur ini tetap NOT VERIFIED sampai keberadaan dan penerimaan kemampuan produk dapat dibuktikan; jangan membuat implementasi baru tanpa kebutuhan produk yang jelas.
+**Arsitektur yang disetujui:**
+- Workflow Orchestrator terpisah mengelola perencanaan, penjadwalan, state, evaluasi, dan recovery. AgentLoop tetap menjadi execution engine untuk langkah agent/tool; R8 tidak mengganti atau menduplikasi loop R5.
+- R8 menggunakan kontrak workstream yang sudah ada: R2 untuk persistensi, R3 Knowledge, R4 Search, R5 Agent Runtime/tools, R6 provider/model control, R7 MCP/A2A hanya ketika protokol/fitur terkait tersedia, dan R1 sebagai batas platform.
+- Eksekusi awal berurutan dengan conditional branching terbatas. Parallel execution, unbounded loops, dan arbitrary code execution tidak termasuk acceptance awal.
+- Jenis langkah: AI Task, Knowledge Task, Search Task, Tool Task, Condition, Evaluation, dan Approval.
+- Status workflow: DRAFT, PLANNED, RUNNING, WAITING_APPROVAL, PAUSED, FAILED, COMPLETED, CANCELLED. Status langkah: PENDING, RUNNING, SUCCEEDED, FAILED, SKIPPED, WAITING_APPROVAL, CANCELLED.
+- Persistensi minimum: definisi dan versi workflow, run/status, eksekusi/attempt tiap langkah, input/output yang diperlukan, catatan approval, serta riwayat transisi/hasil.
+- Recovery harus memeriksa hasil terakhir sebelum resume/retry/reconciliation. Efek samping eksternal tidak boleh diulang secara buta; gunakan idempotency key atau bukti bahwa aksi sebelumnya belum terjadi. Outcome yang tidak diketahui masuk reconciliation, bukan retry otomatis. Tidak menjanjikan exactly-once untuk layanan eksternal arbitrer.
+- Approval terikat pada workflow run, step, dan parameter; perubahan parameter membatalkan approval lama. Cancellation, authorization, invalid request, dan permanent failure harus dihormati.
+- UX: tujuan → rencana yang dapat diperiksa → review/approval → progres per langkah → approval untuk tindakan berisiko → pause/resume/cancel → hasil dan riwayat.
+
+**Acceptance R8 (sembilan unit pengukuran berbobot sama; bukan sub-jalur/backlog):**
+1. Goal decomposition: tujuan diubah menjadi rencana terstruktur yang tervalidasi dan dapat diperiksa.
+2. Step orchestration: langkah dan dependensi dijalankan dalam urutan yang benar.
+3. Input/output contract: input, output, dan hasil setiap langkah divalidasi.
+4. Condition/evaluation: keputusan lanjut, skip, atau berhenti mengikuti kondisi/evaluasi yang ditetapkan.
+5. Approval and control: approval, pause, resume, dan cancel bekerja dengan batas otorisasi yang benar.
+6. Persistence and recovery: state tersimpan konsisten dan proses dapat dipulihkan setelah penghentian aplikasi/proses.
+7. Side-effect safety: retry/recovery tidak menggandakan efek samping eksternal; outcome ambigu direkonsiliasi.
+8. Existing-workstream integration: Knowledge, Search, Agent Runtime, AI Control Plane, dan MCP/A2A yang tersedia digunakan melalui kontrak dan permission masing-masing.
+9. Result and history: hasil akhir serta riwayat eksekusi dapat diperiksa pengguna.
+
+**Batas scope:** urutan awal dan conditional branching terbatas diterima; tidak ada parallel execution, loop tak terbatas, arbitrary code execution, atau penambahan workstream. Kelompok CLOSED/LOCKED tetap tertutup. Acceptance di atas adalah dasar R8; implementasi, integrasi, tes, dan penerimaan tetap harus dibuktikan terpisah.
+
+**Status:** IN PROGRESS — desain dan titik integrasi telah ditetapkan; implementasi produk belum dibuktikan.
 
 ## 2026-12-11 — Acceptance units R1–R8 dan pengukuran berbasis bukti
 
@@ -378,3 +402,16 @@ ROADMAP mendefinisikan R8 sebagai Workflow Engine generik untuk kemampuan produk
 - **Indeks progres R1–R8: 55.78%** (rata-rata sederhana delapan workstream). Perubahan dari 54.53% menjadi 55.78% hanya berasal dari dua unit yang mendapat bukti baru: R4 citation source chain (25% → 50%) dan R5 session persistence/recovery tests (50% → 75%).
 - 0/8 workstream DONE/CLOSED. Indeks ini tetap evidence progress, bukan product readiness.
 - CLOSED/LOCKED tidak dibuka. Tidak ada source patch, tes baru, workflow run, build, atau APK baru.
+
+
+## 2026-12-12 — R8 architecture and acceptance approved
+
+**Decision:** CHIEF 😎 approved the Workflow Orchestrator architecture and the nine acceptance units recorded under R8 above. This converts the previously undefined product need into a bounded, testable R8 scope; it does not approve implementation shortcuts or alter R1–R7.
+
+**Measurement update:** R8 now has nine equal-weight units. Each unit is at 25% (design and integration boundaries documented; no implementation or integration test is claimed). R8 = 25%. Using the last verified unchanged values R1 65%, R2 75%, R3 70%, R4 65%, R5 65%, R6 50%, R7 50%, the simple eight-workstream index is **58.125% (58.13%)**. This is an evidence-stage index, not product readiness. 0/8 workstreams are DONE/CLOSED. The previous R8 four-unit 6.25% measurement is superseded by this approved acceptance decomposition; historical checkpoint figures remain historical.
+
+**Repository evidence:** live branch armv7/mainline; comparison against prior documented pointer 0c6fb78ea03b4bc8a0c1da215b0ac1c4addabe41 showed 3 commits ahead and 0 behind, with only ROADMAP and roadmap-handoff changed in that comparison. Exact pre-update live HEAD SHA is not exposed by the comparison response and is **BELUM DIKETAHUI**. Source/test baseline remains Build #454 commit b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf. Local working tree is **BELUM DIKETAHUI** through GitHub API.
+
+**Validation/disposition:** documentation-only. No source, test, workflow, signing, secret, or APK changed or executed. No APK needs installation: **TIDAK ADA APK YANG PERLU DIPASANG**. No work on Papah's Samsung/Termux.
+
+**Next:** translate the approved contracts/state machine into implementation against existing R2/R5 interfaces, after source-level inspection of current callsites and persistence constraints. Keep implementation within R8 and do not reopen CLOSED/LOCKED work.
