@@ -2093,3 +2093,26 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Then finalize a minimal schema and state-transition contract. No production source patch is justified until these compatibility and side-effect boundaries are understood.
 
 **Validation/status:** source inspection only. No code, schema, tests, workflow, build, signing, secrets, or APK changed. No APK needs installation: TIDAK ADA APK YANG PERLU DIPASANG. R1–R7 progress unchanged; R8 remains 25% (design evidence only).
+
+
+## 2026-12-12 — R8 persistence and execution-boundary follow-up audit
+
+**Additional source facts at the same source revision**
+- DatabaseBackup uses a consistent VACUUM INTO snapshot and validates staged SQLite integrity; PendingRestore stages files, journals installation, rolls back interrupted restore, and installs the database before consumers start.
+- AppDatabaseFactory is shared by the app and staged backup validation. It wires explicit migrations through 37→38; BackupManager tests construct the actual AppDatabase through this factory.
+- AppDatabase schema is version 38. Adding workflow tables must update Room entities/DAOs, schema export (including version 39 JSON), and explicit 38→39 migration wiring. It must be validated through staged backup/restore paths as well as direct migration tests; no migration or backup change has been made.
+- ChatToolFactory creates the full context-bound tool set (local tools, search, workspace, skills, MCP and other tools) for a conversation, including approval-aware execution wrappers. It depends on Assistant, Settings, conversation ID, workspace and repositories; constructing this separately for workflows would risk divergence in permissions, tool identities and approvals.
+- ChatRequestFactory.createContext resolves assistant/model/provider and tools from a Conversation. createAgent wraps the selected provider with UsageRecorder and UsageTag(UsageSource.CHAT, assistantId, conversationId), then creates the AgentRequest/AgentHooks pair. It currently assumes chat usage attribution and conversation context.
+- AgentRequest/AgentHooks/AgentEvent are a reusable runtime API, but createAgent's existing request factory is specifically chat-scoped. Reusing runAgent directly would require a safe way to preserve provider selection, permissions, transformations, UsageRecorder attribution and side-effect controls. No new provider/tool construction path should be introduced casually.
+
+**Updated implementation boundary (design conclusion)**
+- The first vertical slice should be persistence/state-machine foundation only: workflow definition/version and workflow run/step records with explicit ownership and status invariants; no AI/provider/tool execution in the first patch.
+- Keep workflow execution out of ConversationSession's generation-job slot. A workflow may invoke chat/Agent Runtime, but its durable run lifecycle must survive session eviction and process death independently.
+- A workflow step record needs an explicit execution-attempt identity and persisted outcome boundary. For non-idempotent Tool Tasks, RUNNING after process restart is ambiguous and must transition to reconciliation-required rather than automatic re-execution.
+- A later integration slice must introduce a narrow R5 execution facade that reuses existing provider/tool assembly and transformations while allowing non-chat usage attribution and workflow-scoped approval. Whether to refactor ChatRequestFactory or add a shared factory remains unresolved until all callsites and behavior tests are examined.
+- Do not add Workflow tables to the existing conversation message-node JSON, and do not persist transient Coroutine Job/session objects.
+
+**Next source-level work**
+1. Inspect backup archive entry validation and schema migration test fixtures to define compatibility tests for 38→39.
+2. Inspect every ChatRequestFactory.createContext/createAgent callsite and relevant ChatToolFactory tests to determine a shared R5 execution facade without changing chat behavior.
+3. Define state transition invariants and transaction boundaries for the workflow tables; then implement only the persistence foundation and its migration/restore tests.
