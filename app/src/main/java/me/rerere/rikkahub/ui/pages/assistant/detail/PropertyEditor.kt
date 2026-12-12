@@ -12,6 +12,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -163,8 +164,16 @@ fun CustomBodies(customBodies: List<CustomBody>, onUpdate: (List<CustomBody>) ->
             customBodies.forEachIndexed { index, body ->
                 formItem {
                     var bodyKey by remember(body.key) { mutableStateOf(body.key) }
-                    var bodyValueString by remember(body.value) {
+                    var bodyValueString by remember {
                         mutableStateOf(jsonLenient.encodeToString(JsonElement.serializer(), body.value))
+                    }
+                    LaunchedEffect(body.value) {
+                        val typedValue = runCatching {
+                            jsonLenient.parseToJsonElement(bodyValueString)
+                        }.getOrNull()
+                        if (typedValue != body.value) {
+                            bodyValueString = jsonLenient.encodeToString(JsonElement.serializer(), body.value)
+                        }
                     }
                     var jsonParseError by remember { mutableStateOf<String?>(null) }
 
