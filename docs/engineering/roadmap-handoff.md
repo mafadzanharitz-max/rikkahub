@@ -2342,6 +2342,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Approval records have insert/read access only; no transactional approval decision method currently binds decision state and event history.
 - The schema has no dedicated idempotency-key or reconciliation-evidence fields. Arbitrary `input_json`/event payload may carry data, but no canonical format, integrity check, or enforcement is present.
 - No query or policy recovers RUNNING attempts after process death. The current `outcome_unknown` marker is useful durable state but does not itself prove whether an external side effect occurred or authorize retry.
+- `insertAttempt()` accepts a new attempt row subject to key/foreign-key constraints; it does not check whether the previous attempt is still `outcome_unknown`. Therefore the source currently prevents reopening the same terminal attempt, but does **not** enforce a retry barrier against creating a new attempt while the prior external outcome remains ambiguous. This is a source-level missing guard, not evidence that a runtime retry has occurred.
 - Existing tests do not cover process restart, concurrent transition races, full transition-edge rejection, approval decision atomicity, multi-record lifecycle atomicity, or an end-to-end external side-effect reconciliation flow.
 
 **Engineering disposition**
