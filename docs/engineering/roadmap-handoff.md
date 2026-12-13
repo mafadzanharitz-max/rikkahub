@@ -2273,3 +2273,43 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - After instrumentation is verified, define the explicit run/step/attempt transition graph and reconciliation evidence contract before adding FAILED-state resume/retry behavior. In particular, an attempt with `outcome_unknown=true` must not be retried until durable reconciliation proves the external side effect did not occur or an idempotency guarantee applies.
 - No R8 progress change is justified by Build #468 because the relevant instrumentation tests were skipped. R8 remains 27.78%; overall remains 58.47%.
 - APK classification: **TIDAK PERLU DIPASANG**. TIDAK ADA APK YANG PERLU DIPASANG. No local work on Papah's Samsung/Termux.
+
+
+
+## 2026-12-13 — R8 instrumentation diagnosis and migration-fixture correction
+
+**Repository / source**
+- Official branch: `armv7/mainline`.
+- Source HEAD before this handoff update: `7842d998e9063c72fe471fdb0156f2b72cf81e07`.
+- Test-only correction commit: `7842d998e9063c72fe471fdb0156f2b72cf81e07` (`test(db): preserve migration fixture on one database handle`).
+- Changed file: `app/src/androidTest/java/me/rerere/rikkahub/data/db/migrations/Migration_38_39_Test.kt`.
+- Local working tree remains **BELUM DIKETAHUI**; GitHub branch state does not reveal Papah's local checkout.
+
+**Build #469 / first instrumentation attempt**
+- Workflow [#469 / 49088044555](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49088044555) failed at Android instrumentation.
+- Diagnostics XML independently confirms `WorkflowDAOTest` passed 4/4 tests; one separate `Migration_38_39_Test` failed because Room's migration helper could not find the schema-39 JSON asset. Other instrumented suites passed.
+- The schema-39 asset is not checked in; the repository keeps schema-34 fixture. This was a test harness/fixture mismatch, not evidence of a production migration failure.
+
+**Build #470 / second instrumentation attempt**
+- Workflow [#470 / 49090013444](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49090013444) completed FAILURE on source SHA `7552551e5936462817b521bc5414cc4df46a4efe`.
+- The revised migration test bypassed the missing schema-39 JSON, but its XML still reports one failure at `Migration_38_39_Test.kt:49`: `assertTrue(cursor.moveToFirst())`. The legacy conversation row was absent when queried.
+- **Root-cause inference from the test code:** it created the same named database, inserted the legacy row, closed it, and then called `createDatabase(testDb, 34)` again. The second fixture creation reset/recreated the database, so the inserted row was not present for the migration assertions. This is a test setup defect; no production migration change is indicated by this evidence.
+- The same XML confirms `WorkflowDAOTest` passed 4/4, zero failures/errors/skips. Total instrumentation XML contains 55 tests, with 54 passing and this one migration fixture test failing.
+- Unit tests and earlier CI setup/native/RootFS checks completed successfully. Release APK assembly, ELF validation, optimized APK validation, signature verification and artifact upload were skipped because instrumentation failed. No Release APK was produced by #470.
+- Diagnostics artifact ID `16666660100`, SHA-256 `c2f6fe6a4c2a1e996be7b3fc07ecdd9d8ee0cc989c8ecdb45811870bf69b5936`, expires 2026-12-20.
+
+**Correction after #470**
+- The migration test now creates the schema-34 database once, inserts the legacy row, and keeps that same database handle open while applying migrations 34→39. This preserves the fixture data for the assertion.
+- The correction is test-only. No production migration, Room entity/schema, DAO, signing, package ID or workflow configuration changed.
+- The correction commit is `7842d998e9063c72fe471fdb0156f2b72cf81e07`. It has been pushed to the official branch; this commit itself does not contain the `[r2-instrumentation]` marker.
+- This handoff update deliberately carries the existing `[r2-instrumentation]` trigger so the next CI run executes the instrumented suite. Do not start another run while that run is pending.
+
+**Progress / APK**
+- R8 remains 27.78%; overall remains 58.47%. Four DAO tests now have successful instrumentation evidence, but the broader R8 recovery/orchestration acceptance remains incomplete. No percentage change is justified.
+- APK classification: **TIDAK PERLU DIPASANG** for the test-only correction. TIDAK ADA APK YANG PERLU DIPASANG.
+- No physical-device/API 27 acceptance is claimed. No build, compile or heavy test was requested from Papah's Samsung/Termux.
+
+**Next**
+- Inspect the workflow triggered by this handoff update. Require the complete instrumentation XML to show all tests passing, then verify Release APK, ARMv7 ELF and permanent signing steps/artifacts if the pipeline proceeds.
+- If the run fails, diagnose the exact failing assertion/log before another change.
+- After a clean instrumented run, specify the explicit state-transition and recovery/reconciliation contract before implementing FAILED-state resume/retry. Unknown external outcomes must never be blindly retried.
