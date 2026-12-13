@@ -225,7 +225,7 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 | R8 | Condition/evaluation | 25% | Desain conditional branching terbatas tersedia; evaluator belum diimplementasikan. |
 | R8 | Approval and control | 25% | Desain approval/pause/resume/cancel tersedia; integrasi produk belum ada. |
 | R8 | Persistence and recovery | 50% | Entity/DAO dan conditional atomic transitions tersedia; 4 WorkflowDAO instrumentation tests lulus pada #469, tetapi recovery setelah process death belum dibuktikan. |
-| R8 | Side-effect safety | 50% | `outcome_unknown` dipertahankan sebagai FAILED dan tidak otomatis di-retry oleh DAO; coordinator/reconciliation end-to-end belum ada. |
+| R8 | Side-effect safety | 50% | Marker `outcome_unknown` dan terminal-attempt guard tersedia; belum ada guard transaksional yang menolak pembuatan attempt baru ketika outcome attempt sebelumnya masih ambigu. |
 | R8 | Existing-workstream integration | 25% | Batas kontrak R2–R7 telah dirancang; integrasi Orchestrator belum tersedia. |
 | R8 | Result and history | 25% | Event/history persistence tersedia pada fondasi data; hasil dan riwayat belum disajikan melalui UX produk. |
 
