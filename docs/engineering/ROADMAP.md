@@ -64,7 +64,7 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 
 **Bukti Release terbaru — Build #473 (2026-12-13):** workflow run [#473 / 49105245763](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49105245763) berhasil pada branch `armv7/mainline`, source commit `724eca68e9739c0f749f740d990f819002627c79` (sama dengan HEAD live saat audit). Job `build-armv7a` sukses. Unit-test task, ARMv7 ELF validator, Knowledge scope SQL, host SQLite migration tests, SQLite extension-loading guard, checked-in/generated source identity checks, Release APK assembly, optimized APK validation, signature/permanent-certificate verification, artifact upload, dan cleanup signing sementara sukses. Android instrumentation API 28 + ARMv7 translation **SKIPPED**; jangan klaim tes instrumentasi pada source ini lulus. Artifact Release `RikkaHub-3.3.0-ARMv7a-release` ID `16673315418`, ukuran 15.313.215 byte, SHA-256 arsip `d2c3f55b4caf57c71f6c2f964979f584df2a82af6fc78e15aa864f83c9cbb8f6`, kedaluwarsa 2026-12-16. APK di dalam arsip berukuran 16.213.439 byte dengan SHA-256 `2b22e9989fb30f1e0006d4e3a698c10274ad13112524221aeb1f8a66902efc01`. Pemeriksaan arsip menunjukkan 13 native `.so`, semuanya hanya pada `lib/armeabi-v7a/`; seluruhnya ELF32 little-endian Machine ARM dan Tag_CPU_arch v7. Application ID `me.rerere.rikkahub`, minSdk 27, versionCode 197, versionName 3.3.0, dan ABI filter `armeabi-v7a` tetap dipertahankan. Hasil ini membuktikan Release gate CI dan struktur ELF, bukan runtime native pada perangkat fisik/API 27.
 
-**Batas penerimaan dan keputusan pemasangan:** Build #436 membuktikan Release gate dan tes JVM pada source commit tersebut; ia tidak dengan sendirinya membuktikan runtime perangkat. Pada 2026-12-10, CHIEF mengonfirmasi bahwa Build #436 berhasil dipasang pada Samsung Android 8.1, aplikasi terbuka dan berjalan normal tanpa black screen/crash, serta percakapan lama dan data tersimpan tetap utuh setelah pembaruan. Ini memenuhi bukti penerimaan perangkat untuk install-over, startup, dan preservasi data pada perangkat pemilik. **Build #436 tidak perlu dipasang ulang.** Pemasangan build berikutnya bukan kewajiban otomatis; klasifikasikan berdasarkan perubahan dan kriteria yang perlu dibuktikan. Status R1 tetap **IN PROGRESS** karena kriteria platform/packaging/kompatibilitas lainnya dan validasi source terbaru masih harus dipenuhi. Build #426 dipertahankan hanya sebagai bukti historis dan bukan lagi bukti Release utama R1.
+**Batas penerimaan dan keputusan pemasangan:** Build #436 membuktikan install-over, startup, dan preservasi data pada Samsung Android 8.1 untuk source commit saat itu; ia tidak dengan sendirinya membuktikan runtime perangkat pada source terbaru. Build #473 kini membuktikan Release/ELF/signing CI pada HEAD terbaru, tetapi belum membuktikan native runtime API 27/ARMv7 atau install-over/preservasi data pada source #473. **Build #436 tidak perlu dipasang ulang.** Pemasangan build berikutnya bukan kewajiban otomatis; klasifikasikan berdasarkan perubahan dan kriteria yang perlu dibuktikan. Status R1 tetap **IN PROGRESS** karena penerimaan runtime native dan install-over pada source terbaru belum dipenuhi. Build #426 dipertahankan hanya sebagai bukti historis.
 
 ### R2 — Database dan Portabilitas Data
 
@@ -172,7 +172,7 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 
 **Batas scope:** urutan awal dan conditional branching terbatas diterima; tidak ada parallel execution, loop tak terbatas, arbitrary code execution, atau penambahan workstream. Kelompok CLOSED/LOCKED tetap tertutup. Acceptance di atas adalah dasar R8; implementasi, integrasi, tes, dan penerimaan tetap harus dibuktikan terpisah.
 
-**Status:** IN PROGRESS — desain dan titik integrasi telah ditetapkan; implementasi produk belum dibuktikan.
+**Status:** IN PROGRESS — desain disetujui; fondasi persistensi Room dan atomic conditional transition DAO telah diimplementasikan, tetapi Workflow Orchestrator, process-death recovery, reconciliation, dan integrasi produk belum dibuktikan.
 
 ## 2026-12-11 — Acceptance units R1–R8 dan pengukuran berbasis bukti
 
@@ -454,10 +454,10 @@ ROADMAP mendefinisikan R8 sebagai Workflow Engine generik untuk kemampuan produk
 - No CLOSED / LOCKED group was reopened.
 
 **Remaining R8 acceptance**
-- Atomic run/step/attempt transitions with append-only event history in the same Room transaction.
-- Explicit status-transition invariants and immutable definition/attempt/approval handling.
-- Recovery/reconciliation for interrupted RUNNING attempts without blind side-effect retry.
-- Input/output contracts, bounded orchestration, approval controls, existing-workstream execution integration, and inspectable result/history.
+- Complete transition/recovery policy for interrupted RUNNING attempts, including process-death recovery and reconciliation evidence before resume/retry.
+- End-to-end side-effect safety across the Orchestrator and external tools; DAO-level `outcome_unknown` persistence is not a reconciliation coordinator.
+- Goal decomposition, bounded step orchestration, input/output validation, condition/evaluation, and approval/pause/resume/cancel integration.
+- Existing-workstream execution integration and user-inspectable result/history.
 
 **Validation and APK**
 - Build #466 is a successful Release/CI result on the source HEAD above. It does not establish native API 27/ARMv7 physical runtime.
