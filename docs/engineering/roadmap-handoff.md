@@ -2318,3 +2318,37 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Classification: **TIDAK PERLU DIPASANG** for this documentation/state-persistence checkpoint. TIDAK ADA APK YANG PERLU DIPASANG.
 - Next R8 work must define recovery/reconciliation evidence and process-death handling before adding resume/retry behavior. The migration fixture correction still needs a successful instrumentation run on a later source commit; do not rerun blindly or infer it from #473.
 - No build, compile, dependency installation, or heavy testing was requested from Papah's Samsung Android 8.1/Termux.
+
+ 
+## 2026-12-13 — R8 DAO transition and recovery-boundary source audit
+
+**Source examined**
+- Application source baseline: Build #473 commit `724eca68e9739c0f749f740d990f819002627c79`.
+- Recursive Git tree: 2,414 entries, not truncated. Workflow-named application paths are `WorkflowDAO.kt`, `WorkflowEntities.kt`, `WorkflowDAOTest.kt`, and `Migration_38_39.kt`. This filename/path inventory is not a proof that no related logic exists under differently named files.
+- Source blob SHAs: `WorkflowDAO.kt` = `83efe9b95a2fc9b39df5e15673af560c0d64474f`; `WorkflowEntities.kt` = `cdcdd408b8864f5c38932be1bec1bb841eb7cbc9`; `WorkflowDAOTest.kt` = `cd27ebaca7c6db12eadee57e8fff566d8dd0a4f8`; `Migration_38_39.kt` = `1733d93ce18d407753bd0efff6a0e4777e05ac2f`.
+
+**Verified implementation**
+- The DAO has insert/read operations for definition, run, step, attempt, approval and event records.
+- `transitionRunStatus`, `transitionStepStatus`, and `transitionAttemptStatus` use Room `@Transaction`: compare-and-set update first, then append the corresponding event. A stale expected status returns false without an event. A failed event insert rolls back the preceding status update.
+- The status policy validates membership in the known status sets, rejects self-transitions, and prevents mutation from terminal source states. It deliberately does **not** define the complete non-terminal edge graph. Consequently, known but semantically premature transitions (for example, a run moving directly from DRAFT to COMPLETED) are not excluded by the current policy. This is a bounded implementation gap, not a claim that such a transition has occurred in product runtime.
+- Run terminal guards are COMPLETED/CANCELLED; step terminal guards are SUCCEEDED/SKIPPED/CANCELLED; attempt terminal guards are SUCCEEDED/FAILED/CANCELLED.
+- Attempt transition validation requires a finish timestamp exactly for terminal states and permits `outcome_unknown=true` only with FAILED. The attempt test verifies that this state is retained and cannot be moved back to RUNNING through the transition wrapper.
+- The DAO also exposes the lower-level `updateRunStatusIfCurrent`, `updateStepStatusIfCurrent`, and `updateAttemptStatusIfCurrent` query methods as public interface methods. They can update status without the event append wrapper if called directly. The presence of possible bypass is a source-level fact; actual external callers have **not been exhaustively established**. Enforce the atomic event invariant at the DAO boundary before expanding runtime callers.
+- The migration test at the current source creates the checked-in schema-34 fixture once, applies production migrations 34→39, checks preservation of the legacy conversation row and all six workflow tables, then inserts linked sample records. Build #473 skipped instrumentation, so this current test implementation has not yet been confirmed passing in a later instrumentation run.
+
+**Unclosed recovery and orchestration boundaries**
+- No workflow recovery coordinator, startup recovery query, orchestrator, scheduler, UI, or Agent Runtime integration is present in the workflow-named source paths inspected. This path inventory is preliminary, not a repository-wide symbol absence claim.
+- There is no atomic API yet for creating a run with its resolved steps, starting an attempt together with its step/run transitions, or completing an attempt together with step/run aggregation.
+- Approval records have insert/read access only; no transactional approval decision method currently binds decision state and event history.
+- The schema has no dedicated idempotency-key or reconciliation-evidence fields. Arbitrary `input_json`/event payload may carry data, but no canonical format, integrity check, or enforcement is present.
+- No query or policy recovers RUNNING attempts after process death. The current `outcome_unknown` marker is useful durable state but does not itself prove whether an external side effect occurred or authorize retry.
+- Existing tests do not cover process restart, concurrent transition races, full transition-edge rejection, approval decision atomicity, multi-record lifecycle atomicity, or an end-to-end external side-effect reconciliation flow.
+
+**Engineering disposition**
+- Keep this within R8; no new workstream or separate backlog was created.
+- Before adding an orchestrator, define and test the allowed transition edges and prohibit direct status mutation that bypasses event history.
+- Define recovery conservatively: an attempt persisted as RUNNING when the process disappears must be treated as outcome-unknown unless the step contract proves no external side effect could have started. Do not automatically replay it.
+- Reconciliation must record durable evidence and distinguish at least confirmed-applied, confirmed-not-applied, and unresolved outcomes. Confirmed-applied must reuse/recover the existing result rather than execute again; confirmed-not-applied may permit a new append-only attempt; unresolved remains blocked/paused. A retry must be a new attempt, not mutation of the prior attempt.
+- Where the remote operation supports a documented idempotency key, persist and reuse the key according to that provider's contract. Without idempotency or authoritative reconciliation evidence, do not retry an ambiguous external action.
+- Add instrumentation for process-death recovery, concurrent compare-and-set, invalid transition edges, approval/event atomicity, and multi-record rollback before connecting the Orchestrator to AgentLoop/tools. Do not claim exactly-once execution for arbitrary external services.
+- No source patch, schema change, test, build, workflow, signing, or APK action was performed during this source audit. R1–R8 percentages remain unchanged from the 2026-12-13 checkpoint: R8 30.56%, overall 58.82%. No CLOSED / LOCKED group was reopened.
