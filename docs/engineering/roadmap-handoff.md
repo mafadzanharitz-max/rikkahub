@@ -2391,3 +2391,10 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Five formal acceptance groups remain CLOSED / LOCKED; none reopened.
 - APK classification: **TIDAK PERLU DIPASANG**. TIDAK ADA APK YANG PERLU DIPASANG.
 - No action was requested from Papah's Samsung device or Termux.
+
+
+### Follow-up source-reference sample (same audit date)
+- Inspected 18 additional candidate application source files covering repositories, database utilities, backup/restore, DI and web modules.
+- Five inspected classes accept `AppDatabase` directly: `ConversationRepository`, `KnowledgeLifecycleCoordinatorImpl`, `KnowledgeRepository`, `MediaCreationRepository`, and `BackupManager`. None of these inspected files contains a `workflowDao()` call or a `WorkflowDAO` reference.
+- The app source tree contains 509 Kotlin/Java files. An attempted full branch-aware scan exceeded the available GitHub tool-call limit before completion. Therefore a repository-wide exhaustive caller audit remains **BELUM DIKETAHUI**. Do not turn the 18-file sample into a claim of zero production callers.
+- The current evidence still supports the narrower fact: no Koin DAO binding exists in `DataSourceModule.kt`; the sampled direct `AppDatabase` consumers do not access WorkflowDAO.
