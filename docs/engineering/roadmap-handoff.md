@@ -2276,40 +2276,45 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 
 
 
-## 2026-12-13 — R8 instrumentation diagnosis and migration-fixture correction
+## 2026-12-13 — R8 instrumentation diagnosis, correction, and Build #473 checkpoint
 
-**Repository / source**
+**Repository**
 - Official branch: `armv7/mainline`.
-- Source HEAD before this handoff update: `7842d998e9063c72fe471fdb0156f2b72cf81e07`.
-- Test-only correction commit: `7842d998e9063c72fe471fdb0156f2b72cf81e07` (`test(db): preserve migration fixture on one database handle`).
-- Changed file: `app/src/androidTest/java/me/rerere/rikkahub/data/db/migrations/Migration_38_39_Test.kt`.
+- Source HEAD used by latest Release Build #473: `724eca68e9739c0f749f740d990f819002627c79`.
+- The branch HEAD after the ROADMAP documentation synchronization is expected to be a documentation commit; the exact post-update pointer must be read from GitHub before any further write.
 - Local working tree remains **BELUM DIKETAHUI**; GitHub branch state does not reveal Papah's local checkout.
 
-**Build #469 / first instrumentation attempt**
-- Workflow [#469 / 49088044555](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49088044555) failed at Android instrumentation.
-- Diagnostics XML independently confirms `WorkflowDAOTest` passed 4/4 tests; one separate `Migration_38_39_Test` failed because Room's migration helper could not find the schema-39 JSON asset. Other instrumented suites passed.
-- The schema-39 asset is not checked in; the repository keeps schema-34 fixture. This was a test harness/fixture mismatch, not evidence of a production migration failure.
+**Build #469 — authoritative instrumentation diagnosis**
+- Workflow [#469 / 49088044555](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49088044555) failed during Android instrumentation.
+- Diagnostics XML contains 55 tests: 54 passed, 1 failed, 0 errors, 0 skipped.
+- `WorkflowDAOTest` passed **4/4**. The single failure was `Migration_38_39_Test`: Room's migration helper could not find the checked-in schema-39 JSON asset.
+- The repository contains the schema-34 fixture but no schema-39 JSON. The authoritative cause is the test fixture/helper's dependency on an unavailable schema asset. This is not evidence of a production migration failure.
+- Discard the earlier duplicate-database-handle/data-loss hypothesis recorded in the prior handoff text; it was not the cause established by the #469 XML.
 
-**Build #470 / second instrumentation attempt**
-- Workflow [#470 / 49090013444](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49090013444) completed FAILURE on source SHA `7552551e5936462817b521bc5414cc4df46a4efe`.
-- The revised migration test bypassed the missing schema-39 JSON, but its XML still reports one failure at `Migration_38_39_Test.kt:49`: `assertTrue(cursor.moveToFirst())`. The legacy conversation row was absent when queried.
-- **Root-cause inference from the test code:** it created the same named database, inserted the legacy row, closed it, and then called `createDatabase(testDb, 34)` again. The second fixture creation reset/recreated the database, so the inserted row was not present for the migration assertions. This is a test setup defect; no production migration change is indicated by this evidence.
-- The same XML confirms `WorkflowDAOTest` passed 4/4, zero failures/errors/skips. Total instrumentation XML contains 55 tests, with 54 passing and this one migration fixture test failing.
-- Unit tests and earlier CI setup/native/RootFS checks completed successfully. Release APK assembly, ELF validation, optimized APK validation, signature verification and artifact upload were skipped because instrumentation failed. No Release APK was produced by #470.
-- Diagnostics artifact ID `16666660100`, SHA-256 `c2f6fe6a4c2a1e996be7b3fc07ecdd9d8ee0cc989c8ecdb45811870bf69b5936`, expires 2026-12-20.
+**Test-only migration correction**
+- Commit `7552551e5936462817b521bc5414cc4df46a4efe` changes `Migration_38_39_Test.kt` to create the checked-in schema-34 database and run migrations 34→39 explicitly, avoiding the unavailable schema-39 JSON.
+- This change is test-only: no production migration, Room entity/schema, DAO, signing, package ID, workflow configuration, or application behavior was changed.
+- Build #470 run [49090013444](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49090013444) was associated with source SHA `7552551e5936462817b521bc5414cc4df46a4efe`, but its final status/result is **BELUM DIKETAHUI** in the available verified checkpoint. Do not claim pass or failure.
+- Build #472 run [49090724009](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49090724009) was pending at the last recorded poll; its final result is also **BELUM DIKETAHUI**.
 
-**Correction after #470**
-- The migration test now creates the schema-34 database once, inserts the legacy row, and keeps that same database handle open while applying migrations 34→39. This preserves the fixture data for the assertion.
-- The correction is test-only. No production migration, Room entity/schema, DAO, signing, package ID or workflow configuration changed.
-- The correction commit is `7842d998e9063c72fe471fdb0156f2b72cf81e07`. It has been pushed to the official branch; this commit itself does not contain the `[r2-instrumentation]` marker.
-- This handoff update deliberately carries the existing `[r2-instrumentation]` trigger so the next CI run executes the instrumented suite. Do not start another run while that run is pending.
+**Build #473 — latest verified Release**
+- Workflow [#473 / 49105245763](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49105245763) completed SUCCESS on branch `armv7/mainline`, exact source SHA `724eca68e9739c0f749f740d990f819002627c79`.
+- Unit-test task, ARMv7 ELF validator, Knowledge scope SQL, host SQLite migration tests, SQLite extension-loading guard, checked-in/generated source identity checks, Release APK assembly, optimized APK validation, signature/permanent-certificate verification, artifact upload, and signing cleanup succeeded.
+- Android instrumentation API 28 + ARMv7 translation was **SKIPPED**. Therefore #473 does not validate the #7552551 migration-test correction by instrumentation.
+- Release artifact ID `16673315418`, name `RikkaHub-3.3.0-ARMv7a-release`, size 15,313,215 bytes, archive SHA-256 `d2c3f55b4caf57c71f6c2f964979f584df2a82af6fc78e15aa864f83c9cbb8f6`, expiry 2026-12-16.
+- The APK inside the archive is 16,213,439 bytes, SHA-256 `2b22e9989fb30f1e0006d4e3a698c10274ad13112524221aeb1f8a66902efc01`. It contains 13 native libraries, all under `lib/armeabi-v7a/`; each inspected library is ELF32 little-endian Machine ARM with Tag_CPU_arch v7.
+- Build #473 signature log: APK Signature Scheme v2 = true; certificate SHA-256 `e03d78eb2eaffe01a278f6d755698065bea6030d7f7ca937ec556345de1b3987`.
+- Build #285's successful signature-verification log reports the same certificate SHA-256. Build #285 is the device-validated baseline recorded in `final-acceptance-lock.md`; this proves CI signing-certificate continuity to that baseline. It is not an independent extraction from the APK currently installed on Papah's phone.
+- No signing material, secrets, package ID, or keystore settings were changed.
 
-**Progress / APK**
-- R8 remains 27.78%; overall remains 58.47%. Four DAO tests now have successful instrumentation evidence, but the broader R8 recovery/orchestration acceptance remains incomplete. No percentage change is justified.
-- APK classification: **TIDAK PERLU DIPASANG** for the test-only correction. TIDAK ADA APK YANG PERLU DIPASANG.
-- No physical-device/API 27 acceptance is claimed. No build, compile or heavy test was requested from Papah's Samsung/Termux.
+**R8 implementation and measurement**
+- Conditional atomic run/step/attempt transitions are implemented in commits `4f0139546b7cdd04e4e0424dc69507e61a192e69` and `981d389076d0057cbd959ba73477cbde104a9edd`.
+- The four DAO tests passed 4/4 in #469 despite the separate migration-fixture failure. They cover conditional transitions, stale-state rejection, atomic event append/rollback, terminal guards, and attempt outcome handling.
+- They do not establish process-death recovery, the complete transition graph, an orchestrator, Agent Runtime integration, or end-to-end side-effect reconciliation.
+- The corrected nine-unit R8 measurement is 30.56%: units 6 (persistence/recovery) and 7 (side-effect safety) are 50% each; the other seven units remain 25% each. R1 65% | R2 75% | R3 70% | R4 65% | R5 65% | R6 50% | R7 50% | R8 30.56%. Overall simple mean: 58.82%. No other workstream was recalculated; 0/8 workstreams are DONE/CLOSED.
+- The five groups in `final-acceptance-lock.md` remain CLOSED / LOCKED.
 
-**Next**
-- Inspect the workflow triggered by this handoff update. Require the complete instrumentation XML to show all tests passing, then verify Release APK, ARMv7 ELF and permanent signing steps/artifacts if the pipeline proceeds.
-- If the run fails, diagnose the exact failing assertion/log before another change.
-- After a clean instrumented run, specify the explicit state-transition and recovery/reconciliation contract before implementing FAILED-state resume/retry. Unknown external outcomes must never be blindly retried.
+**APK and next step**
+- Classification: **TIDAK PERLU DIPASANG** for this documentation/state-persistence checkpoint. TIDAK ADA APK YANG PERLU DIPASANG.
+- Next R8 work must define recovery/reconciliation evidence and process-death handling before adding resume/retry behavior. The migration fixture correction still needs a successful instrumentation run on a later source commit; do not rerun blindly or infer it from #473.
+- No build, compile, dependency installation, or heavy testing was requested from Papah's Samsung Android 8.1/Termux.
