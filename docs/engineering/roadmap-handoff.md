@@ -2353,3 +2353,41 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Where the remote operation supports a documented idempotency key, persist and reuse the key according to that provider's contract. Without idempotency or authoritative reconciliation evidence, do not retry an ambiguous external action.
 - Add instrumentation for process-death recovery, concurrent compare-and-set, invalid transition edges, approval/event atomicity, and multi-record rollback before connecting the Orchestrator to AgentLoop/tools. Do not claim exactly-once execution for arbitrary external services.
 - No source patch, schema change, test, build, workflow, signing, or APK action was performed during this source audit. R1–R8 percentages remain unchanged from the 2026-12-13 checkpoint: R8 30.56%, overall 58.82%. No CLOSED / LOCKED group was reopened.
+
+
+## 2026-12-13 — R8 DAO consumer and dependency-injection audit
+
+**Repository state at audit start**
+- Branch: `armv7/mainline`.
+- HEAD: `522d74be1aa0dc9fac44e3ce4ae5b70555bf06e6`.
+- Source baseline examined: Build #473 commit `724eca68e9739c0f749f740d990f819002627c79`.
+- No source files or workflow files were changed in this audit.
+
+**Verified dependency wiring**
+- `AppDatabase` declares `abstract fun workflowDao(): WorkflowDAO`.
+- `DataSourceModule.kt` registers Koin singletons for the existing DAOs (conversation, memory, media, workspace, translation, usage, etc.) but does **not** register `get<AppDatabase>().workflowDao()`.
+- `RepositoryModule.kt` contains no WorkflowDAO repository binding; `AppModule.kt` contains no workflow service/coordinator binding.
+- Thus there is no Koin-provided production consumer path for WorkflowDAO in the inspected application module wiring. This supports the conclusion that R8 remains a persistence foundation, not an integrated runtime. It does not prove that no direct/manual AppDatabase.workflowDao() call exists elsewhere in every source file.
+- GitHub's code-search endpoint returned zero indexed hits for `workflowDao`, `transitionRunStatus`, and the low-level update method names. Because code-search indexing may not cover this non-default branch, zero hits are not treated as exhaustive source absence.
+
+**DAO boundary findings**
+- `WorkflowDAO` exposes three low-level conditional mutation query methods: `updateRunStatusIfCurrent`, `updateStepStatusIfCurrent`, and `updateAttemptStatusIfCurrent`.
+- The `@Transaction` wrapper methods call those queries and append the corresponding event. If another caller invokes a low-level method directly, it can mutate status without the event append. No production caller has been confirmed; the bypass is an exposed API risk, not a demonstrated runtime defect.
+- `insertAttempt()` does not check for a preceding `outcome_unknown` attempt. The current schema's unique (step_execution_id, attempt_number) constraint prevents duplicate attempt numbers but does not by itself prevent a new, higher-numbered attempt while the previous result remains ambiguous.
+- `WorkflowApprovalEntity` has insert/read access, but no transactional decision method was found in the DAO.
+- No recovery coordinator, startup recovery query, Orchestrator, scheduler, or Koin workflow runtime binding is present in the inspected DI modules.
+
+**Next implementation boundary — do not bypass the evidence gates**
+1. Complete a branch-aware source reference scan for direct `workflowDao()` calls and low-level mutator references before changing DAO visibility or shape. Default-branch code-search results are insufficient.
+2. Define the allowed run/step/attempt transition edges and invalid-edge tests before wiring runtime callers.
+3. Establish a single transaction boundary for starting/finishing attempts and updating step/run aggregates with event append. Avoid exposing standalone mutation queries to runtime consumers.
+4. Define a durable reconciliation record/contract before retry policy. An interrupted RUNNING attempt must not be replayed merely because the app process restarted. Unknown external outcome stays blocked until authoritative evidence distinguishes applied, not-applied, or unresolved.
+5. Add instrumentation for direct mutation prevention, invalid edges, concurrent compare-and-set, process-death recovery, and ambiguous-outcome retry barrier. The migration fixture correction from commit `7552551e5936462817b521bc5414cc4df46a4efe` also still needs a passing instrumentation run; Build #473 skipped instrumentation.
+6. Only after those contracts and tests pass should R8 add the Koin DAO binding and a narrowly scoped repository/coordinator. Do not integrate AgentLoop/tools yet.
+
+**Status and safety**
+- This audit is investigation/design evidence only. No source implementation, migration/schema, tests, build, workflow, APK, signing, secrets, or package identity changed.
+- R1–R8 remain at the latest measured baseline: R1 65%, R2 75%, R3 70%, R4 65%, R5 65%, R6 50%, R7 50%, R8 30.56%; overall 58.82%. Do not increase progress for this audit alone.
+- Five formal acceptance groups remain CLOSED / LOCKED; none reopened.
+- APK classification: **TIDAK PERLU DIPASANG**. TIDAK ADA APK YANG PERLU DIPASANG.
+- No action was requested from Papah's Samsung device or Termux.
