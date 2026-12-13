@@ -2254,3 +2254,22 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 **Next**
 - Wait for the existing push workflow run and inspect complete job logs, instrumentation XML/counts, and Release/ELF/signature steps.
 - If tests fail, trace the exact failure before patching. If they pass, record the result and then specify the recovery/transition policy before implementing FAILED-state reconciliation.
+
+
+## 2026-12-13 — R8 atomic transitions: Build #468 result and instrumentation follow-up
+
+**Repository / CI evidence**
+- Official branch: `armv7/mainline`; live branch HEAD before this checkpoint: `1fdd274c8d0801018926c9f225b27ba6d3feadf7` (documentation-only after source/test commit `981d389076d0057cbd959ba73477cbde104a9edd`).
+- Workflow [#468 / 49085851810](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49085851810) completed SUCCESS on source SHA `981d389076d0057cbd959ba73477cbde104a9edd`.
+- Unit-test task, Release APK assembly, ARMv7 ELF validation, optimized APK validation, permanent signature/certificate verification, artifact upload, and signing cleanup succeeded.
+- **Important limitation:** `Run app Android instrumentation tests (API 28 ARMv7 translation)` was SKIPPED. The workflow condition requires either manual dispatch with `run_r2_instrumentation=true` or a push commit message containing `[r2-instrumentation]`. Therefore the four new `WorkflowDAOTest` instrumentation tests are still written but not confirmed executed. Green workflow status must not be represented as their pass.
+- Release artifact ID `16664158645`, name `RikkaHub-3.3.0-ARMv7a-release`, SHA-256 `97b9d20c4d3d2b80ff9ef81b856a3bce57e45ba3f6e82f83f7999b213fb15836`, expires 2026-12-16.
+- Diagnostics artifact ID `16664896703`, SHA-256 `17e204e7ccbab2a1bf9e35919c35adbb541614731e30b9c8c016e16ad5329116`, expires 2026-12-20.
+- Workflow run used source commit `981d389...`; documentation HEAD is not the workflow source SHA. Local working tree remains **BELUM DIKETAHUI**.
+
+**Follow-up action**
+- Existing workflow provides a deliberate one-shot push marker `[r2-instrumentation]` to run the API 28 x86 / ARMv7-translation instrumentation suite. Use that existing mechanism for the next checkpoint rather than changing workflow conditions or adding a new workflow.
+- This follow-up is intended to execute the new R8 DAO tests alongside the existing instrumentation suite. It remains API 28 x86 + ARMv7 translation, not native API 27/physical-device acceptance.
+- After instrumentation is verified, define the explicit run/step/attempt transition graph and reconciliation evidence contract before adding FAILED-state resume/retry behavior. In particular, an attempt with `outcome_unknown=true` must not be retried until durable reconciliation proves the external side effect did not occur or an idempotency guarantee applies.
+- No R8 progress change is justified by Build #468 because the relevant instrumentation tests were skipped. R8 remains 27.78%; overall remains 58.47%.
+- APK classification: **TIDAK PERLU DIPASANG**. TIDAK ADA APK YANG PERLU DIPASANG. No local work on Papah's Samsung/Termux.
