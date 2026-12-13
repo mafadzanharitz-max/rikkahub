@@ -25,20 +25,20 @@ class Migration_38_39_Test {
 
     @Test
     fun migratesCheckedInSchema34Through39AndPreservesExistingData() {
-        helper.createDatabase(testDb, 34).apply {
-            execSQL(
-                "INSERT INTO ConversationEntity " +
-                    "(id, assistant_id, title, nodes, create_at, update_at) " +
-                    "VALUES ('legacy-conversation', 'legacy-assistant', 'Legacy', '[]', 100, 100)"
-            )
-            close()
-        }
+        // Keep the same database handle through fixture setup and migration.
+        // Calling createDatabase again for the same name recreates the fixture
+        // and discards the legacy row inserted below.
+        val db = helper.createDatabase(testDb, 34)
+        db.execSQL(
+            "INSERT INTO ConversationEntity " +
+                "(id, assistant_id, title, nodes, create_at, update_at) " +
+                "VALUES ('legacy-conversation', 'legacy-assistant', 'Legacy', '[]', 100, 100)"
+        )
 
         // The repository intentionally keeps the schema-34 fixture but does not
         // check in generated schemas 35-39. Apply the production migration chain
         // directly so this test validates the resulting data and workflow schema
         // without requiring a missing Room 39 JSON asset.
-        val db = helper.createDatabase(testDb, 34)
         Migration_34_35.migrate(db)
         Migration_35_36.migrate(db)
         Migration_36_37.migrate(db)
