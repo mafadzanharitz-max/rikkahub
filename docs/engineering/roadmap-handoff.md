@@ -2281,7 +2281,7 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 **Repository**
 - Official branch: `armv7/mainline`.
 - Source HEAD used by latest Release Build #473: `724eca68e9739c0f749f740d990f819002627c79`.
-- The branch HEAD after the ROADMAP documentation synchronization is expected to be a documentation commit; the exact post-update pointer must be read from GitHub before any further write.
+- Latest verified branch HEAD before this handoff update: `35e0c8e55280e7df7b92c0eb8d6c0c8bfb94690b` (ROADMAP-only documentation commit after the Build #473 source baseline).
 - Local working tree remains **BELUM DIKETAHUI**; GitHub branch state does not reveal Papah's local checkout.
 
 **Build #469 — authoritative instrumentation diagnosis**
