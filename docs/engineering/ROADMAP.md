@@ -3,9 +3,9 @@
 **Repository:** `mafadzanharitz-max/rikkahub`  
 **Branch resmi jangka panjang:** `armv7/mainline`  
 **Target:** Android minimum API 27, ARMv7 `armeabi-v7a`  
-**Audit repository:** 2026-12-11  
+**Audit repository:** 2026-12-13  
 **Source revision audit historis (2026-12-09):** `50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334`  
-**Source/test revision terbaru yang divalidasi CI Release (Build #454, 2026-12-11):** `b6a1d1886cef46f61c5eb02f2d3e0b0621f4f4bf`  
+**Source/test revision terbaru yang divalidasi CI Release (Build #466, 2026-12-13):** `0c71632a0573a8b88e6a84418a9481afe576eaa2`  
 **HEAD branch live terverifikasi sebelum sinkronisasi dokumen (2026-12-11):** `0615bbd9bce115e3f3a0f2368032bc10c129c554`
 
 Dokumen ini adalah satu-satunya daftar ruang lingkup RikkaHub ARMv7. **Jumlah jalur resmi selalu tepat delapan.** Tidak ada sub-jalur, child task, pecahan milestone, atau backlog teknis paralel. Temuan teknis menjadi bukti untuk status jalur induknya, bukan pekerjaan baru yang ditambahkan ke daftar.
@@ -415,3 +415,49 @@ ROADMAP mendefinisikan R8 sebagai Workflow Engine generik untuk kemampuan produk
 **Validation/disposition:** documentation-only. No source, test, workflow, signing, secret, or APK changed or executed. No APK needs installation: **TIDAK ADA APK YANG PERLU DIPASANG**. No work on Papah's Samsung/Termux.
 
 **Next:** translate the approved contracts/state machine into implementation against existing R2/R5 interfaces, after source-level inspection of current callsites and persistence constraints. Keep implementation within R8 and do not reopen CLOSED/LOCKED work.
+
+
+## 2026-12-13 — R8 durable persistence foundation validated (Build #466)
+
+**Repository and source**
+- Live branch: `armv7/mainline`.
+- Source HEAD: `0c71632a0573a8b88e6a84418a9481afe576eaa2`.
+- Commit: [feat(r8): add durable workflow persistence foundation](https://github.com/mafadzanharitz-max/rikkahub/commit/0c71632a0573a8b88e6a84418a9481afe576eaa2).
+- Local working tree remains **BELUM DIKETAHUI** through GitHub API.
+
+**Implementation facts**
+- Room schema advances from 38 to 39 and registers explicit `Migration_38_39` in `AppDatabaseFactory`.
+- Six dedicated records now exist: immutable versioned workflow definition, workflow run, step execution, step attempt, approval, and append-only event/history.
+- `WorkflowDAO` currently provides insert and read operations only. No transactional state-transition API, orchestrator, scheduler, recovery coordinator, Agent Runtime integration, or workflow UI is implemented by this commit.
+- No destructive workflow deletion API was introduced.
+- The migration instrumentation test creates the checked-in schema-34 fixture, inserts a legacy conversation row, runs migrations 34→39 using Requery SQLite, validates the target Room schema, confirms all six workflow tables, and inserts linked sample rows into each table. This is migration/schema evidence, not a process-death recovery or backup/restore round-trip test.
+
+**CI evidence — Build #466**
+- Workflow run [#466 / 49060974331](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49060974331) completed SUCCESS on this exact source HEAD.
+- Job `build-armv7a` completed SUCCESS. The log confirms the unit-test task, `:app:connectedGithubDebugAndroidTest` instrumentation task, Release APK assembly, ARMv7 ELF validation, signature/permanent-certificate verification, artifact upload, and temporary signing cleanup all succeeded.
+- Release artifact ID: `16654585843`; name `RikkaHub-3.3.0-ARMv7a-release`; SHA-256 `68de113f8a6ec68ec54b1ccc6f226ea0bb38d9b59d924b333f5ab4e8687437fb`; expires 2026-12-16.
+- Diagnostics artifact ID: `16653764134`; SHA-256 `770cc5804f61e6d6f398070d53ca3db6baa2a42d46e92cd14b2ead2e281ba1cc`; expires 2026-12-20.
+- The instrumentation environment is Android API 28 x86 with ARMv7 translation. It is not native ARMv7/API 27 or physical-device acceptance.
+- Exact aggregate test counts for Build #466 have not been independently extracted from the uploaded diagnostics; do not infer them from the green workflow.
+
+**R8 measurement update**
+- Acceptance unit 6 (durable persistence/recovery): **50%** — persistence entities, DAO insert/read operations, schema migration and migration test implementation are present; no process-death recovery or transactional state-transition behavior is yet implemented.
+- Acceptance units 1–5 and 7–9 remain **25%** each (design/integration boundaries only; no implementation or acceptance evidence for those units is claimed).
+- R8 = (8 × 25% + 50%) / 9 = **27.78%**.
+- R1 65% | R2 75% | R3 70% | R4 65% | R5 65% | R6 50% | R7 50% | R8 27.78%.
+- Overall simple mean = **58.47%**. This is evidence progress, not product readiness. No other workstream value changed.
+- No CLOSED / LOCKED group was reopened.
+
+**Remaining R8 acceptance**
+- Atomic run/step/attempt transitions with append-only event history in the same Room transaction.
+- Explicit status-transition invariants and immutable definition/attempt/approval handling.
+- Recovery/reconciliation for interrupted RUNNING attempts without blind side-effect retry.
+- Input/output contracts, bounded orchestration, approval controls, existing-workstream execution integration, and inspectable result/history.
+
+**Validation and APK**
+- Build #466 is a successful Release/CI result on the source HEAD above. It does not establish native API 27/ARMv7 physical runtime.
+- APK classification for this persistence-only foundation: **TIDAK PERLU DIPASANG**. TIDAK ADA APK YANG PERLU DIPASANG.
+- No local Samsung/Termux build, compile, or heavy test was requested.
+
+**Next**
+- Continue R8 persistence/state-machine work by adding conditional state transitions and event append operations in atomic Room transactions, with regression tests for stale transitions and rollback. Keep this slice separate from Agent Runtime execution until the transaction and recovery contracts are proven.
