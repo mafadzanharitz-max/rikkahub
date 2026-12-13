@@ -5,8 +5,8 @@
 **Target:** Android minimum API 27, ARMv7 `armeabi-v7a`  
 **Audit repository:** 2026-12-13  
 **Source revision audit historis (2026-12-09):** `50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334`  
-**Source/test revision terbaru yang divalidasi CI Release (Build #466, 2026-12-13):** `0c71632a0573a8b88e6a84418a9481afe576eaa2`  
-**HEAD branch live terverifikasi sebelum sinkronisasi dokumen (2026-12-11):** `0615bbd9bce115e3f3a0f2368032bc10c129c554`
+**Source/test revision terbaru yang divalidasi CI Release (Build #473, 2026-12-13):** `724eca68e9739c0f749f740d990f819002627c79`  
+**HEAD branch live terverifikasi sebelum sinkronisasi dokumen (2026-12-13):** `724eca68e9739c0f749f740d990f819002627c79`
 
 Dokumen ini adalah satu-satunya daftar ruang lingkup RikkaHub ARMv7. **Jumlah jalur resmi selalu tepat delapan.** Tidak ada sub-jalur, child task, pecahan milestone, atau backlog teknis paralel. Temuan teknis menjadi bukti untuk status jalur induknya, bukan pekerjaan baru yang ditambahkan ke daftar.
 
@@ -49,7 +49,7 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 
 ## Delapan jalur resmi
 
-| ID | Jalur dan pemilik tunggal | Status audit 2026-12-09 |
+| ID | Jalur dan pemilik tunggal | Status audit 2026-12-13 |
 |---|---|---|
 | R1 | Platform Android, ARMv7, packaging, signing, Release dan kompatibilitas instalasi | **IN PROGRESS** |
 | R2 | Database, migrasi Room/SQLite, percakapan, backup/restore dan portabilitas data | **IN PROGRESS** |
@@ -62,7 +62,7 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 
 ### R1 — Platform Android, ARMv7, dan Release
 
-**Bukti Release terbaru — Build #447 (2026-12-11):** workflow run [#447 / 48717684015](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/48717684015) berhasil pada branch `armv7/mainline`, source commit `6752ac8f3ad57dbec1884d493c2e7e3395e49808`. Branch live telah diverifikasi menunjuk tepat ke commit tersebut. Job `build-armv7a` sukses; langkah Release APK, validasi ELF ARMv7, verifikasi APK signature dan sertifikat permanen, upload artifact, serta cleanup signing sementara seluruhnya selesai dengan sukses. Artifact Release `RikkaHub-3.3.0-ARMv7a-release` ID `16489369348` tersedia; ukuran 15.307.293 byte, SHA-256 arsip `a6b9bb1738c76ccab874d718245bdae8d82f09fe46d39100cf0d718697c69fce`, kedaluwarsa 2026-12-14. Artifact diagnostics ID `16489950299` tersedia. Build #447 melanjutkan baseline #436; konfigurasi target tetap application ID `me.rerere.rikkahub`, minSdk 27, versionName `3.3.0`, ABI `armeabi-v7a`. Hasil ini membuktikan Release gate CI, bukan penerimaan perangkat fisik baru.
+**Bukti Release terbaru — Build #473 (2026-12-13):** workflow run [#473 / 49105245763](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49105245763) berhasil pada branch `armv7/mainline`, source commit `724eca68e9739c0f749f740d990f819002627c79` (sama dengan HEAD live saat audit). Job `build-armv7a` sukses. Unit-test task, ARMv7 ELF validator, Knowledge scope SQL, host SQLite migration tests, SQLite extension-loading guard, checked-in/generated source identity checks, Release APK assembly, optimized APK validation, signature/permanent-certificate verification, artifact upload, dan cleanup signing sementara sukses. Android instrumentation API 28 + ARMv7 translation **SKIPPED**; jangan klaim tes instrumentasi pada source ini lulus. Artifact Release `RikkaHub-3.3.0-ARMv7a-release` ID `16673315418`, ukuran 15.313.215 byte, SHA-256 arsip `d2c3f55b4caf57c71f6c2f964979f584df2a82af6fc78e15aa864f83c9cbb8f6`, kedaluwarsa 2026-12-16. APK di dalam arsip berukuran 16.213.439 byte dengan SHA-256 `2b22e9989fb30f1e0006d4e3a698c10274ad13112524221aeb1f8a66902efc01`. Pemeriksaan arsip menunjukkan 13 native `.so`, semuanya hanya pada `lib/armeabi-v7a/`; seluruhnya ELF32 little-endian Machine ARM dan Tag_CPU_arch v7. Application ID `me.rerere.rikkahub`, minSdk 27, versionCode 197, versionName 3.3.0, dan ABI filter `armeabi-v7a` tetap dipertahankan. Hasil ini membuktikan Release gate CI dan struktur ELF, bukan runtime native pada perangkat fisik/API 27.
 
 **Batas penerimaan dan keputusan pemasangan:** Build #436 membuktikan Release gate dan tes JVM pada source commit tersebut; ia tidak dengan sendirinya membuktikan runtime perangkat. Pada 2026-12-10, CHIEF mengonfirmasi bahwa Build #436 berhasil dipasang pada Samsung Android 8.1, aplikasi terbuka dan berjalan normal tanpa black screen/crash, serta percakapan lama dan data tersimpan tetap utuh setelah pembaruan. Ini memenuhi bukti penerimaan perangkat untuk install-over, startup, dan preservasi data pada perangkat pemilik. **Build #436 tidak perlu dipasang ulang.** Pemasangan build berikutnya bukan kewajiban otomatis; klasifikasikan berdasarkan perubahan dan kriteria yang perlu dibuktikan. Status R1 tetap **IN PROGRESS** karena kriteria platform/packaging/kompatibilitas lainnya dan validasi source terbaru masih harus dipenuhi. Build #426 dipertahankan hanya sebagai bukti historis dan bukan lagi bukti Release utama R1.
 
@@ -185,8 +185,8 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 | Jalur | Unit pengukuran independen | Level | Dasar bukti dan batas |
 |---|---|---:|---|
 | R1 | Target identity/config: package, minSdk API 27, ABI ARMv7 | 75% | Konfigurasi dan Release CI tervalidasi; bukan runtime perangkat terbaru. |
-| R1 | Release packaging, optimized APK, signing/certificate, artifact | 75% | Build #454 Release gate dan signature/certificate checks sukses. |
-| R1 | Native ELF/ARMv7 validation | 75% | Validator ELF 27/27 dan native components CI; bukan native runtime fisik. |
+| R1 | Release packaging, optimized APK, signing/certificate, artifact | 75% | Build #473 Release gate, optimized APK, permanent certificate, dan artifact checks sukses; fingerprint cocok dengan baseline Build #285. |
+| R1 | Native ELF/ARMv7 validation | 75% | Build #473 validator dan pemeriksaan 13 native ELF pada APK lulus; bukan native runtime fisik. |
 | R1 | Runtime native pada API 27/ARMv7 untuk source/test baseline terbaru | 50% | Implementasi tersedia; bukti perangkat Build #436 lebih lama. API 28 x86 + translation tidak memenuhi unit ini. |
 | R1 | Install-over, startup, dan preservasi data pada source baseline terbaru | 50% | Penerimaan fisik Build #436 terdokumentasi; belum diulang pada source #454. |
 | R2 | Migrasi schema dan preservasi data legacy | 75% | Migration regression suites dan instrumentation tercatat lulus pada bukti CI terkait. |
@@ -219,12 +219,17 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 | R7 | MCP authorization/policy selain kelompok OAuth yang terkunci | 50% | Endpoint/network policy tersedia; tidak membuka ulang MCP OAuth. |
 | R7 | A2A protocol presence/implementation | 25% | Investigasi tree/search terdokumentasi; tidak ditemukan bukti implementasi, tetapi scan bukan bukti negatif konklusif. |
 | R7 | Collision resolution untuk nama tool lintas-server | 25% | Kesenjangan acceptance teridentifikasi; bukti resolusi dan tes penerimaan belum tersedia. |
-| R8 | Investigasi keberadaan Workflow Engine produk | 25% | Recursive source tree #454 diperiksa; tidak ditemukan modul produk yang membuktikan Workflow Engine generik. |
-| R8 | Definisi dan orkestrasi workflow produk multi-langkah | 0% | Belum ada implementasi produk yang terverifikasi. |
-| R8 | Persistensi state, pause/resume, dan recovery workflow | 0% | Belum ada bukti implementasi/tes produk yang terverifikasi. |
-| R8 | Integrasi workflow dengan UI/tools dan penerimaan produk | 0% | Belum ada bukti integrasi atau acceptance produk yang terverifikasi. |
+| R8 | Goal decomposition | 25% | Kontrak dan acceptance telah disetujui; implementasi perencana belum tersedia. |
+| R8 | Step orchestration | 25% | Batas Orchestrator terpisah dari AgentLoop telah dirancang; eksekusi workflow belum tersedia. |
+| R8 | Input/output contract | 25% | Persistensi record dasar tersedia; validasi kontrak langkah belum diimplementasikan. |
+| R8 | Condition/evaluation | 25% | Desain conditional branching terbatas tersedia; evaluator belum diimplementasikan. |
+| R8 | Approval and control | 25% | Desain approval/pause/resume/cancel tersedia; integrasi produk belum ada. |
+| R8 | Persistence and recovery | 50% | Entity/DAO dan conditional atomic transitions tersedia; 4 WorkflowDAO instrumentation tests lulus pada #469, tetapi recovery setelah process death belum dibuktikan. |
+| R8 | Side-effect safety | 50% | `outcome_unknown` dipertahankan sebagai FAILED dan tidak otomatis di-retry oleh DAO; coordinator/reconciliation end-to-end belum ada. |
+| R8 | Existing-workstream integration | 25% | Batas kontrak R2–R7 telah dirancang; integrasi Orchestrator belum tersedia. |
+| R8 | Result and history | 25% | Event/history persistence tersedia pada fondasi data; hasil dan riwayat belum disajikan melalui UX produk. |
 
-### Hasil pengukuran per 2026-12-11
+### Hasil pengukuran historis per 2026-12-11
 
 Rata-rata unit berbobot sama per jalur:
 - **R1 65%** — runtime API 27/native dan install-over pada source terbaru belum dibuktikan.
@@ -461,3 +466,38 @@ ROADMAP mendefinisikan R8 sebagai Workflow Engine generik untuk kemampuan produk
 
 **Next**
 - Continue R8 persistence/state-machine work by adding conditional state transitions and event append operations in atomic Room transactions, with regression tests for stale transitions and rollback. Keep this slice separate from Agent Runtime execution until the transaction and recovery contracts are proven.
+
+## 2026-12-13 — R8 atomic transitions, signing continuity, and Build #473
+
+**Repository and Release**
+- Official branch: `armv7/mainline`; live HEAD before this documentation update: `724eca68e9739c0f749f740d990f819002627c79`.
+- Build #473 workflow [49105245763](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49105245763) completed SUCCESS on that exact source SHA.
+- Release artifact ID `16673315418`; archive SHA-256 `d2c3f55b4caf57c71f6c2f964979f584df2a82af6fc78e15aa864f83c9cbb8f6`; expiry 2026-12-16. APK SHA-256 `2b22e9989fb30f1e0006d4e3a698c10274ad13112524221aeb1f8a66902efc01`.
+- The APK contains 13 native libraries, all under `armeabi-v7a`; independent ELF inspection found ELF32, little-endian, Machine ARM and Tag_CPU_arch v7 for each library. CI's ELF validator and optimized APK validation also passed.
+- Package identity remains `me.rerere.rikkahub`, minSdk 27, versionCode 197, versionName 3.3.0, ABI `armeabi-v7a`.
+- Android instrumentation was **SKIPPED** in #473. Unit-test and host validation steps passed, but do not claim Android instrumentation passed on this source.
+
+**Signing continuity — verified**
+- Build #473 log reports APK Signature Scheme v2 = true and signer certificate SHA-256 `e03d78eb2eaffe01a278f6d755698065bea6030d7f7ca937ec556345de1b3987`; the workflow compares it against the same pinned expected fingerprint and succeeds.
+- Build #285 (device-validated baseline recorded in `final-acceptance-lock.md`) reports the identical certificate SHA-256 in its successful signature-verification log.
+- Therefore #473 preserves the same permanent signing certificate as the CI artifact used for the device-validated #285 baseline. No keystore, secret, signing configuration, or package identity change is indicated or made.
+- This establishes certificate continuity through CI evidence; it is not an independent extraction of the certificate from the APK currently installed on Papah's phone.
+
+**R8 source and instrumentation evidence**
+- The conditional atomic transition implementation is present in commits `4f0139546b7cdd04e4e0424dc69507e61a192e69` and `981d389076d0057cbd959ba73477cbde104a9edd`.
+- Run #469 (`49088044555`) instrumentation XML contained 55 tests: 54 passed and one failed. `WorkflowDAOTest` passed **4/4**; the separate `Migration_38_39_Test` failed because Room's migration helper could not find the untracked schema-39 JSON asset. This is a test-fixture/schema-export mismatch, not evidence that the production migration itself failed.
+- Test-only correction commit `7552551e5936462817b521bc5414cc4df46a4efe` starts from the checked-in schema-34 fixture and applies migrations 34→39 on the same database. The later #473 instrumentation step was skipped, so this correction is **not yet confirmed by a passing instrumentation run**. Run #470's final status remains unverified in the available checkpoint; do not infer it.
+- The four DAO tests do establish successful remote instrumentation for conditional transitions, stale-state rejection, event atomicity/rollback, terminal guards, and attempt outcome handling on the #469 source. They do not establish process-death recovery, orchestration, or end-to-end side-effect reconciliation.
+
+**R8 measurement update**
+- Unit 6 (persistence and recovery) remains **50%**: persistence and atomic transition implementation exists and the DAO tests passed, but process-death recovery is not implemented/verified.
+- Unit 7 (side-effect safety) is **50%**: unknown outcome is represented as FAILED + `outcome_unknown` and the DAO tests verify that it is not silently converted into a retry; an end-to-end reconciliation coordinator is absent.
+- Units 1–5, 8 and 9 remain **25%** each. R8 = (7 × 25% + 2 × 50%) / 9 = **30.56%**.
+- R1 65% | R2 75% | R3 70% | R4 65% | R5 65% | R6 50% | R7 50% | R8 30.56%.
+- Overall simple mean = **58.82%**. Compared with the previous documented baseline 58.47%, the increase is solely the R8 unit-7 implementation evidence; no other workstream was recalculated. 0/8 workstreams are DONE/CLOSED. This is evidence progress, not product readiness.
+- The five groups in `final-acceptance-lock.md` remain CLOSED / LOCKED.
+
+**APK and disposition**
+- Classification: **TIDAK PERLU DIPASANG** for this documentation/state-persistence checkpoint. TIDAK ADA APK YANG PERLU DIPASANG.
+- No build, compile, dependency installation, or heavy test was requested from Papah's Samsung/Termux.
+- No source code, workflow, signing material, secret, package ID, or APK was changed by this documentation update.
