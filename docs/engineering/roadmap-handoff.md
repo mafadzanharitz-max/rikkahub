@@ -2166,3 +2166,47 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - No source/schema/test/workflow/build/signing/secrets/APK changes were made in this follow-up. The artifact was inspected read-only.
 - R8 remains 25%; the schema-export gap is a validation constraint, not implementation progress. R1–R7 remain unchanged.
 - Next: implement the persistence schema only after selecting a migration-test strategy that starts from the checked-in version-34 snapshot plus verified 34→38 migrations, or otherwise obtains a genuine version-38 fixture. Add an explicit CI assertion for the generated current Room schema so cache behavior cannot silently omit the schema artifact. Keep the first patch free of Agent Runtime execution.
+
+
+## 2026-12-13 — R8 persistence foundation and Build #466 verification
+
+**Repository**
+- Official branch: `armv7/mainline`.
+- Application source HEAD: `0c71632a0573a8b88e6a84418a9481afe576eaa2`.
+- Source commit: [0c71632a](https://github.com/mafadzanharitz-max/rikkahub/commit/0c71632a0573a8b88e6a84418a9481afe576eaa2).
+- Documentation synchronization commit: `ba892f57c540f7e1aa5a46b6c387afbb68fd6973` (ROADMAP only; `[skip ci]`).
+- Local working tree is not observable through GitHub and remains **BELUM DIKETAHUI**.
+
+**R8 implementation verified**
+- AppDatabase is now schema version 39; explicit migration 38→39 is registered.
+- Six Room entities and a dedicated WorkflowDAO exist: definition/version, run, step execution, attempt, approval, and event/history.
+- Current DAO is limited to inserts and reads. It does not yet expose conditional transitions or atomic transition+event transactions.
+- No orchestrator, process recovery, reconciliation, Agent Runtime integration, or workflow UI exists in this source revision.
+- `Migration_38_39_Test.migratesCheckedInSchema34Through39AndPreservesExistingData` exercises the checked-in schema-34 fixture through migrations 34→39 with Requery SQLite, checks preservation of a legacy conversation row, validates all six tables and inserts linked sample rows. It does not test recovery, backup round-trip, transactional state transitions, or side-effect reconciliation.
+
+**Build #466 evidence**
+- Workflow run: [49060974331](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49060974331).
+- Source SHA exactly matches `0c71632a0573a8b88e6a84418a9481afe576eaa2`; conclusion SUCCESS.
+- Job `build-armv7a` completed successfully. Job steps confirm unit tests, API 28 x86 instrumentation with ARMv7 translation, Release APK assembly, ARMv7 ELF validation, signature/permanent-certificate verification, artifact upload, and temporary signing cleanup succeeded.
+- Release artifact ID `16654585843`, SHA-256 `68de113f8a6ec68ec54b1ccc6f226ea0bb38d9b59d924b333f5ab4e8687437fb`, expiry 2026-12-16.
+- Diagnostics artifact ID `16653764134`, SHA-256 `770cc5804f61e6d6f398070d53ca3db6baa2a42d46e92cd14b2ead2e281ba1cc`, expiry 2026-12-20.
+- The API 28 x86 emulator with ARMv7 translation is not native ARMv7/API 27 or physical-device acceptance. Exact aggregate test counts were not independently extracted from diagnostics.
+
+**Progress**
+- R8 unit 6 (persistence/recovery) is 50%: storage schema/DAO/migration and migration-test implementation exist; process recovery and atomic state transitions are absent.
+- R8 units 1–5 and 7–9 remain 25% each. R8 = 27.78%.
+- R1 65% | R2 75% | R3 70% | R4 65% | R5 65% | R6 50% | R7 50% | R8 27.78%.
+- Overall simple mean: 58.47%. This updates the 2026-12-12 baseline 58.13% using only the new R8 persistence implementation evidence. No R1–R7 value changed.
+- No CLOSED / LOCKED acceptance was reopened.
+
+**Changes made**
+- Updated `docs/engineering/ROADMAP.md` to record Build #466, migration evidence, limitations, and the R8 unit measurement.
+- Updated this handoff with the recovery checkpoint. No application source, test, workflow, signing, secret, or APK changed during this documentation synchronization.
+
+**APK**
+- Classification: **TIDAK PERLU DIPASANG**. TIDAK ADA APK YANG PERLU DIPASANG.
+- No build, compile, dependency installation, or heavy testing was requested from Papah's Samsung Android 8.1/Termux.
+
+**Next**
+- Implement conditional run/step/attempt state transitions and append-only event recording in the same Room transaction, with regression tests for stale transitions and rollback.
+- Keep execution out of AgentLoop/ChatService until the persistence transaction and recovery boundaries are proven. Do not reopen any CLOSED / LOCKED group.
