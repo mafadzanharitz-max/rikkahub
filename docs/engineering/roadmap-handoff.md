@@ -2210,3 +2210,47 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 **Next**
 - Implement conditional run/step/attempt state transitions and append-only event recording in the same Room transaction, with regression tests for stale transitions and rollback.
 - Keep execution out of AgentLoop/ChatService until the persistence transaction and recovery boundaries are proven. Do not reopen any CLOSED / LOCKED group.
+
+
+## 2026-12-13 — R8 atomic conditional state transitions (CI pending)
+
+**Repository/source**
+- Official branch: `armv7/mainline`.
+- R8 DAO implementation commit: `4f0139546b7cdd04e4e0424dc69507e61a192e69`.
+- R8 instrumentation test commit: `981d389076d0057cbd959ba73477cbde104a9edd`.
+- The compare from prior handoff HEAD `37a0e8afdbfea116c5ae1940801c022181790efd` to `armv7/mainline` reports exactly two commits ahead, zero behind, and only these two application files changed.
+- Local working tree remains **BELUM DIKETAHUI**.
+
+**Implemented**
+- `WorkflowDAO` now has conditional compare-and-set SQL updates for run, step, and attempt status.
+- Each public transition operation is annotated `@Transaction`: update is conditional on the expected current status, then the corresponding `workflow_event` row is appended in the same transaction. A stale expected status returns false without an event.
+- Unknown status strings and same-state transitions are rejected. COMPLETED/CANCELLED runs, SUCCEEDED/SKIPPED/CANCELLED steps, and SUCCEEDED/FAILED/CANCELLED attempts cannot be transitioned again through these methods.
+- Attempt terminal-state timestamps are required; nonterminal states reject a finish timestamp. `outcome_unknown` can only be set when the attempt transitions to FAILED. An unknown external outcome is retained as FAILED + outcome_unknown and is not automatically retried.
+- No entity/schema/migration changes, workflow execution engine, scheduler, UI, AgentLoop integration, or recovery coordinator were added.
+
+**Regression tests added**
+- `WorkflowDAOTest` has four instrumentation tests:
+  1. run compare-and-set, stale transition rejection, event append, and terminal run immutability;
+  2. event foreign-key failure rolls back the preceding step status update;
+  3. attempt transitions preserve unknown outcome and reject terminal mutation;
+  4. invalid status and invalid terminal timestamp are rejected without events.
+- These tests are written but **not yet confirmed executed**.
+
+**CI**
+- Push workflow run: [49085851810](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49085851810), source SHA `981d389076d0057cbd959ba73477cbde104a9edd`.
+- Last live query: status `pending`, no jobs/check-runs returned yet. This is **not a pass or failure**. Do not start a duplicate run while the push run remains pending.
+- No test/build result is claimed.
+
+**Design boundary**
+- The exact nonterminal transition graph, especially FAILED → resume/retry/reconciliation, is intentionally not encoded. The approved ROADMAP requires recovery to inspect the last outcome and reconcile ambiguous side effects; no coordinator/evidence contract exists yet. The current DAO provides conditional atomic persistence and terminal guards, not the complete workflow state machine.
+- Do not claim process-death recovery or exactly-once external side effects.
+
+**Progress and APK**
+- No progress percentage changes: R8 remains 27.78%, overall remains 58.47%; current test run has no result yet.
+- No acceptance CLOSED/LOCKED reopened.
+- APK classification: **TIDAK PERLU DIPASANG** for this source-only persistence change. TIDAK ADA APK YANG PERLU DIPASANG.
+- No local build/test or Samsung/Termux activity.
+
+**Next**
+- Wait for the existing push workflow run and inspect complete job logs, instrumentation XML/counts, and Release/ELF/signature steps.
+- If tests fail, trace the exact failure before patching. If they pass, record the result and then specify the recovery/transition policy before implementing FAILED-state reconciliation.
