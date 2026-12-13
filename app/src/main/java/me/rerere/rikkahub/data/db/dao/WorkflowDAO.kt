@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import me.rerere.rikkahub.data.db.entity.WorkflowApprovalEntity
 import me.rerere.rikkahub.data.db.entity.WorkflowDefinitionEntity
 import me.rerere.rikkahub.data.db.entity.WorkflowEventEntity
@@ -11,7 +12,7 @@ import me.rerere.rikkahub.data.db.entity.WorkflowRunEntity
 import me.rerere.rikkahub.data.db.entity.WorkflowStepAttemptEntity
 import me.rerere.rikkahub.data.db.entity.WorkflowStepExecutionEntity
 
-/** Persistence access for the initial Workflow Engine foundation. No destructive APIs are exposed. */
+/** Persistence access for Workflow Engine. No destructive APIs are exposed. */
 @Dao
 interface WorkflowDAO {
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -52,4 +53,204 @@ interface WorkflowDAO {
 
     @Query("SELECT * FROM workflow_event WHERE run_id = :runId ORDER BY id ASC")
     suspend fun getEvents(runId: String): List<WorkflowEventEntity>
+
+    @Query(
+        "UPDATE workflow_run SET status = :newStatus, updated_at = :updatedAt " +
+            "WHERE id = :runId AND status = :expectedStatus"
+    )
+    suspend fun updateRunStatusIfCurrent(
+        runId: String,
+        expectedStatus: String,
+        newStatus: String,
+        updatedAt: Long,
+    ): Int
+
+    /**
+     * Compare-and-set the run state and append its history event atomically.
+     * A stale expected state returns false and never appends an event.
+     */
+    @Transaction
+    suspend fun transitionRunStatus(
+        runId: String,
+        expectedStatus: String,
+        newStatus: String,
+        updatedAt: Long,
+        payloadJson: String? = null,
+    ): Boolean {
+        if (!WorkflowStatusPolicy.canTransitionRun(expectedStatus, newStatus)) return false
+        if (updateRunStatusIfCurrent(runId, expectedStatus, newStatus, updatedAt) != 1) return false
+        appendEvent(
+            WorkflowEventEntity(
+                runId = runId,
+                stepExecutionId = null,
+                attemptId = null,
+                eventType = "RUN_STATUS_CHANGED",
+                fromStatus = expectedStatus,
+                toStatus = newStatus,
+                payloadJson = payloadJson,
+                createdAt = updatedAt,
+            )
+        )
+        return true
+    }
+
+    @Query(
+        "UPDATE workflow_step_execution SET status = :newStatus, updated_at = :updatedAt " +
+            "WHERE run_id = :runId AND id = :stepExecutionId AND status = :expectedStatus"
+    )
+    suspend fun updateStepStatusIfCurrent(
+        runId: String,
+        stepExecutionId: String,
+        expectedStatus: String,
+        newStatus: String,
+        updatedAt: Long,
+    ): Int
+
+    /** Compare-and-set a step state and append its history event in one transaction. */
+    @Transaction
+    suspend fun transitionStepStatus(
+        runId: String,
+        stepExecutionId: String,
+        expectedStatus: String,
+        newStatus: String,
+        updatedAt: Long,
+        attemptId: String? = null,
+        payloadJson: String? = null,
+    ): Boolean {
+        if (!WorkflowStatusPolicy.canTransitionStep(expectedStatus, newStatus)) return false
+        if (
+            updateStepStatusIfCurrent(
+                runId,
+                stepExecutionId,
+                expectedStatus,
+                newStatus,
+                updatedAt,
+            ) != 1
+        ) return false
+        appendEvent(
+            WorkflowEventEntity(
+                runId = runId,
+                stepExecutionId = stepExecutionId,
+                attemptId = attemptId,
+                eventType = "STEP_STATUS_CHANGED",
+                fromStatus = expectedStatus,
+                toStatus = newStatus,
+                payloadJson = payloadJson,
+                createdAt = updatedAt,
+            )
+        )
+        return true
+    }
+
+    @Query(
+        "UPDATE workflow_step_attempt SET status = :newStatus, output_json = :outputJson, " +
+            "error = :error, outcome_unknown = :outcomeUnknown, finished_at = :finishedAt " +
+            "WHERE id = :attemptId AND step_execution_id = :stepExecutionId AND status = :expectedStatus"
+    )
+    suspend fun updateAttemptStatusIfCurrent(
+        stepExecutionId: String,
+        attemptId: String,
+        expectedStatus: String,
+        newStatus: String,
+        outputJson: String?,
+        error: String?,
+        outcomeUnknown: Boolean,
+        finishedAt: Long?,
+    ): Int
+
+    /** Compare-and-set an attempt and append its history event in one transaction. */
+    @Transaction
+    suspend fun transitionAttemptStatus(
+        runId: String,
+        stepExecutionId: String,
+        attemptId: String,
+        expectedStatus: String,
+        newStatus: String,
+        updatedAt: Long,
+        outputJson: String? = null,
+        error: String? = null,
+        outcomeUnknown: Boolean = false,
+        finishedAt: Long? = null,
+        payloadJson: String? = null,
+    ): Boolean {
+        if (!WorkflowStatusPolicy.canTransitionAttempt(expectedStatus, newStatus)) return false
+        if (outcomeUnknown && newStatus != WorkflowStatusPolicy.FAILED) return false
+        if (WorkflowStatusPolicy.isTerminalAttempt(newStatus) != (finishedAt != null)) return false
+        if (
+            updateAttemptStatusIfCurrent(
+                stepExecutionId,
+                attemptId,
+                expectedStatus,
+                newStatus,
+                outputJson,
+                error,
+                outcomeUnknown,
+                finishedAt,
+            ) != 1
+        ) return false
+        appendEvent(
+            WorkflowEventEntity(
+                runId = runId,
+                stepExecutionId = stepExecutionId,
+                attemptId = attemptId,
+                eventType = "ATTEMPT_STATUS_CHANGED",
+                fromStatus = expectedStatus,
+                toStatus = newStatus,
+                payloadJson = payloadJson,
+                createdAt = updatedAt,
+            )
+        )
+        return true
+    }
+}
+
+/**
+ * Guards known states and terminal records. The complete non-terminal transition graph remains
+ * deliberately unencoded until each resume/retry/reconciliation edge has an accepted policy.
+ */
+private object WorkflowStatusPolicy {
+    const val FAILED = "FAILED"
+
+    private val runStatuses = setOf(
+        "DRAFT",
+        "PLANNED",
+        "RUNNING",
+        "WAITING_APPROVAL",
+        "PAUSED",
+        FAILED,
+        "COMPLETED",
+        "CANCELLED",
+    )
+    private val stepStatuses = setOf(
+        "PENDING",
+        "RUNNING",
+        "SUCCEEDED",
+        FAILED,
+        "SKIPPED",
+        "WAITING_APPROVAL",
+        "CANCELLED",
+    )
+    private val attemptStatuses = setOf(
+        "PENDING",
+        "RUNNING",
+        "SUCCEEDED",
+        FAILED,
+        "WAITING_APPROVAL",
+        "CANCELLED",
+    )
+
+    fun canTransitionRun(from: String, to: String): Boolean =
+        from in runStatuses && to in runStatuses && from != to &&
+            from !in setOf("COMPLETED", "CANCELLED")
+
+    fun canTransitionStep(from: String, to: String): Boolean =
+        from in stepStatuses && to in stepStatuses && from != to &&
+            from !in setOf("SUCCEEDED", "SKIPPED", "CANCELLED")
+
+    fun canTransitionAttempt(from: String, to: String): Boolean =
+        from in attemptStatuses && to in attemptStatuses && from != to &&
+            from !in setOf("SUCCEEDED", FAILED, "CANCELLED")
+
+    fun isTerminalAttempt(status: String): Boolean =
+        status in setOf("SUCCEEDED", FAILED, "CANCELLED")
 }
