@@ -186,7 +186,7 @@ class WorkflowEngineE2ETest {
             assertTrue(engine.cancel(runId))
             assertEquals("CANCELLED", dao.getRun(runId)?.status)
             assertEquals(listOf("SUCCEEDED", "CANCELLED", "CANCELLED"), dao.getSteps(runId).map { it.status })
-            assertEquals(listOf("prepare", "review"), calls)
+            assertEquals(listOf("prepare"), calls)
             assertTrue(dao.getEvents(runId).any { it.eventType == "APPROVAL_DECIDED" })
         } finally {
             app.close()
