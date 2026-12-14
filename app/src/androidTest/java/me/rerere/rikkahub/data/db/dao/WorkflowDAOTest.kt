@@ -177,7 +177,7 @@ class WorkflowDAOTest {
         assertFalse(dao.reconcileUnknownAttempt("run", "step", "attempt", "FAILED", 230, 230, " "))
         assertTrue(dao.reconcileUnknownAttempt(
             "run", "step", "attempt", "FAILED", 240, 240,
-            "{\\"source\\":\\"authoritative-status-check\\",\\"result\\":\\"not_applied\\"}",
+            """{"source":"authoritative-status-check","result":"not_applied"}""",
             error = "Authoritative evidence confirms side effect was not applied",
         ))
         assertFalse(dao.getAttempts("step").single().outcomeUnknown)

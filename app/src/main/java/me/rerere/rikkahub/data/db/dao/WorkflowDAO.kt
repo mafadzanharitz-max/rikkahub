@@ -193,7 +193,7 @@ abstract class WorkflowDAO {
                 appendEvent(WorkflowEventEntity(
                     runId = run.id, stepExecutionId = attempt.stepExecutionId, attemptId = attempt.id,
                     eventType = "ATTEMPT_INTERRUPTED", fromStatus = "RUNNING", toStatus = "FAILED",
-                    payloadJson = "{\\"outcome_unknown\\":true}", createdAt = updatedAt,
+                    payloadJson = """{"outcome_unknown":true}""", createdAt = updatedAt,
                 ))
             }
             for (step in getSteps(run.id).filter { it.status == "RUNNING" }) {
@@ -208,7 +208,7 @@ abstract class WorkflowDAO {
                 appendEvent(WorkflowEventEntity(
                     runId = run.id, stepExecutionId = null, attemptId = null,
                     eventType = "RUN_RECOVERED", fromStatus = "RUNNING", toStatus = "PAUSED",
-                    payloadJson = "{\\"reason\\":\\"process_death\\"}", createdAt = updatedAt,
+                    payloadJson = """{"reason":"process_death"}""", createdAt = updatedAt,
                 ))
                 recovered++
             }
