@@ -44,6 +44,7 @@ import me.rerere.rikkahub.service.WebServerService
 import me.rerere.rikkahub.utils.CrashHandler
 import me.rerere.rikkahub.utils.DatabaseUtil
 import me.rerere.rikkahub.utils.JsonInstant
+import me.rerere.rikkahub.workflow.WorkflowStartupRecoveryRunner
 import me.rerere.workspace.WorkspaceManager
 import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
@@ -87,6 +88,10 @@ class RikkaHubApp : Application() {
             androidContext(this@RikkaHubApp)
             workManagerFactory()
             modules(appModule, viewModelModule, dataSourceModule, repositoryModule)
+        }
+        get<AppScope>().launch(Dispatchers.IO) {
+            runCatching { get<WorkflowStartupRecoveryRunner>().run() }
+                .onFailure { Log.e(TAG, "Workflow startup recovery failed", it) }
         }
         this.createNotificationChannel()
 

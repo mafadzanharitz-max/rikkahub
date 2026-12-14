@@ -29,6 +29,15 @@ import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.AppDatabaseFactory
 import me.rerere.rikkahub.data.db.dao.WorkflowDAO
+import me.rerere.rikkahub.workflow.EmptyWorkflowStepHandlerRegistry
+import me.rerere.rikkahub.workflow.PendingWorkflowApprovalDecisionProvider
+import me.rerere.rikkahub.workflow.NoopWorkflowReconciliationProvider
+import me.rerere.rikkahub.workflow.WorkflowApprovalDecisionProvider
+import me.rerere.rikkahub.workflow.WorkflowApprovalGate
+import me.rerere.rikkahub.workflow.WorkflowOrchestrator
+import me.rerere.rikkahub.workflow.WorkflowReconciliationProvider
+import me.rerere.rikkahub.workflow.WorkflowStartupRecoveryRunner
+import me.rerere.rikkahub.workflow.WorkflowStepHandlerRegistry
 import me.rerere.rikkahub.data.db.fts.MessageFtsManager
 import me.rerere.rikkahub.data.db.fts.ConversationMessageIndexer
 import me.rerere.rikkahub.data.repository.KnowledgeIngestionService
@@ -90,6 +99,12 @@ val dataSourceModule = module {
     single { TemplateTransformer(engine = get(), settingsStore = get()) }
 
     single<WorkflowDAO> { get<AppDatabase>().workflowDao() }
+    single<WorkflowStepHandlerRegistry> { EmptyWorkflowStepHandlerRegistry() }
+    single<WorkflowApprovalDecisionProvider> { PendingWorkflowApprovalDecisionProvider() }
+    single<WorkflowApprovalGate> { WorkflowApprovalGate(dao = get(), decisionProvider = get()) }
+    single<WorkflowOrchestrator> { WorkflowOrchestrator(dao = get(), handlers = get(), approvalGate = get()) }
+    single<WorkflowReconciliationProvider> { NoopWorkflowReconciliationProvider() }
+    single<WorkflowStartupRecoveryRunner> { WorkflowStartupRecoveryRunner(dao = get(), reconciliationProvider = get()) }
 
     single {
         get<AppDatabase>().conversationDao()
