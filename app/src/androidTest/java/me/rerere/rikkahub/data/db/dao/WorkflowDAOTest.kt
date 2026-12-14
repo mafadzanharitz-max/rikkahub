@@ -191,6 +191,22 @@ class WorkflowDAOTest {
         assertEquals("FAILED", reconciled.toStatus)
     }
 
+
+    @Test
+    fun confirmedSuccessfulSideEffectCannotBeRetried() = runBlocking {
+        assertTrue(dao.transitionAttemptStatus("run", "step", "attempt", "PENDING", "RUNNING", 200))
+        assertTrue(dao.transitionAttemptStatus(
+            "run", "step", "attempt", "RUNNING", "SUCCEEDED", 300,
+            outputJson = """{"operation":"confirmed-applied"}""", finishedAt = 300,
+        ))
+        assertFalse(dao.insertAttempt(WorkflowStepAttemptEntity(
+            id = "attempt-2", stepExecutionId = "step", attemptNumber = 2,
+            status = "PENDING", inputJson = null, outputJson = null, error = null,
+            startedAt = 400, finishedAt = null,
+        )))
+        assertEquals(1, dao.getAttempts("step").size)
+    }
+
     @Test
     fun runPauseResumeUsesOnlyAllowedEdges() = runBlocking {
         assertFalse(dao.transitionRunStatus("run", "PLANNED", "PAUSED", 150))

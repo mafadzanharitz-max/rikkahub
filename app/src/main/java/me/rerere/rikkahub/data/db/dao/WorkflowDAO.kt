@@ -31,12 +31,17 @@ abstract class WorkflowDAO {
     @Query("SELECT EXISTS(SELECT 1 FROM workflow_step_attempt WHERE step_execution_id = :stepExecutionId AND outcome_unknown = 1)")
     internal abstract suspend fun hasUnknownOutcomeInternal(stepExecutionId: String): Boolean
 
+    @Query("SELECT EXISTS(SELECT 1 FROM workflow_step_attempt WHERE step_execution_id = :stepExecutionId AND status = 'SUCCEEDED')")
+    internal abstract suspend fun hasSuccessfulAttemptInternal(stepExecutionId: String): Boolean
+
     @Query("SELECT * FROM workflow_step_execution WHERE id = :stepExecutionId")
     internal abstract suspend fun getStepInternal(stepExecutionId: String): WorkflowStepExecutionEntity?
 
     @Transaction
     open suspend fun insertAttempt(attempt: WorkflowStepAttemptEntity): Boolean {
-        if (attempt.outcomeUnknown || hasUnknownOutcomeInternal(attempt.stepExecutionId)) return false
+        if (attempt.outcomeUnknown || hasUnknownOutcomeInternal(attempt.stepExecutionId) ||
+            hasSuccessfulAttemptInternal(attempt.stepExecutionId)
+        ) return false
         val step = getStepInternal(attempt.stepExecutionId) ?: return false
         insertAttemptInternal(attempt)
         appendEvent(WorkflowEventEntity(
