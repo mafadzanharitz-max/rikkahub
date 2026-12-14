@@ -31,7 +31,17 @@ import java.util.Date
 fun WorkflowHistoryPage(vm: WorkflowHistoryVM = koinViewModel()) {
     val runs by vm.runs.collectAsStateWithLifecycle()
     val selectedRun by vm.selectedRun.collectAsStateWithLifecycle()
-    WorkflowHistoryContent(runs, selectedRun, vm::selectRun, vm::clearSelection, vm::refresh)
+    val isLoading by vm.isLoading.collectAsStateWithLifecycle()
+    val loadError by vm.loadError.collectAsStateWithLifecycle()
+    WorkflowHistoryContent(
+        runs = runs,
+        selectedRun = selectedRun,
+        onSelectRun = vm::selectRun,
+        onClearSelection = vm::clearSelection,
+        onRefresh = vm::refresh,
+        isLoading = isLoading,
+        loadError = loadError,
+    )
 }
 
 @Composable
@@ -41,6 +51,8 @@ internal fun WorkflowHistoryContent(
     onSelectRun: (String) -> Unit,
     onClearSelection: () -> Unit,
     onRefresh: () -> Unit,
+    isLoading: Boolean = false,
+    loadError: String? = null,
 ) {
     Scaffold(
         topBar = {
@@ -56,70 +68,88 @@ internal fun WorkflowHistoryContent(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp) + padding,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (selectedRun == null) {
-                item {
-                    if (runs.isEmpty()) {
-                        Text("No workflow runs yet", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 24.dp))
-                    } else {
-                        CardGroup(title = { Text("Recent runs") }) {
-                            runs.forEach { run ->
-                                item(
-                                    onClick = { onSelectRun(run.id) },
-                                    leadingContent = { WorkflowStatusMark(run.status) },
-                                    headlineContent = {
-                                        Text(run.goal, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMediumEmphasized)
-                                    },
-                                    supportingContent = { Text(run.status + " · " + formatWorkflowTime(run.updatedAt)) },
-                                    trailingContent = { Text("›") },
-                                )
+            when {
+                loadError != null -> {
+                    item {
+                        Text(loadError, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 24.dp))
+                        TextButton(onClick = onRefresh) { Text("Retry") }
+                    }
+                }
+                isLoading -> {
+                    item {
+                        Text(
+                            "Loading workflow history",
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(vertical = 24.dp),
+                        )
+                    }
+                }
+                selectedRun == null -> {
+                    item {
+                        if (runs.isEmpty()) {
+                            Text("No workflow runs yet", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 24.dp))
+                        } else {
+                            CardGroup(title = { Text("Recent runs") }) {
+                                runs.forEach { run ->
+                                    item(
+                                        onClick = { onSelectRun(run.id) },
+                                        leadingContent = { WorkflowStatusMark(run.status) },
+                                        headlineContent = {
+                                            Text(run.goal, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMediumEmphasized)
+                                        },
+                                        supportingContent = { Text(run.status + " · " + formatWorkflowTime(run.updatedAt)) },
+                                        trailingContent = { Text("›") },
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            } else {
-                item {
-                    TextButton(onClick = onClearSelection) { Text("All workflow runs") }
-                    CardGroup(title = { Text("Result") }) {
-                        item(
-                            headlineContent = { Text(selectedRun.run.goal, style = MaterialTheme.typography.titleMediumEmphasized) },
-                            supportingContent = { Text(selectedRun.run.status + " · " + formatWorkflowTime(selectedRun.run.updatedAt)) },
-                        )
-                    }
-                }
-                item {
-                    CardGroup(title = { Text("Steps") }) {
-                        selectedRun.steps.forEach { step ->
-                            val attempts = selectedRun.attemptsByStep[step.id].orEmpty()
+                else -> {
+                    item {
+                        TextButton(onClick = onClearSelection) { Text("All workflow runs") }
+                        CardGroup(title = { Text("Result") }) {
                             item(
-                                leadingContent = { WorkflowStatusMark(step.status) },
-                                headlineContent = { Text((step.stepIndex + 1).toString() + ". " + step.stepKey, style = MaterialTheme.typography.titleSmallEmphasized) },
-                                supportingContent = {
-                                    val latestAttempt = attempts.lastOrNull()
-                                    val detail = latestAttempt?.error ?: latestAttempt?.outputJson ?: step.error
-                                    Text(listOfNotNull(step.status, detail?.take(180)).joinToString(" · "), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                                },
-                                trailingContent = { Text(attempts.size.toString() + "×") },
+                                headlineContent = { Text(selectedRun.run.goal, style = MaterialTheme.typography.titleMediumEmphasized) },
+                                supportingContent = { Text(selectedRun.run.status + " · " + formatWorkflowTime(selectedRun.run.updatedAt)) },
                             )
                         }
                     }
-                }
-                item {
-                    CardGroup(title = { Text("Event history") }) {
-                        if (selectedRun.events.isEmpty()) {
-                            item(headlineContent = { Text("No events recorded") })
-                        } else {
-                            selectedRun.events.forEach { event ->
+                    item {
+                        CardGroup(title = { Text("Steps") }) {
+                            selectedRun.steps.forEach { step ->
+                                val attempts = selectedRun.attemptsByStep[step.id].orEmpty()
                                 item(
-                                    headlineContent = { Text(event.eventType, style = MaterialTheme.typography.titleSmallEmphasized) },
+                                    leadingContent = { WorkflowStatusMark(step.status) },
+                                    headlineContent = { Text((step.stepIndex + 1).toString() + ". " + step.stepKey, style = MaterialTheme.typography.titleSmallEmphasized) },
                                     supportingContent = {
-                                        val transition = listOfNotNull(event.fromStatus, event.toStatus).joinToString(" → ")
-                                        Text(
-                                            listOfNotNull(transition.takeIf { it.isNotBlank() }, formatWorkflowTime(event.createdAt), event.payloadJson?.take(120)).joinToString(" · "),
-                                            maxLines = 3,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                        val latestAttempt = attempts.lastOrNull()
+                                        val detail = latestAttempt?.error ?: latestAttempt?.outputJson ?: step.error
+                                        Text(listOfNotNull(step.status, detail?.take(180)).joinToString(" · "), maxLines = 3, overflow = TextOverflow.Ellipsis)
                                     },
+                                    trailingContent = { Text(attempts.size.toString() + "×") },
                                 )
+                            }
+                        }
+                    }
+                    item {
+                        CardGroup(title = { Text("Event history") }) {
+                            if (selectedRun.events.isEmpty()) {
+                                item(headlineContent = { Text("No events recorded") })
+                            } else {
+                                selectedRun.events.forEach { event ->
+                                    item(
+                                        headlineContent = { Text(event.eventType, style = MaterialTheme.typography.titleSmallEmphasized) },
+                                        supportingContent = {
+                                            val transition = listOfNotNull(event.fromStatus, event.toStatus).joinToString(" → ")
+                                            Text(
+                                                listOfNotNull(transition.takeIf { it.isNotBlank() }, formatWorkflowTime(event.createdAt), event.payloadJson?.take(120)).joinToString(" · "),
+                                                maxLines = 3,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        },
+                                    )
+                                }
                             }
                         }
                     }

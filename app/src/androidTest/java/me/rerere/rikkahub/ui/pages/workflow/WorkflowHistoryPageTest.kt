@@ -5,8 +5,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.navigation3.runtime.NavKey
@@ -17,6 +18,7 @@ import me.rerere.rikkahub.data.db.entity.WorkflowRunEntity
 import me.rerere.rikkahub.data.db.entity.WorkflowStepExecutionEntity
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.Navigator
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,7 +29,7 @@ class WorkflowHistoryPageTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun selectingRunShowsItsStepsAndAppendOnlyEventHistory(): Unit {
+    fun loadingAndSelectedRunExposeAccessibleHistoryAndNavigation(): Unit {
         val run = WorkflowRunEntity(
             id = "run-ui", workflowId = "workflow-ui", definitionVersion = 1,
             goal = "Prepare release notes", status = "COMPLETED", createdAt = 100, updatedAt = 200,
@@ -51,25 +53,32 @@ class WorkflowHistoryPageTest {
             ),
         )
         var selected by mutableStateOf<WorkflowRunHistoryEntry?>(null)
+        var loading by mutableStateOf(true)
+        val backStack = mutableListOf<NavKey>(Screen.Chat("workflow-history-test"), Screen.WorkflowHistory)
         composeRule.setContent {
             MaterialExpressiveTheme {
-                CompositionLocalProvider(
-                    LocalNavController provides Navigator(mutableListOf<NavKey>(Screen.Chat("workflow-history-test")))
-                ) {
+                CompositionLocalProvider(LocalNavController provides Navigator(backStack)) {
                     WorkflowHistoryContent(
-                    runs = listOf(run),
-                    selectedRun = selected,
-                    onSelectRun = { selected = entry },
-                    onClearSelection = { selected = null },
-                    onRefresh = {},
+                        runs = listOf(run),
+                        selectedRun = selected,
+                        onSelectRun = { selected = entry },
+                        onClearSelection = { selected = null },
+                        onRefresh = {},
+                        isLoading = loading,
                     )
                 }
             }
         }
+
+        composeRule.onNodeWithText("Loading workflow history").assertIsDisplayed()
+        composeRule.runOnIdle { loading = false }
         composeRule.onNodeWithText("Prepare release notes").performClick()
-        composeRule.onNodeWithText("Steps").assertExists()
-        composeRule.onNodeWithText("1. publish").assertExists()
-        composeRule.onNodeWithText("Event history").assertExists()
-        composeRule.onNodeWithText("RUNNING → COMPLETED", substring = true).assertExists()
+        composeRule.onNodeWithText("Steps").assertIsDisplayed()
+        composeRule.onNodeWithText("1. publish").assertIsDisplayed()
+        composeRule.onNodeWithText("Event history").assertIsDisplayed()
+        composeRule.onNodeWithText("RUNNING → COMPLETED", substring = true).assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.runOnIdle { assertEquals(1, backStack.size) }
     }
 }

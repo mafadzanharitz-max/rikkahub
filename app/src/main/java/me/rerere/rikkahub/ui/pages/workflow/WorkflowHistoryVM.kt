@@ -2,6 +2,8 @@ package me.rerere.rikkahub.ui.pages.workflow
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -24,26 +26,68 @@ class WorkflowHistoryVM(private val dao: WorkflowDAO) : ViewModel() {
     val runs = _runs.asStateFlow()
     private val _selectedRun = MutableStateFlow<WorkflowRunHistoryEntry?>(null)
     val selectedRun = _selectedRun.asStateFlow()
+    private val _isLoading = MutableStateFlow(true)
+    val isLoading = _isLoading.asStateFlow()
+    private val _loadError = MutableStateFlow<String?>(null)
+    val loadError = _loadError.asStateFlow()
 
-    init { refresh() }
+    private var loadJob: Job? = null
+    private var loadGeneration = 0L
+
+    init {
+        refresh()
+    }
 
     fun refresh() {
-        viewModelScope.launch {
+        val selectedRunId = _selectedRun.value?.run?.id
+        launchLoad("Unable to load workflow history") {
             _runs.value = dao.getAllRuns()
-            _selectedRun.value?.run?.id?.let { loadRun(it) }
+            if (selectedRunId != null) {
+                _selectedRun.value = loadRun(selectedRunId)
+            }
         }
     }
 
     fun selectRun(runId: String) {
-        viewModelScope.launch { loadRun(runId) }
+        _selectedRun.value = null
+        launchLoad("Unable to load workflow result") {
+            _selectedRun.value = loadRun(runId)
+        }
     }
 
-    fun clearSelection() { _selectedRun.value = null }
+    fun clearSelection() {
+        loadGeneration++
+        loadJob?.cancel()
+        loadJob = null
+        _selectedRun.value = null
+        _isLoading.value = false
+        _loadError.value = null
+    }
 
-    private suspend fun loadRun(runId: String) {
-        val run = dao.getRun(runId) ?: return
+    private fun launchLoad(errorMessage: String, block: suspend () -> Unit) {
+        val generation = ++loadGeneration
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _isLoading.value = true
+            _loadError.value = null
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _loadError.value = errorMessage
+            } finally {
+                if (generation == loadGeneration) {
+                    _isLoading.value = false
+                }
+            }
+        }
+    }
+
+    private suspend fun loadRun(runId: String): WorkflowRunHistoryEntry? {
+        val run = dao.getRun(runId) ?: return null
         val steps = dao.getSteps(runId)
         val attempts = steps.associate { step -> step.id to dao.getAttempts(step.id) }
-        _selectedRun.value = WorkflowRunHistoryEntry(run, steps, attempts, dao.getEvents(runId))
+        return WorkflowRunHistoryEntry(run, steps, attempts, dao.getEvents(runId))
     }
 }
