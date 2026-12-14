@@ -102,7 +102,7 @@ class WorkflowOrchestrator(
         val attempt = dao.getAttempts(cursor.id).singleOrNull { it.id == approval.attemptId } ?: return null
         val spec = plan.steps.singleOrNull { it.key == cursor.stepKey } ?: return null
         if (!spec.requiresApproval || spec.index != cursor.stepIndex ||
-            cursor.status != "WAITING_APPROVAL" || attempt.status != "WAITING_APPROVAL" ||
+            cursor.status != "WAITING_APPROVAL" || attempt.status !in setOf("PENDING", "WAITING_APPROVAL") ||
             attempt.outcomeUnknown || approval.runId != run.id ||
             approval.status != WorkflowApprovalStatus.PENDING
         ) return null

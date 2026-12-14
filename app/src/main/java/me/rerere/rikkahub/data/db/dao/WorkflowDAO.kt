@@ -150,14 +150,15 @@ abstract class WorkflowDAO {
         val run = getRun(approval.runId) ?: return false
         val step = getStepInternal(approval.stepExecutionId) ?: return false
         val attempt = getAttemptInternal(approval.attemptId, approval.stepExecutionId) ?: return false
+        val expectedAttemptStatus = attempt.status
         if (step.runId != approval.runId || attempt.stepExecutionId != step.id ||
             run.status != "WAITING_APPROVAL" || step.status != "WAITING_APPROVAL" ||
-            attempt.status != "WAITING_APPROVAL" || attempt.outcomeUnknown
+            expectedAttemptStatus !in setOf("PENDING", "WAITING_APPROVAL") || attempt.outcomeUnknown
         ) return false
 
         val approved = decisionStatus == WorkflowApprovalStatus.APPROVED
         val nextStatus = if (approved) "RUNNING" else "CANCELLED"
-        if (!WorkflowStatusPolicy.canTransitionAttempt("WAITING_APPROVAL", nextStatus) ||
+        if (!WorkflowStatusPolicy.canTransitionAttempt(expectedAttemptStatus, nextStatus) ||
             !WorkflowStatusPolicy.canTransitionStep("WAITING_APPROVAL", nextStatus) ||
             !WorkflowStatusPolicy.canTransitionRun("WAITING_APPROVAL", nextStatus)
         ) return false
@@ -166,7 +167,7 @@ abstract class WorkflowDAO {
             approvalId, expectedDigest, decisionStatus, decidedAt, decidedBy, decisionPayload,
         ) == 1)
         check(updateAttemptStatusIfCurrent(
-            step.id, attempt.id, "WAITING_APPROVAL", nextStatus,
+            step.id, attempt.id, expectedAttemptStatus, nextStatus,
             attempt.outputJson, if (approved) null else "Approval rejected",
             false, if (approved) null else decidedAt,
         ) == 1)
@@ -184,7 +185,7 @@ abstract class WorkflowDAO {
         ))
         appendEvent(WorkflowEventEntity(
             runId = run.id, stepExecutionId = step.id, attemptId = attempt.id,
-            eventType = "ATTEMPT_STATUS_CHANGED", fromStatus = "WAITING_APPROVAL",
+            eventType = "ATTEMPT_STATUS_CHANGED", fromStatus = expectedAttemptStatus,
             toStatus = nextStatus, payloadJson = null, createdAt = decidedAt,
         ))
         appendEvent(WorkflowEventEntity(

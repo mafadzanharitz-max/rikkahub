@@ -431,6 +431,29 @@ class WorkflowDAOTest {
         assertEquals("SUCCEEDED", dao.getAttempts(second.id).single().status)
     }
 
+
+    @Test
+    fun rejectedApprovalCancelsCursorAndRunWithoutExecutingHandler() = runBlocking {
+        assertTrue(dao.transitionRunStatus("run", "PLANNED", "RUNNING", 200))
+        assertTrue(dao.transitionAttemptStatus("run", "step", "attempt", "PENDING", "RUNNING", 210))
+        assertTrue(dao.transitionStepStatus("run", "step", "PENDING", "RUNNING", 220, "attempt"))
+        assertTrue(dao.transitionAttemptStatus("run", "step", "attempt", "RUNNING", "WAITING_APPROVAL", 230))
+        assertTrue(dao.transitionStepStatus("run", "step", "RUNNING", "WAITING_APPROVAL", 240, "attempt"))
+        assertTrue(dao.transitionRunStatus("run", "RUNNING", "WAITING_APPROVAL", 250))
+        dao.insertApproval(WorkflowApprovalEntity(
+            id = "approval-rejected", runId = "run", stepExecutionId = "step", attemptId = "attempt",
+            parameterDigest = "reject-digest", status = WorkflowApprovalStatus.PENDING,
+            requestedAt = 250, decidedAt = null, decidedBy = null, decisionPayload = null,
+        ))
+        assertTrue(dao.decideAndTransitionApproval(
+            "approval-rejected", "reject-digest", WorkflowApprovalStatus.REJECTED, 300, "chief",
+        ))
+        assertEquals(WorkflowApprovalStatus.REJECTED, dao.getApproval("approval-rejected")?.status)
+        assertEquals("CANCELLED", dao.getAttempts("step").single().status)
+        assertEquals("CANCELLED", dao.getSteps("run").single().status)
+        assertEquals("CANCELLED", dao.getRun("run")?.status)
+    }
+
     @Test
     fun invalidStatusAndInvalidAttemptCompletionAreRejectedWithoutEvents() = runBlocking {
         assertFalse(dao.transitionRunStatus("run", "PLANNED", "UNKNOWN", 200))

@@ -78,7 +78,7 @@ object WorkflowPlanSnapshotCodec {
                 put("inputJson", kotlinx.serialization.json.JsonPrimitive(step.inputJson))
                 put("requiresApproval", kotlinx.serialization.json.JsonPrimitive(step.requiresApproval))
                 put("requiredOutputKeys", kotlinx.serialization.json.JsonArray(
-                    step.requiredOutputKeys.sorted().map(::kotlinx.serialization.json.JsonPrimitive)
+                    step.requiredOutputKeys.sorted().map { kotlinx.serialization.json.JsonPrimitive(it) }
                 ))
                 step.condition?.let { condition ->
                     put("condition", kotlinx.serialization.json.buildJsonObject {
