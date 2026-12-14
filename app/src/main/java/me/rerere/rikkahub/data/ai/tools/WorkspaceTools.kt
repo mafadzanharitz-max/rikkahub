@@ -350,7 +350,16 @@ private fun createShellTool(
         }
         listOf(UIMessagePart.Text(output.toString()))
     },
-)
+).let { tool ->
+    tool.copy(
+        executeWithApproval = { args, approved ->
+            if (needsApproval("workspace_shell")) {
+                check(approved) { "Workspace shell execution requires explicit user approval" }
+            }
+            tool.execute(args)
+        },
+    )
+}
 
 private fun createShellOutputTool(background: BackgroundShell) = Tool(
     name = "workspace_shell_output",

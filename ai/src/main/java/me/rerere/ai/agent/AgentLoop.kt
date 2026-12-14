@@ -217,10 +217,16 @@ internal class AgentLoop(
             return errorOutput("Invalid tool arguments JSON for ${tool.toolName}")
         }
         return try {
-            val output = definition.executeWithApproval?.invoke(
-                args,
-                tool.approvalState == ToolApprovalState.Approved,
-            ) ?: definition.execute(args)
+            val requiresApproval = definition.needsApproval(args)
+            val approved = tool.approvalState == ToolApprovalState.Approved
+            val output = if (requiresApproval) {
+                check(approved) { "Tool approval is required before execution" }
+                val approvedExecution = definition.executeWithApproval
+                    ?: error("Approval-aware tool execution path is missing")
+                approvedExecution(args, true)
+            } else {
+                definition.executeWithApproval?.invoke(args, false) ?: definition.execute(args)
+            }
             output.ifEmpty { listOf(UIMessagePart.Text(EMPTY_TOOL_OUTPUT)) }
         } catch (e: CancellationException) {
             // 取消必须向上传播，否则停止生成会被误报为工具执行错误

@@ -197,6 +197,29 @@ class AgentLoopTest {
     }
 
     @Test
+    fun `approval-required tool without approval-aware executor fails closed`() = runTest {
+        var executed = false
+        val unsafe = tool("unsafe", needsApproval = true) {
+            executed = true
+            ok()
+        }
+        provider.stream { toolCall("call-1", "unsafe"); finish() }
+        val waiting = runToEnd(request(tools = listOf(unsafe))).finished().message
+        assertEquals(ToolApprovalState.Pending, waiting.tool("call-1").approvalState)
+
+        provider.stream { text("done"); finish() }
+        val resumed = runToEnd(
+            request(
+                messages = listOf(UIMessage.user("hi"), waiting.withApproval("call-1", ToolApprovalState.Approved)),
+                tools = listOf(unsafe),
+            )
+        ).finished().message
+
+        assertFalse(executed)
+        assertTrue(resumed.tool("call-1").outputText().contains("Tool execution failed."))
+    }
+
+    @Test
     fun `resuming re-checks approval for tools that have not been decided`() = runTest {
         var executed = false
         val tools = listOf(tool("shell", needsApproval = true) {

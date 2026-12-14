@@ -392,7 +392,14 @@ internal fun buildCalendarCreateTool(context: Context): Tool = Tool(
         }
         listOf(UIMessagePart.Text(payload.toString()))
     }
-)
+).let { tool ->
+    tool.copy(
+        executeWithApproval = { args, approved ->
+            check(approved) { "Calendar event creation requires explicit user approval" }
+            tool.execute(args)
+        },
+    )
+}
 
 private fun hasCalendarReadPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
