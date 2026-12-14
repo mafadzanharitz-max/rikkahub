@@ -9,8 +9,18 @@ import org.junit.Test
 class WorkflowContractsTest {
     @Test fun branchConditionMatchesOnlyExactJsonValue() {
         val condition = WorkflowCondition("inspect", "safe", "true")
-        assertTrue(WorkflowContractValidator.conditionMatches(condition, mapOf("inspect" to JsonObject(mapOf("safe" to JsonPrimitive(true)))))
-        assertFalse(WorkflowContractValidator.conditionMatches(condition, mapOf("inspect" to JsonObject(mapOf("safe" to JsonPrimitive(false)))))
+        assertTrue(
+            WorkflowContractValidator.conditionMatches(
+                condition,
+                mapOf("inspect" to JsonObject(mapOf("safe" to JsonPrimitive(true)))),
+            ),
+        )
+        assertFalse(
+            WorkflowContractValidator.conditionMatches(
+                condition,
+                mapOf("inspect" to JsonObject(mapOf("safe" to JsonPrimitive(false)))),
+            ),
+        )
     }
 
     @Test fun requiredOutputFieldsAreEnforced() {
