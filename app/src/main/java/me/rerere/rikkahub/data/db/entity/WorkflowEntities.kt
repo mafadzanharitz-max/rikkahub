@@ -189,3 +189,11 @@ data class WorkflowEventEntity(
     @ColumnInfo(name = "payload_json") val payloadJson: String?,
     @ColumnInfo(name = "created_at") val createdAt: Long,
 )
+
+
+/** Stable persisted approval decision values. */
+object WorkflowApprovalStatus {
+    const val PENDING = "PENDING"
+    const val APPROVED = "APPROVED"
+    const val REJECTED = "REJECTED"
+}

@@ -25,13 +25,32 @@ interface WorkflowDAO {
     suspend fun insertStep(step: WorkflowStepExecutionEntity)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertAttempt(attempt: WorkflowStepAttemptEntity)
+    internal suspend fun insertAttemptInternal(attempt: WorkflowStepAttemptEntity)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM workflow_step_attempt WHERE step_execution_id = :stepExecutionId AND outcome_unknown = 1)")
+    internal suspend fun hasUnknownOutcomeInternal(stepExecutionId: String): Boolean
+
+    @Query("SELECT * FROM workflow_step_execution WHERE id = :stepExecutionId")
+    internal suspend fun getStepInternal(stepExecutionId: String): WorkflowStepExecutionEntity?
+
+    @Transaction
+    suspend fun insertAttempt(attempt: WorkflowStepAttemptEntity): Boolean {
+        if (attempt.outcomeUnknown || hasUnknownOutcomeInternal(attempt.stepExecutionId)) return false
+        val step = getStepInternal(attempt.stepExecutionId) ?: return false
+        insertAttemptInternal(attempt)
+        appendEvent(WorkflowEventEntity(
+            runId = step.runId, stepExecutionId = step.id, attemptId = attempt.id,
+            eventType = "ATTEMPT_CREATED", fromStatus = null, toStatus = attempt.status,
+            payloadJson = null, createdAt = attempt.startedAt,
+        ))
+        return true
+    }
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertApproval(approval: WorkflowApprovalEntity)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun appendEvent(event: WorkflowEventEntity): Long
+    internal suspend fun appendEvent(event: WorkflowEventEntity): Long
 
     @Query("SELECT * FROM workflow_definition WHERE workflow_id = :workflowId ORDER BY version DESC")
     suspend fun getDefinitions(workflowId: String): List<WorkflowDefinitionEntity>
@@ -41,6 +60,44 @@ interface WorkflowDAO {
 
     @Query("SELECT * FROM workflow_run WHERE workflow_id = :workflowId ORDER BY created_at DESC")
     suspend fun getRuns(workflowId: String): List<WorkflowRunEntity>
+
+    @Query("SELECT * FROM workflow_approval WHERE id = :approvalId")
+    internal suspend fun getApprovalInternal(approvalId: String): WorkflowApprovalEntity?
+
+    @Query(
+        "UPDATE workflow_approval SET status = :decisionStatus, decided_at = :decidedAt, " +
+            "decided_by = :decidedBy, decision_payload = :decisionPayload " +
+            "WHERE id = :approvalId AND status = 'PENDING' AND parameter_digest = :expectedDigest " +
+            "AND decided_at IS NULL"
+    )
+    internal suspend fun updateApprovalDecisionInternal(
+        approvalId: String, expectedDigest: String, decisionStatus: String,
+        decidedAt: Long, decidedBy: String, decisionPayload: String?,
+    ): Int
+
+    @Transaction
+    suspend fun decideApproval(
+        approvalId: String, expectedDigest: String, decisionStatus: String,
+        decidedAt: Long, decidedBy: String, decisionPayload: String? = null,
+    ): Boolean {
+        if (expectedDigest.isBlank() || decidedBy.isBlank()) return false
+        if (decisionStatus !in setOf(WorkflowApprovalStatus.APPROVED, WorkflowApprovalStatus.REJECTED)) return false
+        val approval = getApprovalInternal(approvalId) ?: return false
+        if (approval.status != WorkflowApprovalStatus.PENDING ||
+            approval.parameterDigest != expectedDigest || approval.decidedAt != null
+        ) return false
+        if (updateApprovalDecisionInternal(
+                approvalId, expectedDigest, decisionStatus, decidedAt, decidedBy, decisionPayload,
+            ) != 1
+        ) return false
+        appendEvent(WorkflowEventEntity(
+            runId = approval.runId, stepExecutionId = approval.stepExecutionId,
+            attemptId = approval.attemptId, eventType = "APPROVAL_DECIDED",
+            fromStatus = WorkflowApprovalStatus.PENDING, toStatus = decisionStatus,
+            payloadJson = decisionPayload, createdAt = decidedAt,
+        ))
+        return true
+    }
 
     @Query("SELECT * FROM workflow_step_execution WHERE run_id = :runId ORDER BY step_index ASC")
     suspend fun getSteps(runId: String): List<WorkflowStepExecutionEntity>
@@ -58,12 +115,18 @@ interface WorkflowDAO {
         "UPDATE workflow_run SET status = :newStatus, updated_at = :updatedAt " +
             "WHERE id = :runId AND status = :expectedStatus"
     )
-    suspend fun updateRunStatusIfCurrent(
+    internal suspend fun updateRunStatusIfCurrent(
         runId: String,
         expectedStatus: String,
         newStatus: String,
         updatedAt: Long,
     ): Int
+
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM workflow_step_execution WHERE run_id = :runId " +
+            "AND status NOT IN ('SUCCEEDED', 'FAILED', 'SKIPPED', 'CANCELLED'))"
+    )
+    internal suspend fun hasNonTerminalStepsInternal(runId: String): Boolean
 
     /**
      * Compare-and-set the run state and append its history event atomically.
@@ -78,6 +141,7 @@ interface WorkflowDAO {
         payloadJson: String? = null,
     ): Boolean {
         if (!WorkflowStatusPolicy.canTransitionRun(expectedStatus, newStatus)) return false
+        if (newStatus == "COMPLETED" && hasNonTerminalStepsInternal(runId)) return false
         if (updateRunStatusIfCurrent(runId, expectedStatus, newStatus, updatedAt) != 1) return false
         appendEvent(
             WorkflowEventEntity(
@@ -98,7 +162,7 @@ interface WorkflowDAO {
         "UPDATE workflow_step_execution SET status = :newStatus, updated_at = :updatedAt " +
             "WHERE run_id = :runId AND id = :stepExecutionId AND status = :expectedStatus"
     )
-    suspend fun updateStepStatusIfCurrent(
+    internal suspend fun updateStepStatusIfCurrent(
         runId: String,
         stepExecutionId: String,
         expectedStatus: String,
@@ -147,7 +211,7 @@ interface WorkflowDAO {
             "error = :error, outcome_unknown = :outcomeUnknown, finished_at = :finishedAt " +
             "WHERE id = :attemptId AND step_execution_id = :stepExecutionId AND status = :expectedStatus"
     )
-    suspend fun updateAttemptStatusIfCurrent(
+    internal suspend fun updateAttemptStatusIfCurrent(
         stepExecutionId: String,
         attemptId: String,
         expectedStatus: String,

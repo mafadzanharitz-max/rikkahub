@@ -6,6 +6,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.requery.android.database.sqlite.RequerySQLiteOpenHelperFactory
 import kotlinx.coroutines.runBlocking
 import me.rerere.rikkahub.data.db.AppDatabase
+import me.rerere.rikkahub.data.db.entity.WorkflowApprovalEntity
+import me.rerere.rikkahub.data.db.entity.WorkflowApprovalStatus
 import me.rerere.rikkahub.data.db.entity.WorkflowDefinitionEntity
 import me.rerere.rikkahub.data.db.entity.WorkflowRunEntity
 import me.rerere.rikkahub.data.db.entity.WorkflowStepAttemptEntity
@@ -66,7 +68,7 @@ class WorkflowDAOTest {
                     updatedAt = 100,
                 )
             )
-            dao.insertAttempt(
+            assertTrue(dao.insertAttempt(
                 WorkflowStepAttemptEntity(
                     id = "attempt",
                     stepExecutionId = "step",
@@ -78,7 +80,7 @@ class WorkflowDAOTest {
                     startedAt = 100,
                     finishedAt = null,
                 )
-            )
+            ))
         }
     }
 
@@ -94,14 +96,54 @@ class WorkflowDAOTest {
 
         assertEquals("RUNNING", dao.getRun("run")?.status)
         val events = dao.getEvents("run")
-        assertEquals(1, events.size)
+        assertEquals(2, events.size)
         assertEquals("RUN_STATUS_CHANGED", events.single().eventType)
         assertEquals("PLANNED", events.single().fromStatus)
         assertEquals("RUNNING", events.single().toStatus)
 
+        assertFalse(dao.transitionRunStatus("run", "RUNNING", "COMPLETED", 400))
+        assertTrue(dao.transitionStepStatus("run", "step", "PENDING", "SUCCEEDED", 350))
         assertTrue(dao.transitionRunStatus("run", "RUNNING", "COMPLETED", 400))
         assertFalse(dao.transitionRunStatus("run", "COMPLETED", "RUNNING", 500))
-        assertEquals(2, dao.getEvents("run").size)
+        assertEquals(3, dao.getEvents("run").size)
+    }
+
+    @Test
+    fun completionRequiresAllChildStepsToBeTerminal() = runBlocking {
+        assertTrue(dao.transitionRunStatus("run", "PLANNED", "RUNNING", 200))
+        assertFalse(dao.transitionRunStatus("run", "RUNNING", "COMPLETED", 300))
+        assertEquals("RUNNING", dao.getRun("run")?.status)
+        assertTrue(dao.transitionStepStatus("run", "step", "PENDING", "SUCCEEDED", 400))
+        assertTrue(dao.transitionRunStatus("run", "RUNNING", "COMPLETED", 500))
+    }
+
+    @Test
+    fun unknownOutcomeBlocksNewAttempt() = runBlocking {
+        assertTrue(dao.transitionAttemptStatus("run", "step", "attempt", "PENDING", "RUNNING", 200))
+        assertTrue(dao.transitionAttemptStatus(
+            "run", "step", "attempt", "RUNNING", "FAILED", 300,
+            error = "External outcome not confirmed", outcomeUnknown = true, finishedAt = 300,
+        ))
+        val retry = WorkflowStepAttemptEntity(
+            id = "attempt-2", stepExecutionId = "step", attemptNumber = 2, status = "PENDING",
+            inputJson = null, outputJson = null, error = null, startedAt = 400, finishedAt = null,
+        )
+        assertFalse(dao.insertAttempt(retry))
+        assertEquals(1, dao.getAttempts("step").size)
+    }
+
+    @Test
+    fun approvalDecisionRequiresExactDigestAndIsSingleUse() = runBlocking {
+        dao.insertApproval(WorkflowApprovalEntity(
+            id = "approval", runId = "run", stepExecutionId = "step", attemptId = "attempt",
+            parameterDigest = "sha256:expected", status = WorkflowApprovalStatus.PENDING,
+            requestedAt = 200, decidedAt = null, decidedBy = null, decisionPayload = null,
+        ))
+        assertFalse(dao.decideApproval("approval", "sha256:wrong", WorkflowApprovalStatus.APPROVED, 300, "chief"))
+        assertTrue(dao.decideApproval("approval", "sha256:expected", WorkflowApprovalStatus.APPROVED, 400, "chief", "{}"))
+        assertFalse(dao.decideApproval("approval", "sha256:expected", WorkflowApprovalStatus.REJECTED, 500, "chief"))
+        assertEquals(WorkflowApprovalStatus.APPROVED, dao.getApprovals("step").single().status)
+        assertEquals("APPROVAL_DECIDED", dao.getEvents("run").last().eventType)
     }
 
     @Test
@@ -122,7 +164,7 @@ class WorkflowDAOTest {
 
         assertTrue("Invalid event foreign key must abort the transaction", failed)
         assertEquals("PENDING", dao.getSteps("run").single().status)
-        assertTrue(dao.getEvents("run").isEmpty())
+        assertEquals(1, dao.getEvents("run").size)
     }
 
     @Test

@@ -28,6 +28,7 @@ import me.rerere.rikkahub.data.ai.transformers.TemplateTransformer
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.AppDatabaseFactory
+import me.rerere.rikkahub.data.db.dao.WorkflowDAO
 import me.rerere.rikkahub.data.db.fts.MessageFtsManager
 import me.rerere.rikkahub.data.db.fts.ConversationMessageIndexer
 import me.rerere.rikkahub.data.repository.KnowledgeIngestionService
@@ -87,6 +88,8 @@ val dataSourceModule = module {
     }
 
     single { TemplateTransformer(engine = get(), settingsStore = get()) }
+
+    single<WorkflowDAO> { get<AppDatabase>().workflowDao() }
 
     single {
         get<AppDatabase>().conversationDao()
