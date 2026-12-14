@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+// Regression coverage for exact JSON branch-condition evaluation.
 class WorkflowContractsTest {
     @Test fun branchConditionMatchesOnlyExactJsonValue() {
         val condition = WorkflowCondition("inspect", "safe", "true")
