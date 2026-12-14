@@ -567,3 +567,37 @@ ROADMAP mendefinisikan R8 sebagai Workflow Engine generik untuk kemampuan produk
 - R8 = (4×25% + 3×75% + 25% + 50%) / 9 = **44.44%**. R1 65% | R2 75% | R3 70% | R4 65% | R5 65% | R6 50% | R7 50% | R8 **44.44%**. Overall simple mean = **60.56%**. Compared with the previous documented baseline (R8 36.11%, overall 59.51%), the increase is limited to the three R8 units above; R1–R7 are carried forward and were not re-audited in this checkpoint.
 - This is evidence progress, not R8 completion. The five groups in `final-acceptance-lock.md` remain CLOSED / LOCKED; 0/8 workstreams are DONE/CLOSED.
 - Instrumentation ran on API 28 x86 with ARMv7 translation, not native physical ARMv7/API 27. APK classification: **TIDAK PERLU DIPASANG** for this DAO/recovery checkpoint. **TIDAK ADA APK YANG PERLU DIPASANG.**
+
+
+## 2026-12-14 — R8 runtime foundation and Run #489 verification
+
+**Source and CI evidence**
+- Branch: `armv7/mainline`; validated source HEAD: `bf72ea778a2caacb8c4a60eb9e2f6d59bf956eea`.
+- Run [#489 / 49197852579](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49197852579) completed **SUCCESS** (elapsed time reported by CHIEF: 21m 27s). Job `build-armv7a` succeeded.
+- Job log confirms `:app:compileGithubDebugUnitTestKotlin` and `:app:connectedGithubDebugAndroidTest` both completed with `BUILD SUCCESSFUL`; Release APK creation, ARMv7 ELF validation, optimized APK verification, v2 signature/permanent certificate verification, artifact upload, and temporary signing cleanup succeeded.
+- Diagnostics artifact `16711708733`, 807,983 bytes, digest `sha256:11331db1bea17b00641898eac924dd8a2c387886efc31f32fee7919a22d9588a`. Extracted unit-test XML totals **776 tests, 0 failures, 0 errors, 1 skipped**. `WorkflowContractsTest` is **4/4 passed**: exact JSON branch condition, duplicate step key rejection, non-object input rejection, and required output enforcement.
+- Instrumentation XML: **63 tests, 0 failures, 0 errors, 0 skipped**. This is API 28 x86 with ARMv7 translation, not native physical ARMv7/API 27.
+- Release artifact `16712018263`, `RikkaHub-3.3.0-ARMv7a-release`, 15,325,028 bytes, archive digest `sha256:16782e506d36916d2ffbcc036e1dbc15cd14bc6750f13766462dcc8f4a1175c0`, expires 2026-12-17.
+
+**R8 nine-unit measurement**
+- Goal decomposition: **25%** — plan/step contract exists, but a concrete goal-to-plan planner is absent.
+- Step orchestration: **50%** — production orchestration source exists (persisted plan/run/steps, sequential execution, condition handling, attempt transitions and approval pause); end-to-end orchestration tests and concrete tool handlers are absent.
+- Input/output contract: **50%** — JSON object validation and required output-key checks are implemented; four contract JVM tests pass, but runtime-level end-to-end contract coverage is absent.
+- Condition/evaluation: **50%** — exact JSON condition evaluator is implemented and exercised by a passing JVM test; full branch execution integration test is absent.
+- Approval and control: **75%** — digest-bound, single-use DAO decision and orchestration pause gate are implemented/tested at their current boundaries; decision bridge, resume-after-approval and complete cancellation/authorization lifecycle remain absent.
+- Persistence and recovery: **75%** — DAO transactional recovery/reconciliation and startup runner source exist; #484 instrumented DAO recovery tests pass, but concrete reconciliation provider and full application/runtime recovery acceptance remain absent.
+- Side-effect safety: **75%** — unknown outcome retry barrier and evidence-bound DAO reconciliation are implemented/tested; external tool/provider idempotency and authoritative reconciliation integration remain absent.
+- Existing-workstream integration: **25%** — no concrete production registry binding R5 capabilities into workflow execution.
+- Result and history: **50%** — persisted event history and query APIs exist; end-user workflow result/history surface remains absent.
+- R8 = (25 + 50 + 50 + 50 + 75 + 75 + 75 + 25 + 50) / 9 = **52.78%**.
+- R1 65% | R2 75% | R3 70% | R4 65% | R5 65% | R6 50% | R7 50% | **R8 52.78%**.
+- Overall simple mean = (65 + 75 + 70 + 65 + 65 + 50 + 50 + 52.78) / 8 = **61.60%**. Prior verified baseline was R8 44.44%, overall 60.56% (#484). R1–R7 are carried forward and not re-audited here.
+- Run #489 validates the current runtime source and tests; it does not establish the five requested concrete integrations or complete end-to-end workflow acceptance. No workstream is DONE/CLOSED; five formal CLOSED/LOCKED groups remain unchanged.
+
+**Remaining R8 runtime boundary**
+- Concrete `WorkflowGoalPlanner`, concrete R5 `WorkflowStepHandlerRegistry`, `resumeAfterApproval()` decision bridge, authoritative non-noop external reconciliation provider, and end-to-end JVM orchestration/crash-recovery tests remain **NOT IMPLEMENTED / NOT VERIFIED**.
+- Do not replay unknown side effects. The current no-op reconciliation provider cannot establish an external outcome. Do not claim exactly-once behavior for arbitrary providers.
+
+**APK and device boundary**
+- APK classification: **TIDAK PERLU DIPASANG** for this remote verification/documentation checkpoint. TIDAK ADA APK YANG PERLU DIPASANG.
+- No build, compile, dependency installation, or heavy testing is requested from Papah's Samsung Android 8.1/Termux.
