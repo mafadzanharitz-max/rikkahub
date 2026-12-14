@@ -355,10 +355,7 @@ abstract class WorkflowDAO {
     }
 }
 
-/**
- * Guards known states and terminal records. The complete non-terminal transition graph remains
- * deliberately unencoded until each resume/retry/reconciliation edge has an accepted policy.
- */
+/** Explicit allow-list for persisted run, step and attempt transition edges. */
 private object WorkflowStatusPolicy {
     const val FAILED = "FAILED"
 
