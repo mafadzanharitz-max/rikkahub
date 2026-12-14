@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -48,7 +47,7 @@ internal fun WorkflowHistoryContent(
             TopAppBar(
                 title = { Text(if (selectedRun == null) "Workflow history" else "Workflow result") },
                 navigationIcon = { BackButton() },
-                actions = { IconButton(onClick = onRefresh) { Text("↻") } },
+                actions = { TextButton(onClick = onRefresh) { Text("Refresh") } },
             )
         },
     ) { padding ->
