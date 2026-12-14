@@ -71,7 +71,7 @@ class WorkflowEngineE2ETest {
             val steps = dao.getSteps(runId)
             assertEquals("WAITING_APPROVAL", dao.getRun(runId)?.status)
             assertEquals(listOf("SUCCEEDED", "WAITING_APPROVAL", "PENDING"), steps.map { it.status })
-            assertEquals(listOf("prepare", "review"), calls)
+            assertEquals(listOf("prepare"), calls)
 
             val approval = dao.getApprovals(steps[1].id).single()
             val digest = workflowParameterDigest(steps[1].inputJson!!)
