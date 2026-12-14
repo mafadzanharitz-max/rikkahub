@@ -79,6 +79,10 @@ abstract class WorkflowDAO {
     @Query("SELECT * FROM workflow_run WHERE workflow_id = :workflowId ORDER BY created_at DESC")
     abstract suspend fun getRuns(workflowId: String): List<WorkflowRunEntity>
 
+    /** Read-only global run history for the user-facing workflow history screen. */
+    @Query("SELECT * FROM workflow_run ORDER BY created_at DESC, id DESC")
+    abstract suspend fun getAllRuns(): List<WorkflowRunEntity>
+
     @Query("SELECT * FROM workflow_step_attempt WHERE outcome_unknown = 1 ORDER BY started_at ASC")
     internal abstract suspend fun getUnknownAttempts(): List<WorkflowStepAttemptEntity>
 

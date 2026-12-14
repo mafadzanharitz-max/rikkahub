@@ -108,6 +108,15 @@ class WorkflowDAOTest {
     }
 
     @Test
+    fun allRunsAreReturnedNewestFirst(): Unit = runBlocking {
+        dao.insertRun(WorkflowRunEntity(
+            id = "run-new", workflowId = "workflow", definitionVersion = 1,
+            goal = "newest", status = "COMPLETED", createdAt = 200, updatedAt = 250,
+        ))
+        assertEquals(listOf("run-new", "run"), dao.getAllRuns().map { it.id })
+    }
+
+    @Test
     fun runTransitionIsCompareAndSetAndAppendsExactlyOneEvent() = runBlocking {
         assertTrue(dao.transitionRunStatus("run", "PLANNED", "RUNNING", 200))
         assertFalse(dao.transitionRunStatus("run", "PLANNED", "CANCELLED", 300))
