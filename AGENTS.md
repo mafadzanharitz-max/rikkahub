@@ -119,3 +119,14 @@ For work on the official ARMv7 project, read and follow these repository documen
 4. `docs/engineering/roadmap-handoff.md` is a recovery pointer and dated evidence history only. It is not a second roadmap or an active task list.
 
 If a historical note, README feature, audit hypothesis, or generated plan is not represented by an evidenced item in ROADMAP.md, it is not authorized work. Resolve contradictions in favor of the latest explicit owner decision and ROADMAP.md. Preserve the target Android API 27 / ARMv7 compatibility and the prohibition on heavy work on the owner's Samsung phone/Termux.
+
+
+## Zero-Typo & Signature Verification Protocol
+
+Before writing source code, read the actual defining/reference files and verify function/constructor signatures, imports, generic types, data types, overloads, and relevant callers. Never infer an API from filenames, stale examples, partial search results, or memory.
+
+- Koin DI: use explicit generic resolution such as `get<WorkflowDAO>()`; in `DataSourceModule.kt` and test modules, do not use ambiguous untyped `get()` calls.
+- JUnit 4: every `@Test` method using `runBlocking` must declare its return type explicitly as `: Unit`.
+- No consecutive partial pushes: complete one coherent logical change, review its combined diff and relevant tests, then push it as one complete commit. Do not make CI validate an intermediate half-finished state. Split only technically independent work, or with explicit owner approval.
+- Before commit, inspect signatures, imports, generic types, test return types, formatting, and the complete diff. After push, verify exact HEAD, commit contents, and workflow source SHA.
+- If original definitions or relevant callers cannot be inspected, stop source edits and mark the API **UNKNOWN** rather than guessing.

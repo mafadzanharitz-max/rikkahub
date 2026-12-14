@@ -172,7 +172,7 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 
 **Batas scope:** urutan awal dan conditional branching terbatas diterima; tidak ada parallel execution, loop tak terbatas, arbitrary code execution, atau penambahan workstream. Kelompok CLOSED/LOCKED tetap tertutup. Acceptance di atas adalah dasar R8; implementasi, integrasi, tes, dan penerimaan tetap harus dibuktikan terpisah.
 
-**Status:** IN PROGRESS — desain disetujui; fondasi persistensi Room dan atomic conditional transition DAO telah diimplementasikan, tetapi Workflow Orchestrator, process-death recovery, reconciliation, dan integrasi produk belum dibuktikan.
+**Status:** IN PROGRESS — WorkflowGoalPlanner, WorkflowOrchestrator, WorkflowEngine, R5-scoped tool-handler integration, approval/recovery controls, dan persistence/event-history APIs telah diimplementasikan. Build #502 memverifikasi automated path; user-facing Result & History UX dan penerimaan seluruh integrasi eksternal/perangkat masih tersisa.
 
 ## 2026-12-11 — Acceptance units R1–R8 dan pengukuran berbasis bukti
 
@@ -601,3 +601,34 @@ ROADMAP mendefinisikan R8 sebagai Workflow Engine generik untuk kemampuan produk
 **APK and device boundary**
 - APK classification: **TIDAK PERLU DIPASANG** for this remote verification/documentation checkpoint. TIDAK ADA APK YANG PERLU DIPASANG.
 - No build, compile, dependency installation, or heavy testing is requested from Papah's Samsung Android 8.1/Termux.
+
+
+## 2026-12-14 — R8 runtime E2E accepted (Build #502)
+
+**Repository and CI evidence**
+- Branch: `armv7/mainline`; source HEAD: `05e654b6f84dce66221eb2aeb4e75387ec03416c`.
+- Workflow [#502 / 49329028082](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49329028082) completed **SUCCESS**; job `build-armv7a` (ID `151796271779`) succeeded.
+- Diagnostics artifact: `16775734745`, `armv7a-unit-test-diagnostics`; Release artifact: `16780226295`, `RikkaHub-3.3.0-ARMv7a-release`, 15,326,734 bytes, archive SHA-256 `e61c4209f5d83f156da3a632744d1536c6694b385e351b62f33392f722ef3106`, expiry 2026-12-17.
+- Extracted Android instrumentation XML: **72 tests, 0 failures, 0 errors, 0 skipped**. `WorkflowEngineE2ETest` **5/5** and `WorkflowDAOTest` **16/16** passed.
+- App unit-test XML: **741 tests, 0 failures, 0 errors, 1 skipped**; `WorkflowGoalPlannerTest` **4/4** and `WorkflowContractsTest` **11/11** passed.
+- Release APK creation, ARMv7 ELF validation, optimized APK validation, permanent signature/certificate verification, artifact upload, and signing cleanup all succeeded. Instrumentation uses Android API 28 x86 with ARMv7 translation, not native physical ARMv7/API 27.
+
+**R8 nine-unit measurement — equal weights**
+1. Goal decomposition: **75%** — planner implementation, bounded plan validation, four planner tests, and passing E2E planning/execution path.
+2. Step orchestration: **75%** — sequential dependency-aware orchestration and five passing E2E scenarios.
+3. Input/output contract: **75%** — bounded JSON input/output validation and contract tests; persisted E2E execution passed.
+4. Condition/evaluation: **75%** — condition/dependency evaluation implementation and contract/E2E coverage passed.
+5. Approval and control: **75%** — digest-bound approval, atomic approve/reject transition, resume/cancel paths; DAO and E2E tests passed.
+6. Persistence and recovery: **75%** — durable Room state, atomic event transitions, process-death recovery barrier and E2E recovery coverage passed.
+7. Side-effect safety: **75%** — unknown-outcome retry barrier, fail-closed reconciliation boundary and safe cancellation verified. This does not claim exactly-once execution for arbitrary external services.
+8. Existing-workstream integration: **50%** — production R5 ChatToolFactory-scoped registry and DI bindings exist; deterministic E2E handlers do not prove live execution against every R3–R7 provider/protocol.
+9. Result and history: **50%** — append-only event persistence and DAO query path are implemented/tested; user-facing Result & History UX is not yet implemented.
+
+- R8 = (7 × 75% + 2 × 50%) / 9 = **69.44%**.
+- R1 **65%** | R2 **75%** | R3 **70%** | R4 **65%** | R5 **65%** | R6 **50%** | R7 **50%** | R8 **69.44%**.
+- Overall index = (65 + 75 + 70 + 65 + 65 + 50 + 50 + 69.44) / 8 = **63.68%**. Baseline before #502: R8 **55.56%**, overall **61.94%**. R1–R7 are carried forward and not re-audited here. No workstream is DONE/CLOSED.
+- Five formal CLOSED / LOCKED groups remain unchanged.
+
+**APK and device boundary**
+- This documentation checkpoint does not require installation. Classification: **TIDAK PERLU DIPASANG**. TIDAK ADA APK YANG PERLU DIPASANG.
+- API 28 x86 + ARMv7 translation is not native physical ARMv7/API 27 evidence.

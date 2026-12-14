@@ -2495,3 +2495,19 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 **APK and device boundary**
 - APK classification: **TIDAK PERLU DIPASANG** for this remote verification/documentation checkpoint. TIDAK ADA APK YANG PERLU DIPASANG.
 - No build, compile, dependency installation, or heavy testing is requested from Papah's Samsung Android 8.1/Termux.
+
+
+## 2026-12-14 — Run #502 accepted; R8 runtime measurement reconciled
+
+- Branch `armv7/mainline`, validated source HEAD `05e654b6f84dce66221eb2aeb4e75387ec03416c`.
+- Run [#502 / 49329028082](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49329028082) **SUCCESS**. Diagnostics artifact `16775734745`; Release artifact `16780226295` (15,326,734 bytes; archive SHA-256 `e61c4209f5d83f156da3a632744d1536c6694b385e351b62f33392f722ef3106`).
+- Instrumentation XML: **72/72 passed**, 0 failures/errors/skips; `WorkflowEngineE2ETest` 5/5; `WorkflowDAOTest` 16/16. App unit tests: 741 tests, 0 failures/errors, 1 skipped; `WorkflowGoalPlannerTest` 4/4; `WorkflowContractsTest` 11/11.
+- Release APK creation, ARMv7 ELF validation, optimized APK validation, permanent signature/certificate verification, artifact upload and cleanup all passed. API 28 x86 + ARMv7 translation is not physical native ARMv7/API 27 acceptance.
+- R8 units (equal weight): goal decomposition 75%; step orchestration 75%; input/output 75%; condition/evaluation 75%; approval/control 75%; persistence/recovery 75%; side-effect safety 75%; existing-workstream integration 50%; result/history 50%. R8 **69.44%**.
+- R1 65% | R2 75% | R3 70% | R4 65% | R5 65% | R6 50% | R7 50% | R8 69.44%; overall index **63.68%**. Previous baseline R8 55.56%, overall 61.94%. R1–R7 carried forward, not re-audited.
+- Result/history UX is the next R8 unit-9 implementation. R5 scoped registry and DI exist, but all real R3–R7 external execution combinations are not proven by deterministic E2E tests; therefore unit 8 remains 50%. No exactly-once claim for arbitrary external services.
+- Five CLOSED / LOCKED groups remain untouched. APK classification: **TIDAK PERLU DIPASANG**; TIDAK ADA APK YANG PERLU DIPASANG.
+
+### Permanent engineering rule added
+- Added **Zero-Typo & Signature Verification Protocol** to `docs/engineering/skill.md` and `AGENTS.md`: inspect original definitions/callers before coding; explicit Koin `get<T>()` in production/test DI; explicit `: Unit` on JUnit4 `@Test` methods using `runBlocking`; no consecutive partial pushes; inspect diff and verify final HEAD/workflow.
+- Documentation-only change; commit message includes `[skip ci]`; no APK build is required.
