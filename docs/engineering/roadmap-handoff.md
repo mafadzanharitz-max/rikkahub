@@ -2511,3 +2511,18 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 ### Permanent engineering rule added
 - Added **Zero-Typo & Signature Verification Protocol** to `docs/engineering/skill.md` and `AGENTS.md`: inspect original definitions/callers before coding; explicit Koin `get<T>()` in production/test DI; explicit `: Unit` on JUnit4 `@Test` methods using `runBlocking`; no consecutive partial pushes; inspect diff and verify final HEAD/workflow.
 - Documentation-only change; commit message includes `[skip ci]`; no APK build is required.
+
+
+## 2026-12-15 — Run #507 accepted; R8 Result & History UX reconciled
+
+- Branch `armv7/mainline`, source/test HEAD `456da6074d638d82fc956c7a19b431a30389451c`.
+- Run [#507 / 49343904986](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49343904986) **SUCCESS** in 21m30s. Job `151846367554`; all 63 job steps successful.
+- Diagnostics artifact `16786487589`, 851,404 bytes, SHA-256 `6c139352caac344d454ae44f1e734d8fb7ffbc2999a3a29a9e6a0eeb9a64f296`. XML audit: 232 unit-test suites, 1,517 tests, 0 failures, 0 errors, 2 skipped across modules; app aggregate 741 tests, 0 failures/errors, 1 skipped.
+- Instrumentation XML: **74/74 passed**, 0 failures/errors/skips. `WorkflowHistoryPageTest` 1/1; `WorkflowEngineE2ETest` 5/5; `WorkflowDAOTest` 17/17.
+- Release artifact `16788203446`, 15,337,014 bytes, archive SHA-256 `99f1fa73189c75169ce7433e1f3df924c034e54ff116fc6320d793b4a1a0e9aa`. Release creation, ELF ARMv7 validation, optimized APK checks, permanent signature verification, upload and cleanup succeeded. Emulator is API 28 x86 + ARMv7 translation, not physical API 27.
+- R8 nine units: **75,75,75,75,75,75,75,50,75**; R8 = **72.22%**. R1 65% | R2 75% | R3 70% | R4 65% | R5 65% | R6 50% | R7 50% | R8 72.22%; overall index **64.03%**. Baseline #502: R8 69.44%, overall 63.68%; R1–R7 carried forward, not re-audited.
+- Unit #9 reaches 75% because the DAO-backed Result & History UX and its loading/selection/detail/event/navigation behavior passed the API 28 Compose instrumentation test. It is not 100% because physical API 27/device acceptance remains unverified.
+- Five formal CLOSED / LOCKED groups unchanged.
+- Physical validation decision: current signed #507 Release is **WAJIB DIPASANG** when proceeding to the physical acceptance gate. First perform non-destructive install-over/startup and Workflow History/Result UI smoke checks; no clear data/uninstall/reset. For backup/restore, verify an export before any restore and never overwrite live data without a separately verified backup and explicit approval.
+- Before enabling real external tool execution on device, prioritize R5 permission/approval consistency across ChatToolFactory, Skills, Workspace/local tools and other execution surfaces (R5 unit currently 50%). A limited UI/device smoke test can proceed with external tools disabled. R6 generic fallback and R7 A2A/tool-name collision remain independent unaccepted gaps.
+- Documentation-only commit includes `[skip ci]`; no APK rebuild is expected.
