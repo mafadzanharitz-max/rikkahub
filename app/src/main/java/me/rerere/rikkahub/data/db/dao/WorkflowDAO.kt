@@ -124,7 +124,7 @@ interface WorkflowDAO {
 
     @Query(
         "SELECT EXISTS(SELECT 1 FROM workflow_step_execution WHERE run_id = :runId " +
-            "AND status NOT IN ('SUCCEEDED', 'FAILED', 'SKIPPED', 'CANCELLED'))"
+            "AND status NOT IN ('SUCCEEDED', 'SKIPPED', 'CANCELLED'))"
     )
     internal suspend fun hasNonTerminalStepsInternal(runId: String): Boolean
 

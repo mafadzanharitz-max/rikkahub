@@ -118,6 +118,14 @@ class WorkflowDAOTest {
     }
 
     @Test
+    fun failedStepIsNotTerminalWhileRetryMayStillBePossible() = runBlocking {
+        assertTrue(dao.transitionRunStatus("run", "PLANNED", "RUNNING", 200))
+        assertTrue(dao.transitionStepStatus("run", "step", "PENDING", "FAILED", 300))
+        assertFalse(dao.transitionRunStatus("run", "RUNNING", "COMPLETED", 400))
+        assertEquals("RUNNING", dao.getRun("run")?.status)
+    }
+
+    @Test
     fun unknownOutcomeBlocksNewAttempt() = runBlocking {
         assertTrue(dao.transitionAttemptStatus("run", "step", "attempt", "PENDING", "RUNNING", 200))
         assertTrue(dao.transitionAttemptStatus(
