@@ -3,10 +3,10 @@
 **Repository:** `mafadzanharitz-max/rikkahub`  
 **Branch resmi jangka panjang:** `armv7/mainline`  
 **Target:** Android minimum API 27, ARMv7 `armeabi-v7a`  
-**Audit repository:** 2026-12-13  
+**Audit repository:** 2026-12-14  
 **Source revision audit historis (2026-12-09):** `50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334`  
-**Source/test revision terbaru yang divalidasi CI Release (Build #473, 2026-12-13):** `724eca68e9739c0f749f740d990f819002627c79`  
-**HEAD branch live terverifikasi sebelum sinkronisasi dokumen (2026-12-13):** `724eca68e9739c0f749f740d990f819002627c79`
+**Source/test revision terbaru yang divalidasi CI Release (Build #484, 2026-12-14):** `ddc0038e9ce06e9adbc020b85292fb30882f9445`  
+**HEAD branch live sebelum commit dokumentasi (2026-12-14):** `ddc0038e9ce06e9adbc020b85292fb30882f9445`
 
 Dokumen ini adalah satu-satunya daftar ruang lingkup RikkaHub ARMv7. **Jumlah jalur resmi selalu tepat delapan.** Tidak ada sub-jalur, child task, pecahan milestone, atau backlog teknis paralel. Temuan teknis menjadi bukti untuk status jalur induknya, bukan pekerjaan baru yang ditambahkan ke daftar.
 
@@ -553,3 +553,17 @@ ROADMAP mendefinisikan R8 sebagai Workflow Engine generik untuk kemampuan produk
 - #477 Release artifact exists and its Release gate succeeded; this checkpoint does not require installation.
 - APK classification: **TIDAK PERLU DIPASANG**. TIDAK ADA APK YANG PERLU DIPASANG.
 - API 28 x86 + ARMv7 translation does not prove native API 27/physical ARMv7 runtime. No build, compile, or heavy test is requested from Papah's Samsung/Termux.
+
+
+### R8 measurement — Run #484 (2026-12-14)
+
+- Source revision: `ddc0038e9ce06e9adbc020b85292fb30882f9445`; workflow [#484 / 49192898060](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49192898060) completed **SUCCESS** on `armv7/mainline`. Job `build-armv7a`, unit tests, Android instrumentation, Release APK assembly, ARMv7 ELF validation, optimized APK validation, permanent signing certificate verification, artifact upload, and cleanup all succeeded.
+- Instrumentation diagnostics artifact ID `16709253814`, archive size 810,345 bytes, SHA-256 `e304534abfce224f8140ef1178d27dfadaa8bf4cc2d53bcf8d2ffa06a2cf1877`; XML reports **63 tests, 0 failures, 0 errors, 0 skipped**. `WorkflowDAOTest` reports **12/12 passed**. This includes process-death recovery/event ordering, unknown-outcome reconciliation, pause/resume transition edges, and prevention of retry after a confirmed successful side effect.
+- Release artifact ID `16710315135`, name `RikkaHub-3.3.0-ARMv7a-release`, size 15,315,838 bytes, archive SHA-256 `de1d543bd113c01fff1cf72bcd2ab87ea68850a34c129165c6a999bc9ad922db`, expires 2026-12-17.
+- **Approval and control: 75%** — digest-bound, single-use approval decisions and allowed pause/resume transitions are implemented and instrumentation-tested; application-level approval gate, user-facing decision flow, and complete cancellation/control integration remain outstanding.
+- **Persistence and recovery: 75%** — transactional interrupted-run recovery, ordered recovery events, and pause/resume persistence are implemented and instrumentation-tested; automatic application-startup runner integration and end-to-end runtime resumption remain outstanding.
+- **Side-effect safety: 75%** — unknown outcomes block retries; explicit evidence-bound reconciliation is transactional and tested; confirmed successful attempts prevent duplicate retries. Integration with real external side-effect handlers and their idempotency/reconciliation contracts remains outstanding.
+- Other units remain unchanged: Goal decomposition 25%; Step orchestration 25%; Input/output contract 25%; Condition/evaluation 25%; Existing-workstream integration 25%; Result and history 50%.
+- R8 = (4×25% + 3×75% + 25% + 50%) / 9 = **44.44%**. R1 65% | R2 75% | R3 70% | R4 65% | R5 65% | R6 50% | R7 50% | R8 **44.44%**. Overall simple mean = **60.56%**. Compared with the previous documented baseline (R8 36.11%, overall 59.51%), the increase is limited to the three R8 units above; R1–R7 are carried forward and were not re-audited in this checkpoint.
+- This is evidence progress, not R8 completion. The five groups in `final-acceptance-lock.md` remain CLOSED / LOCKED; 0/8 workstreams are DONE/CLOSED.
+- Instrumentation ran on API 28 x86 with ARMv7 translation, not native physical ARMv7/API 27. APK classification: **TIDAK PERLU DIPASANG** for this DAO/recovery checkpoint. **TIDAK ADA APK YANG PERLU DIPASANG.**

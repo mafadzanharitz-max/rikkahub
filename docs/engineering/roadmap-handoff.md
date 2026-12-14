@@ -2450,3 +2450,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - #477 Release artifact exists and its Release gate succeeded; this checkpoint does not require installation.
 - APK classification: **TIDAK PERLU DIPASANG**. TIDAK ADA APK YANG PERLU DIPASANG.
 - API 28 x86 + ARMv7 translation does not prove native API 27/physical ARMv7 runtime. No build, compile, or heavy test is requested from Papah's Samsung/Termux.
+
+
+## 2026-12-14 — R8 process-death recovery and reconciliation accepted (Build #484)
+
+- Branch `armv7/mainline`; source HEAD `ddc0038e9ce06e9adbc020b85292fb30882f9445`; workflow [#484 / 49192898060](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49192898060) **SUCCESS**.
+- Job `build-armv7a` succeeded, including unit tests, API 28 + ARMv7-translation instrumentation, Release APK assembly, ARMv7 ELF validation, optimized APK checks, permanent certificate verification, artifact upload, and cleanup.
+- Instrumentation diagnostics: artifact `16709253814`; **63/63 passed**, 0 failures/errors/skips; `WorkflowDAOTest` **12/12 passed**. Release artifact `16710315135`, 15,315,838 bytes, archive SHA-256 `de1d543bd113c01fff1cf72bcd2ab87ea68850a34c129165c6a999bc9ad922db`.
+- Verified new DAO behavior: interrupted RUNNING attempts are conservatively marked unknown and the run paused with ordered events; reconciliation requires non-empty evidence and atomically resolves the unknown outcome; retries are blocked while outcome is unknown and after a successful attempt; pause/resume edges are constrained.
+- R8 nine-unit score: 25,25,25,25,75,75,75,25,50 = **44.44%**. R1–R7 carried forward: 65%,75%,70%,65%,65%,50%,50%. Overall **60.56%**. This does not establish the application startup runner or full production orchestrator; those remain unimplemented/unverified at this checkpoint.
+- Emulator API 28 x86 + ARMv7 translation is not native physical ARMv7/API 27 acceptance. APK classification: **TIDAK PERLU DIPASANG**; TIDAK ADA APK YANG PERLU DIPASANG.
+- The five CLOSED / LOCKED groups remain unchanged. No workstream is DONE/CLOSED.
