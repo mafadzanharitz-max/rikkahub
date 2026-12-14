@@ -501,3 +501,55 @@ ROADMAP mendefinisikan R8 sebagai Workflow Engine generik untuk kemampuan produk
 - Classification: **TIDAK PERLU DIPASANG** for this documentation/state-persistence checkpoint. TIDAK ADA APK YANG PERLU DIPASANG.
 - No build, compile, dependency installation, or heavy test was requested from Papah's Samsung/Termux.
 - No source code, workflow, signing material, secret, package ID, or APK was changed by this documentation update.
+
+
+## 2026-12-14 — R8 WorkflowDAO instrumentation accepted (Builds #476–#477)
+
+**Repository and source**
+- Official branch: `armv7/mainline`.
+- #476 source commit: `ae394c907d3d918ff87cb369e555d5722f850631`.
+- #477 marker/source commit: `16b0883548d9fb770f4b842fd03e7ff6fad326e7`; marker commit changes no source files and contains `[r2-instrumentation]`.
+- Documentation checkpoint is committed separately after both runs. Local working tree state is **BELUM DIKETAHUI** through GitHub API.
+
+**Build #476 — Release gate**
+- Run [#476 / 49185969249](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49185969249) completed **SUCCESS** on exact source `ae394c907d3d918ff87cb369e555d5722f850631`.
+- Unit-test task, ARMv7 ELF validator, host Knowledge/SQLite checks, Release APK assembly with separate Room/KSP invocation, optimized APK validation, v2 signature/permanent-certificate verification, artifact upload, and temporary signing cleanup all succeeded.
+- Android instrumentation was **SKIPPED** in #476 by design; its success is not claimed here.
+- Release artifact ID `16707225050`, name `RikkaHub-3.3.0-ARMv7a-release`, size 15,315,872 bytes, archive SHA-256 `c8fae708f9f2ed149a0746438ba7d55a8f28c27950feb51fb23ad1266e21cda7`, expiry 2026-12-17.
+- Diagnostics artifact ID `16706546838`, SHA-256 `5beb653c3e2f1d6acd05291e15302cdd15b19fe6d4b1e946f99ac0167e9c0a65`, expiry 2026-12-21.
+
+**Build #477 — instrumentation confirmation**
+- Run [#477 / 49187566115](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49187566115) completed **SUCCESS** on exact source `16b0883548d9fb770f4b842fd03e7ff6fad326e7`; elapsed time reported by CHIEF was 12m 16s.
+- The existing marker condition executed `:app:connectedGithubDebugAndroidTest` on Android API 28 x86 with ARMv7 translation. This is not native physical ARMv7/API 27 acceptance.
+- Diagnostics artifact ID `16706414867`, name `armv7a-unit-test-diagnostics`, size 804,157 bytes, archive SHA-256 `c9031f62e5f8040395b47a9a49715cdd5c6d6e9e2fdd312f462fdae0b49d2cf1`, expiry 2026-12-21.
+- The extracted instrumentation XML `app/build/outputs/androidTest-results/connected/debug/flavors/github/TEST-r2-api28(AVD) - 9.xml` reports **59 tests, 0 failures, 0 errors, 0 skipped**. Its `WorkflowDAOTest` suite reports **8 tests, 0 failures, 0 errors, 0 skipped**:
+  1. `approvalDecisionRequiresExactDigestAndIsSingleUse`
+  2. `failedStepIsNotTerminalWhileRetryMayStillBePossible`
+  3. `runTransitionIsCompareAndSetAndAppendsExactlyOneEvent`
+  4. `invalidStatusAndInvalidAttemptCompletionAreRejectedWithoutEvents`
+  5. `completionRequiresAllChildStepsToBeTerminal`
+  6. `unknownOutcomeBlocksNewAttempt`
+  7. `failedEventInsertRollsBackStepStatusUpdate`
+  8. `attemptTransitionRecordsUnknownOutcomeAndKeepsTerminalAttemptImmutable`
+- The same diagnostics archive confirms `SurrogateUtilsTest` **3/3 passed**, 0 failures/errors/skips.
+- Release artifact ID `16706654360`, name `RikkaHub-3.3.0-ARMv7a-release`, size 15,315,983 bytes, archive digest `sha256:a2ac723db48255c8c56a34e51b6ea75e376f8a5aa008e30ca18663257681e574`, expiry 2026-12-17.
+
+**R8 measurement — nine equal-weight acceptance units**
+- Goal decomposition: **25%** — design accepted; planner implementation absent.
+- Step orchestration: **25%** — orchestration implementation absent.
+- Input/output contract: **25%** — step-level validation contract not implemented.
+- Condition/evaluation: **25%** — evaluator not implemented.
+- Approval and control: **50%** — atomic, digest-bound, single-use approval decision is implemented and instrumentation-tested; pause/resume/cancel and complete authorization integration remain unverified.
+- Persistence and recovery: **50%** — Room persistence, atomic conditional state transitions, event append/rollback and DAO behavior are implemented and instrumentation-tested; process-death recovery remains absent/unverified.
+- Side-effect safety: **50%** — ambiguous prior attempt blocks creation of another attempt and is instrumentation-tested; end-to-end external side-effect reconciliation and idempotency evidence remain absent.
+- Existing-workstream integration: **25%** — product execution integration with R3–R7 is not implemented.
+- Result and history: **50%** — append-only event persistence/query and atomic event behavior are implemented and instrumentation-tested; user-facing result/history UX remains absent.
+- R8 = (5 × 25% + 4 × 50%) / 9 = **36.11%**. The passing tests raise implementation/test evidence only to 50% for the four affected units; they do not satisfy the full acceptance scope needed for 75%.
+- R1 65% | R2 75% | R3 70% | R4 65% | R5 65% | R6 50% | R7 50% | **R8 36.11%**.
+- Overall simple mean = (65 + 75 + 70 + 65 + 65 + 50 + 50 + 36.11) / 8 = **59.51%**. Previous baseline was R8 30.56%, overall 58.82%; increase is limited to the four R8 units documented above. R1–R7 are carried forward from the last verified measurement, not re-audited in this checkpoint.
+- This is evidence progress, not product readiness. No workstream is DONE/CLOSED; all five formal CLOSED/LOCKED groups remain closed.
+
+**APK and device boundary**
+- #477 Release artifact exists and its Release gate succeeded; this checkpoint does not require installation.
+- APK classification: **TIDAK PERLU DIPASANG**. TIDAK ADA APK YANG PERLU DIPASANG.
+- API 28 x86 + ARMv7 translation does not prove native API 27/physical ARMv7 runtime. No build, compile, or heavy test is requested from Papah's Samsung/Termux.
