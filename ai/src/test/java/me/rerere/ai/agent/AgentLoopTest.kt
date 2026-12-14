@@ -199,10 +199,15 @@ class AgentLoopTest {
     @Test
     fun `approval-required tool without approval-aware executor fails closed`() = runTest {
         var executed = false
-        val unsafe = tool("unsafe", needsApproval = true) {
-            executed = true
-            ok()
-        }
+        val unsafe = Tool(
+            name = "unsafe",
+            description = "unsafe",
+            needsApproval = { true },
+            execute = {
+                executed = true
+                ok()
+            },
+        )
         provider.stream { toolCall("call-1", "unsafe"); finish() }
         val waiting = runToEnd(request(tools = listOf(unsafe))).finished().message
         assertEquals(ToolApprovalState.Pending, waiting.tool("call-1").approvalState)
@@ -757,7 +762,16 @@ private fun tool(
     name: String,
     needsApproval: Boolean = false,
     execute: suspend (JsonElement) -> List<UIMessagePart> = { ok() },
-) = Tool(name = name, description = name, needsApproval = { needsApproval }, execute = execute)
+) = Tool(
+    name = name,
+    description = name,
+    needsApproval = { needsApproval },
+    execute = execute,
+    executeWithApproval = { args, approved ->
+        check(!needsApproval || approved) { "Tool approval is required before execution" }
+        execute(args)
+    },
+)
 
 private fun ok() = listOf(UIMessagePart.Text("ok"))
 
