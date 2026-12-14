@@ -101,15 +101,31 @@ class WorkflowOrchestrator(
         val cursor = steps.singleOrNull { it.id == approval.stepExecutionId } ?: return null
         val attempt = dao.getAttempts(cursor.id).singleOrNull { it.id == approval.attemptId } ?: return null
         val spec = plan.steps.singleOrNull { it.key == cursor.stepKey } ?: return null
+        val orderedSpecs = plan.steps.sortedBy { it.index }
+        val orderedSteps = steps.sortedBy { it.stepIndex }
+        if (plan.id != run.workflowId || plan.version != run.definitionVersion ||
+            orderedSteps.size != orderedSpecs.size ||
+            orderedSteps.zip(orderedSpecs).any { (stored, spec) ->
+                stored.stepKey != spec.key || stored.stepIndex != spec.index || stored.inputJson != spec.inputJson
+            }
+        ) return null
         if (!spec.requiresApproval || spec.index != cursor.stepIndex ||
-            cursor.status != "WAITING_APPROVAL" || attempt.status !in setOf("PENDING", "WAITING_APPROVAL") ||
+            cursor.status != "WAITING_APPROVAL" || cursor.inputJson != spec.inputJson ||
+            attempt.inputJson != spec.inputJson ||
+            attempt.status !in setOf("PENDING", "WAITING_APPROVAL") ||
             attempt.outcomeUnknown || approval.runId != run.id ||
+            approval.stepExecutionId != cursor.id || approval.attemptId != attempt.id ||
             approval.status != WorkflowApprovalStatus.PENDING
         ) return null
 
+        val precedingSteps = steps.filter { it.stepIndex < cursor.stepIndex }
+        if (precedingSteps.any { it.status !in setOf("SUCCEEDED", "SKIPPED") }) return null
+        if (steps.any { it.stepIndex > cursor.stepIndex && it.status != "PENDING" }) return null
         val outputs = linkedMapOf<String, JsonObject>()
-        for (completed in steps.filter { it.stepIndex < cursor.stepIndex && it.status == "SUCCEEDED" }) {
-            val outputJson = completed.outputJson ?: return null
+        for (completed in precedingSteps.filter { it.status == "SUCCEEDED" }) {
+            val successfulAttempt = dao.getAttempts(completed.id).lastOrNull { it.status == "SUCCEEDED" }
+                ?: return null
+            val outputJson = successfulAttempt.outputJson ?: return null
             outputs[completed.stepKey] = runCatching {
                 WorkflowContractValidator.parseObject(outputJson, "Output for ${completed.stepKey}")
             }.getOrNull() ?: return null

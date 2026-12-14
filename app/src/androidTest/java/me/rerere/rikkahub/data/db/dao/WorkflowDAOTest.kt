@@ -337,15 +337,19 @@ class WorkflowDAOTest {
     }
 
     @Test
-    fun resumeAfterApprovalExecutesApprovedCursorThenNextStep() = runBlocking {
+    fun resumeAfterApprovalRestoresPriorOutputAndExecutesCursorThenNextStep() = runBlocking {
         val plan = me.rerere.rikkahub.workflow.WorkflowPlan(
             id = "resume-workflow", version = 1, name = "Resume workflow",
             steps = listOf(
                 me.rerere.rikkahub.workflow.WorkflowStepSpec(
-                    "first", 0, "record", """{"step":"first"}""", requiresApproval = true,
+                    "pre", 0, "record", """{"step":"pre"}""",
                 ),
                 me.rerere.rikkahub.workflow.WorkflowStepSpec(
-                    "second", 1, "record", """{"step":"second"}""",
+                    "first", 1, "record", """{"step":"first"}""", requiresApproval = true,
+                ),
+                me.rerere.rikkahub.workflow.WorkflowStepSpec(
+                    "second", 2, "record", """{"step":"second"}""",
+                    condition = me.rerere.rikkahub.workflow.WorkflowCondition("pre", "ready", "true"),
                 ),
             ),
         )
@@ -358,39 +362,59 @@ class WorkflowDAOTest {
             id = "resume-run", workflowId = plan.id, definitionVersion = 1, goal = "resume",
             status = "PLANNED", createdAt = 100, updatedAt = 100,
         ))
+        val pre = WorkflowStepExecutionEntity(
+            id = "resume-step-pre", runId = "resume-run", stepKey = "pre", stepIndex = 0,
+            status = "PENDING", inputJson = """{"step":"pre"}""", outputJson = null,
+            error = null, createdAt = 100, updatedAt = 100,
+        )
         val first = WorkflowStepExecutionEntity(
-            id = "resume-step-1", runId = "resume-run", stepKey = "first", stepIndex = 0,
+            id = "resume-step-1", runId = "resume-run", stepKey = "first", stepIndex = 1,
             status = "PENDING", inputJson = """{"step":"first"}""", outputJson = null,
             error = null, createdAt = 100, updatedAt = 100,
         )
         val second = WorkflowStepExecutionEntity(
-            id = "resume-step-2", runId = "resume-run", stepKey = "second", stepIndex = 1,
+            id = "resume-step-2", runId = "resume-run", stepKey = "second", stepIndex = 2,
             status = "PENDING", inputJson = """{"step":"second"}""", outputJson = null,
             error = null, createdAt = 100, updatedAt = 100,
         )
+        dao.insertStep(pre)
         dao.insertStep(first)
         dao.insertStep(second)
         assertTrue(dao.transitionRunStatus("resume-run", "PLANNED", "RUNNING", 110))
+
+        assertTrue(dao.insertAttempt(WorkflowStepAttemptEntity(
+            id = "pre-attempt", stepExecutionId = pre.id, attemptNumber = 1,
+            status = "PENDING", inputJson = pre.inputJson, outputJson = null, error = null,
+            startedAt = 120, finishedAt = null,
+        )))
+        assertTrue(dao.transitionAttemptStatus("resume-run", pre.id, "pre-attempt", "PENDING", "RUNNING", 130))
+        assertTrue(dao.transitionStepStatus("resume-run", pre.id, "PENDING", "RUNNING", 140, "pre-attempt"))
+        assertTrue(dao.transitionAttemptStatus(
+            "resume-run", pre.id, "pre-attempt", "RUNNING", "SUCCEEDED", 150,
+            outputJson = """{"ready":true}""", finishedAt = 150,
+        ))
+        assertTrue(dao.transitionStepStatus("resume-run", pre.id, "RUNNING", "SUCCEEDED", 160, "pre-attempt"))
+
         assertTrue(dao.insertAttempt(WorkflowStepAttemptEntity(
             id = "resume-attempt", stepExecutionId = first.id, attemptNumber = 1,
             status = "PENDING", inputJson = first.inputJson, outputJson = null, error = null,
-            startedAt = 120, finishedAt = null,
+            startedAt = 170, finishedAt = null,
         )))
         assertTrue(dao.transitionAttemptStatus(
-            "resume-run", first.id, "resume-attempt", "PENDING", "RUNNING", 130,
+            "resume-run", first.id, "resume-attempt", "PENDING", "RUNNING", 180,
         ))
-        assertTrue(dao.transitionStepStatus("resume-run", first.id, "PENDING", "RUNNING", 140, "resume-attempt"))
+        assertTrue(dao.transitionStepStatus("resume-run", first.id, "PENDING", "RUNNING", 190, "resume-attempt"))
         assertTrue(dao.transitionAttemptStatus(
-            "resume-run", first.id, "resume-attempt", "RUNNING", "WAITING_APPROVAL", 150,
+            "resume-run", first.id, "resume-attempt", "RUNNING", "WAITING_APPROVAL", 200,
         ))
         assertTrue(dao.transitionStepStatus(
-            "resume-run", first.id, "RUNNING", "WAITING_APPROVAL", 160, "resume-attempt",
+            "resume-run", first.id, "RUNNING", "WAITING_APPROVAL", 210, "resume-attempt",
         ))
-        assertTrue(dao.transitionRunStatus("resume-run", "RUNNING", "WAITING_APPROVAL", 170))
+        assertTrue(dao.transitionRunStatus("resume-run", "RUNNING", "WAITING_APPROVAL", 220))
         dao.insertApproval(WorkflowApprovalEntity(
             id = "resume-approval", runId = "resume-run", stepExecutionId = first.id,
             attemptId = "resume-attempt", parameterDigest = "resume-digest",
-            status = WorkflowApprovalStatus.PENDING, requestedAt = 170,
+            status = WorkflowApprovalStatus.PENDING, requestedAt = 220,
             decidedAt = null, decidedBy = null, decisionPayload = null,
         ))
 
@@ -400,6 +424,7 @@ class WorkflowDAOTest {
             override suspend fun execute(input: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonObject {
                 executed += input.getValue("step").toString().trim('"')
                 return kotlinx.serialization.json.JsonObject(mapOf(
+                    "ready" to kotlinx.serialization.json.JsonPrimitive(true),
                     "ok" to kotlinx.serialization.json.JsonPrimitive(true),
                     "result" to kotlinx.serialization.json.JsonPrimitive("done"),
                 ))
@@ -413,7 +438,7 @@ class WorkflowDAOTest {
             me.rerere.rikkahub.workflow.WorkflowApprovalGate(
                 dao, me.rerere.rikkahub.workflow.PendingWorkflowApprovalDecisionProvider(),
             ),
-            now = { 200L },
+            now = { 300L },
             newId = { "resume-attempt-2" },
         )
 
@@ -426,11 +451,11 @@ class WorkflowDAOTest {
         )
         assertEquals(listOf("first", "second"), executed)
         assertEquals("COMPLETED", dao.getRun("resume-run")?.status)
-        assertEquals(listOf("SUCCEEDED", "SUCCEEDED"), dao.getSteps("resume-run").map { it.status })
+        assertEquals(listOf("SUCCEEDED", "SUCCEEDED", "SUCCEEDED"), dao.getSteps("resume-run").map { it.status })
         assertEquals("SUCCEEDED", dao.getAttempts(first.id).single().status)
         assertEquals("SUCCEEDED", dao.getAttempts(second.id).single().status)
+        assertEquals("""{"ready":true}""", dao.getAttempts(pre.id).single().outputJson)
     }
-
 
     @Test
     fun rejectedApprovalCancelsCursorAndRunWithoutExecutingHandler() = runBlocking {
