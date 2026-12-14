@@ -210,6 +210,27 @@ abstract class WorkflowDAO {
             eventType = "RUN_STATUS_CHANGED", fromStatus = "WAITING_APPROVAL",
             toStatus = nextStatus, payloadJson = null, createdAt = decidedAt,
         ))
+        if (!approved) {
+            for (pendingStep in getSteps(run.id).filter { it.status == "PENDING" }) {
+                for (pendingAttempt in getAttempts(pendingStep.id).filter { it.status == "PENDING" }) {
+                    check(updateAttemptStatusIfCurrent(
+                        pendingStep.id, pendingAttempt.id, "PENDING", "CANCELLED",
+                        pendingAttempt.outputJson, "Workflow approval rejected", false, decidedAt,
+                    ) == 1)
+                    appendEvent(WorkflowEventEntity(
+                        runId = run.id, stepExecutionId = pendingStep.id, attemptId = pendingAttempt.id,
+                        eventType = "ATTEMPT_STATUS_CHANGED", fromStatus = "PENDING",
+                        toStatus = "CANCELLED", payloadJson = null, createdAt = decidedAt,
+                    ))
+                }
+                check(updateStepStatusIfCurrent(run.id, pendingStep.id, "PENDING", "CANCELLED", decidedAt) == 1)
+                appendEvent(WorkflowEventEntity(
+                    runId = run.id, stepExecutionId = pendingStep.id, attemptId = null,
+                    eventType = "STEP_STATUS_CHANGED", fromStatus = "PENDING",
+                    toStatus = "CANCELLED", payloadJson = null, createdAt = decidedAt,
+                ))
+            }
+        }
         return true
     }
 
@@ -224,6 +245,52 @@ abstract class WorkflowDAO {
 
     @Query("SELECT * FROM workflow_event WHERE run_id = :runId ORDER BY id ASC")
     abstract suspend fun getEvents(runId: String): List<WorkflowEventEntity>
+
+    /** Cancel only quiescent runs; an active RUNNING run must be stopped by its owning coroutine. */
+    @Transaction
+    open suspend fun cancelRun(runId: String, updatedAt: Long): Boolean {
+        val run = getRun(runId) ?: return false
+        if (run.status !in setOf("PLANNED", "WAITING_APPROVAL", "PAUSED")) return false
+        for (step in getSteps(runId)) {
+            if (step.status !in setOf("PENDING", "WAITING_APPROVAL")) continue
+            for (attempt in getAttempts(step.id).filter { it.status in setOf("PENDING", "WAITING_APPROVAL") }) {
+                check(updateAttemptStatusIfCurrent(
+                    step.id, attempt.id, attempt.status, "CANCELLED", attempt.outputJson,
+                    "Workflow cancelled", false, updatedAt,
+                ) == 1)
+                appendEvent(WorkflowEventEntity(
+                    runId = runId, stepExecutionId = step.id, attemptId = attempt.id,
+                    eventType = "ATTEMPT_STATUS_CHANGED", fromStatus = attempt.status,
+                    toStatus = "CANCELLED", payloadJson = null, createdAt = updatedAt,
+                ))
+            }
+            for (approval in getApprovals(step.id).filter { it.status == WorkflowApprovalStatus.PENDING }) {
+                check(updateApprovalDecisionInternal(
+                    approval.id, approval.parameterDigest, WorkflowApprovalStatus.REJECTED,
+                    updatedAt, "workflow-cancelled", """{"reason":"workflow_cancelled"}""",
+                ) == 1)
+                appendEvent(WorkflowEventEntity(
+                    runId = runId, stepExecutionId = step.id, attemptId = approval.attemptId,
+                    eventType = "APPROVAL_DECIDED", fromStatus = WorkflowApprovalStatus.PENDING,
+                    toStatus = WorkflowApprovalStatus.REJECTED,
+                    payloadJson = """{"reason":"workflow_cancelled"}""", createdAt = updatedAt,
+                ))
+            }
+            check(updateStepStatusIfCurrent(runId, step.id, step.status, "CANCELLED", updatedAt) == 1)
+            appendEvent(WorkflowEventEntity(
+                runId = runId, stepExecutionId = step.id, attemptId = null,
+                eventType = "STEP_STATUS_CHANGED", fromStatus = step.status,
+                toStatus = "CANCELLED", payloadJson = null, createdAt = updatedAt,
+            ))
+        }
+        if (updateRunStatusIfCurrent(runId, run.status, "CANCELLED", updatedAt) != 1) return false
+        appendEvent(WorkflowEventEntity(
+            runId = runId, stepExecutionId = null, attemptId = null,
+            eventType = "RUN_STATUS_CHANGED", fromStatus = run.status,
+            toStatus = "CANCELLED", payloadJson = null, createdAt = updatedAt,
+        ))
+        return true
+    }
 
     @Query(
         "UPDATE workflow_run SET status = :newStatus, updated_at = :updatedAt " +

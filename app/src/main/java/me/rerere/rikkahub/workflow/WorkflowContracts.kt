@@ -16,6 +16,7 @@ data class WorkflowStepSpec(
     val requiredOutputKeys: Set<String> = emptySet(),
     val condition: WorkflowCondition? = null,
     val requiresApproval: Boolean = false,
+    val dependencies: Set<String> = emptySet(),
 )
 data class WorkflowPlan(
     val id: String,
@@ -41,6 +42,11 @@ object WorkflowContractValidator {
         plan.steps.forEach { step ->
             require(step.key.isNotBlank() && step.handlerType.isNotBlank())
             parseObject(step.inputJson, "Input for ${step.key}")
+            step.dependencies.forEach { dependency ->
+                val source = stepsByKey[dependency]
+                    ?: throw IllegalArgumentException("Step " + step.key + " references unknown dependency " + dependency)
+                require(source.index < step.index) { "Step " + step.key + " must depend only on preceding steps" }
+            }
             step.condition?.let { condition ->
                 require(condition.sourceStepKey.isNotBlank() && condition.field.isNotBlank())
                 Json.parseToJsonElement(condition.expectedJson)
@@ -77,6 +83,9 @@ object WorkflowPlanSnapshotCodec {
                 put("handlerType", kotlinx.serialization.json.JsonPrimitive(step.handlerType))
                 put("inputJson", kotlinx.serialization.json.JsonPrimitive(step.inputJson))
                 put("requiresApproval", kotlinx.serialization.json.JsonPrimitive(step.requiresApproval))
+                put("dependencies", kotlinx.serialization.json.JsonArray(
+                    step.dependencies.sorted().map { kotlinx.serialization.json.JsonPrimitive(it) }
+                ))
                 put("requiredOutputKeys", kotlinx.serialization.json.JsonArray(
                     step.requiredOutputKeys.sorted().map { kotlinx.serialization.json.JsonPrimitive(it) }
                 ))
@@ -136,6 +145,11 @@ object WorkflowPlanSnapshotCodec {
                     requiredOutputKeys = requiredKeys,
                     condition = condition,
                     requiresApproval = item["requiresApproval"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false,
+                    dependencies = item["dependencies"]?.let { value ->
+                        val array = value as? kotlinx.serialization.json.JsonArray
+                            ?: throw IllegalArgumentException("Step dependencies must be an array")
+                        array.map { it.jsonPrimitive.content }.toSet()
+                    } ?: emptySet(),
                 )
             },
         )

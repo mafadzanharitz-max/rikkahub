@@ -162,6 +162,8 @@ class WorkflowOrchestrator(
         return executeFrom(runId, plan, steps, linkedMapOf(), steps.first().stepIndex, handlers.create(context))
     }
 
+    suspend fun cancel(runId: String): Boolean = dao.cancelRun(runId, now())
+
     /** Compatibility entry point for tests and callers with an already-scoped registry. */
     suspend fun resumeAfterApproval(
         approvalId: String,
@@ -251,6 +253,10 @@ class WorkflowOrchestrator(
             val spec = specs[step.stepKey] ?: return fail(runId, step, null, "Step missing from persisted definition")
             val resumed = step.id == resumedStepId
             if (!resumed && step.status != "PENDING") return runId
+            if (!resumed && spec.dependencies.any { dependency -> dependency !in outputs }) {
+                check(dao.transitionStepStatus(runId, step.id, "PENDING", "SKIPPED", now()))
+                continue
+            }
             if (!resumed && spec.condition != null &&
                 !WorkflowContractValidator.conditionMatches(spec.condition, outputs)
             ) {
