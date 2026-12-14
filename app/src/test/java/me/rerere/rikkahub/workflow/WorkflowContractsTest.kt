@@ -79,4 +79,19 @@ class WorkflowContractsTest {
         )
     }
 
+    @Test
+    fun workflowPlanSnapshotRoundTripsApprovalCursorAndCondition() {
+        val plan = WorkflowPlan(
+            id = "resume", version = 2, name = "Resume",
+            steps = listOf(
+                WorkflowStepSpec("first", 0, "handler", """{"step":"first"}""", requiresApproval = true),
+                WorkflowStepSpec(
+                    "second", 1, "handler", """{"step":"second"}""",
+                    requiredOutputKeys = setOf("result"),
+                    condition = WorkflowCondition("first", "ok", "true"),
+                ),
+            ),
+        )
+        assertTrue(WorkflowPlanSnapshotCodec.decode(WorkflowPlanSnapshotCodec.encode(plan)) == plan)
+    }
 }

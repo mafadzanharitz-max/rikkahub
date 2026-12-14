@@ -86,6 +86,12 @@ abstract class WorkflowDAO {
     @Query("SELECT * FROM workflow_approval WHERE id = :approvalId")
     internal abstract suspend fun getApprovalInternal(approvalId: String): WorkflowApprovalEntity?
 
+    @Query("SELECT * FROM workflow_approval WHERE id = :approvalId")
+    abstract suspend fun getApproval(approvalId: String): WorkflowApprovalEntity?
+
+    @Query("SELECT * FROM workflow_definition WHERE workflow_id = :workflowId AND version = :version LIMIT 1")
+    abstract suspend fun getDefinition(workflowId: String, version: Int): WorkflowDefinitionEntity?
+
     @Query(
         "UPDATE workflow_approval SET status = :decisionStatus, decided_at = :decidedAt, " +
             "decided_by = :decidedBy, decision_payload = :decisionPayload " +
@@ -117,6 +123,79 @@ abstract class WorkflowDAO {
             attemptId = approval.attemptId, eventType = "APPROVAL_DECIDED",
             fromStatus = WorkflowApprovalStatus.PENDING, toStatus = decisionStatus,
             payloadJson = decisionPayload, createdAt = decidedAt,
+        ))
+        return true
+    }
+
+
+    /**
+     * Persist an approval decision and release/cancel its exact execution cursor atomically.
+     * Only a run, step and attempt already waiting on this approval may be transitioned.
+     */
+    @Transaction
+    open suspend fun decideAndTransitionApproval(
+        approvalId: String,
+        expectedDigest: String,
+        decisionStatus: String,
+        decidedAt: Long,
+        decidedBy: String,
+        decisionPayload: String? = null,
+    ): Boolean {
+        if (expectedDigest.isBlank() || decidedBy.isBlank()) return false
+        if (decisionStatus !in setOf(WorkflowApprovalStatus.APPROVED, WorkflowApprovalStatus.REJECTED)) return false
+        val approval = getApprovalInternal(approvalId) ?: return false
+        if (approval.status != WorkflowApprovalStatus.PENDING ||
+            approval.parameterDigest != expectedDigest || approval.decidedAt != null
+        ) return false
+        val run = getRun(approval.runId) ?: return false
+        val step = getStepInternal(approval.stepExecutionId) ?: return false
+        val attempt = getAttemptInternal(approval.attemptId, approval.stepExecutionId) ?: return false
+        if (step.runId != approval.runId || attempt.stepExecutionId != step.id ||
+            run.status != "WAITING_APPROVAL" || step.status != "WAITING_APPROVAL" ||
+            attempt.status != "WAITING_APPROVAL" || attempt.outcomeUnknown
+        ) return false
+
+        val approved = decisionStatus == WorkflowApprovalStatus.APPROVED
+        val nextStatus = if (approved) "RUNNING" else "CANCELLED"
+        if (!WorkflowStatusPolicy.canTransitionAttempt("WAITING_APPROVAL", nextStatus) ||
+            !WorkflowStatusPolicy.canTransitionStep("WAITING_APPROVAL", nextStatus) ||
+            !WorkflowStatusPolicy.canTransitionRun("WAITING_APPROVAL", nextStatus)
+        ) return false
+
+        check(updateApprovalDecisionInternal(
+            approvalId, expectedDigest, decisionStatus, decidedAt, decidedBy, decisionPayload,
+        ) == 1)
+        check(updateAttemptStatusIfCurrent(
+            step.id, attempt.id, "WAITING_APPROVAL", nextStatus,
+            attempt.outputJson, if (approved) null else "Approval rejected",
+            false, if (approved) null else decidedAt,
+        ) == 1)
+        check(updateStepStatusIfCurrent(
+            run.id, step.id, "WAITING_APPROVAL", nextStatus, decidedAt,
+        ) == 1)
+        check(updateRunStatusIfCurrent(
+            run.id, "WAITING_APPROVAL", nextStatus, decidedAt,
+        ) == 1)
+
+        appendEvent(WorkflowEventEntity(
+            runId = run.id, stepExecutionId = step.id, attemptId = attempt.id,
+            eventType = "APPROVAL_DECIDED", fromStatus = WorkflowApprovalStatus.PENDING,
+            toStatus = decisionStatus, payloadJson = decisionPayload, createdAt = decidedAt,
+        ))
+        appendEvent(WorkflowEventEntity(
+            runId = run.id, stepExecutionId = step.id, attemptId = attempt.id,
+            eventType = "ATTEMPT_STATUS_CHANGED", fromStatus = "WAITING_APPROVAL",
+            toStatus = nextStatus, payloadJson = null, createdAt = decidedAt,
+        ))
+        appendEvent(WorkflowEventEntity(
+            runId = run.id, stepExecutionId = step.id, attemptId = attempt.id,
+            eventType = "STEP_STATUS_CHANGED", fromStatus = "WAITING_APPROVAL",
+            toStatus = nextStatus, payloadJson = null, createdAt = decidedAt,
+        ))
+        appendEvent(WorkflowEventEntity(
+            runId = run.id, stepExecutionId = null, attemptId = null,
+            eventType = "RUN_STATUS_CHANGED", fromStatus = "WAITING_APPROVAL",
+            toStatus = nextStatus, payloadJson = null, createdAt = decidedAt,
         ))
         return true
     }
