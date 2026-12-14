@@ -29,9 +29,12 @@ import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.AppDatabaseFactory
 import me.rerere.rikkahub.data.db.dao.WorkflowDAO
-import me.rerere.rikkahub.workflow.EmptyWorkflowStepHandlerRegistry
+import me.rerere.rikkahub.workflow.ScopedR5WorkflowStepHandlerRegistry
+import me.rerere.rikkahub.workflow.WorkflowStepHandlerRegistryFactory
 import me.rerere.rikkahub.workflow.PendingWorkflowApprovalDecisionProvider
-import me.rerere.rikkahub.workflow.NoopWorkflowReconciliationProvider
+import me.rerere.rikkahub.workflow.FailClosedWorkflowReconciliationProvider
+import me.rerere.rikkahub.workflow.ExternalEvidenceSource
+import me.rerere.rikkahub.workflow.UnavailableExternalEvidenceSource
 import me.rerere.rikkahub.workflow.WorkflowApprovalDecisionProvider
 import me.rerere.rikkahub.workflow.WorkflowApprovalGate
 import me.rerere.rikkahub.workflow.WorkflowOrchestrator
@@ -99,11 +102,12 @@ val dataSourceModule = module {
     single { TemplateTransformer(engine = get(), settingsStore = get()) }
 
     single<WorkflowDAO> { get<AppDatabase>().workflowDao() }
-    single<WorkflowStepHandlerRegistry> { EmptyWorkflowStepHandlerRegistry() }
+    single<WorkflowStepHandlerRegistryFactory> { WorkflowStepHandlerRegistryFactory { context -> ScopedR5WorkflowStepHandlerRegistry.create(context, get(), get()) } }
     single<WorkflowApprovalDecisionProvider> { PendingWorkflowApprovalDecisionProvider() }
     single<WorkflowApprovalGate> { WorkflowApprovalGate(dao = get(), decisionProvider = get()) }
     single<WorkflowOrchestrator> { WorkflowOrchestrator(dao = get(), handlers = get(), approvalGate = get()) }
-    single<WorkflowReconciliationProvider> { NoopWorkflowReconciliationProvider() }
+    single<ExternalEvidenceSource> { UnavailableExternalEvidenceSource() }
+    single<WorkflowReconciliationProvider> { FailClosedWorkflowReconciliationProvider(get()) }
     single<WorkflowStartupRecoveryRunner> { WorkflowStartupRecoveryRunner(dao = get(), reconciliationProvider = get()) }
 
     single {

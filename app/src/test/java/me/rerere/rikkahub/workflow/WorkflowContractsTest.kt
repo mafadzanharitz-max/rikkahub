@@ -2,6 +2,8 @@ package me.rerere.rikkahub.workflow
 
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import me.rerere.ai.ui.UIMessagePart
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -94,4 +96,39 @@ class WorkflowContractsTest {
         )
         assertTrue(WorkflowPlanSnapshotCodec.decode(WorkflowPlanSnapshotCodec.encode(plan)) == plan)
     }
+    @Test fun uiMessagePartsConvertToStructuredJson() {
+        val value = WorkflowToolOutputAdapter.toStructuredOutput(listOf(UIMessagePart.Text("hello"), UIMessagePart.Image("content://image")))
+        assertEquals("hello", (value["text"] as JsonPrimitive).content)
+        assertEquals(2, (value["parts"] as kotlinx.serialization.json.JsonArray).size)
+    }
+
+    @Test fun daoDenialBlocksApprovedToolExecution() = kotlinx.coroutines.runBlocking {
+        var approvedCalls = 0
+        val tool = me.rerere.ai.core.Tool(
+            name = "mcp__server__write", description = "write", needsApproval = { true },
+            execute = { listOf(UIMessagePart.Text("default")) },
+            executeWithApproval = { _, approved -> if (approved) approvedCalls++; listOf(UIMessagePart.Text("approved")) },
+        )
+        try {
+            executeWorkflowToolWithApproval(tool, JsonObject(emptyMap()), "attempt", "digest") { _, _ -> false }
+            throw AssertionError("Missing DAO approval must block execution")
+        } catch (_: IllegalStateException) {
+            assertEquals(0, approvedCalls)
+        }
+    }
+
+    @Test fun missingExternalEvidenceIsExplicitlyUnresolved() = kotlinx.coroutines.runBlocking {
+        val provider = FailClosedWorkflowReconciliationProvider(object : ExternalEvidenceSource {
+            override suspend fun findEvidence(
+                attempt: me.rerere.rikkahub.data.db.entity.WorkflowStepAttemptEntity, stepKey: String,
+            ): ExternalWorkflowEvidence? = null
+        })
+        val attempt = me.rerere.rikkahub.data.db.entity.WorkflowStepAttemptEntity(
+            id = "attempt", stepExecutionId = "step", attemptNumber = 1, status = "FAILED",
+            inputJson = "{}", outputJson = null, error = null, outcomeUnknown = true, startedAt = 1, finishedAt = 2,
+        )
+        assertEquals(WorkflowReconciliationStatus.UNRESOLVED, provider.reconcile(attempt, "step").status)
+        assertTrue(attempt.outcomeUnknown)
+    }
+
 }

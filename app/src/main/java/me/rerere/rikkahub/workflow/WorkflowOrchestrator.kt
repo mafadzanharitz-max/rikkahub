@@ -3,6 +3,17 @@ package me.rerere.rikkahub.workflow
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import me.rerere.ai.provider.Model
+import me.rerere.ai.ui.UIMessagePart
+import me.rerere.rikkahub.data.ai.tools.ChatToolFactory
+import me.rerere.rikkahub.data.datastore.Settings
+import me.rerere.rikkahub.data.model.Assistant
+import kotlin.uuid.Uuid
 import me.rerere.rikkahub.data.db.dao.WorkflowDAO
 import me.rerere.rikkahub.data.db.entity.WorkflowApprovalEntity
 import me.rerere.rikkahub.data.db.entity.WorkflowApprovalStatus
@@ -13,13 +24,70 @@ import me.rerere.rikkahub.data.db.entity.WorkflowStepExecutionEntity
 import java.security.MessageDigest
 import java.util.UUID
 
+data class WorkflowExecutionContext(
+    val settings: Settings, val assistant: Assistant, val model: Model,
+    val conversationId: Uuid, val workspaceCwd: String? = null,
+)
 interface WorkflowStepHandler {
     val type: String
-    suspend fun execute(input: JsonObject): JsonObject
+    suspend fun execute(input: JsonObject, attemptId: String, approvalDigest: String): JsonObject
 }
 interface WorkflowStepHandlerRegistry { fun resolve(type: String): WorkflowStepHandler? }
-class EmptyWorkflowStepHandlerRegistry : WorkflowStepHandlerRegistry {
-    override fun resolve(type: String): WorkflowStepHandler? = null
+fun interface WorkflowStepHandlerRegistryFactory {
+    suspend fun create(context: WorkflowExecutionContext): WorkflowStepHandlerRegistry
+}
+
+object WorkflowToolOutputAdapter {
+    fun toStructuredOutput(parts: List<UIMessagePart>): JsonObject = buildJsonObject {
+        put("parts", JsonArray(parts.map(::encodePart)))
+        put("text", JsonPrimitive(parts.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }))
+    }
+    private fun encodePart(part: UIMessagePart): JsonObject = when (part) {
+        is UIMessagePart.Text -> buildJsonObject { put("type", "text"); put("text", part.text) }
+        is UIMessagePart.Image -> buildJsonObject { put("type", "image"); put("url", part.url) }
+        is UIMessagePart.Video -> buildJsonObject { put("type", "video"); put("url", part.url); put("mime", part.mime) }
+        is UIMessagePart.Audio -> buildJsonObject { put("type", "audio"); put("url", part.url); put("mime", part.mime) }
+        is UIMessagePart.Document -> buildJsonObject { put("type", "document"); put("url", part.url); put("fileName", part.fileName); put("mime", part.mime) }
+        is UIMessagePart.Reasoning -> buildJsonObject { put("type", "reasoning"); put("text", part.reasoning); put("kind", part.reasoningType.name) }
+        UIMessagePart.Search -> buildJsonObject { put("type", "search") }
+        is UIMessagePart.ToolCall -> buildJsonObject { put("type", "tool_call"); put("id", part.toolCallId); put("name", part.toolName); put("arguments", part.arguments) }
+        is UIMessagePart.ToolResult -> buildJsonObject { put("type", "tool_result"); put("id", part.toolCallId); put("name", part.toolName); put("content", part.content); put("arguments", part.arguments) }
+        is UIMessagePart.ServerTool -> buildJsonObject { put("type", "server_tool"); put("id", part.toolCallId); put("name", part.toolName); part.input?.let { put("input", it) }; part.output?.let { put("output", it) }; put("status", part.status.name) }
+        is UIMessagePart.Tool -> buildJsonObject { put("type", "tool"); put("id", part.toolCallId); put("name", part.toolName); put("input", part.input); put("output", JsonArray(part.output.map(::encodePart))) }
+        is UIMessagePart.Notice -> buildJsonObject { put("type", "notice"); put("title", part.title); put("text", part.text) }
+    }
+}
+internal fun workflowParameterDigest(inputJson: String): String =
+    MessageDigest.getInstance("SHA-256").digest(inputJson.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+
+internal suspend fun executeWorkflowToolWithApproval(
+    tool: me.rerere.ai.core.Tool, arguments: JsonElement, attemptId: String, approvalDigest: String,
+    isAuthorized: suspend (String, String) -> Boolean,
+): List<UIMessagePart> {
+    if (!tool.needsApproval(arguments)) return tool.execute(arguments)
+    check(isAuthorized(attemptId, approvalDigest)) { "Tool approval is not authorized for this workflow attempt" }
+    val approvedExecution = tool.executeWithApproval ?: error("Approval-aware tool execution path is missing")
+    return approvedExecution(arguments, true)
+}
+
+class ScopedR5WorkflowStepHandlerRegistry private constructor(private val handlers: Map<String, WorkflowStepHandler>) : WorkflowStepHandlerRegistry {
+    override fun resolve(type: String): WorkflowStepHandler? = handlers[type]
+    companion object {
+        suspend fun create(context: WorkflowExecutionContext, chatToolFactory: ChatToolFactory, dao: WorkflowDAO): ScopedR5WorkflowStepHandlerRegistry {
+            val tools = chatToolFactory.createTools(context.settings, context.assistant, context.model, context.conversationId, context.workspaceCwd)
+            return ScopedR5WorkflowStepHandlerRegistry(tools.associate { tool ->
+                tool.name to object : WorkflowStepHandler {
+                    override val type = tool.name
+                    override suspend fun execute(input: JsonObject, attemptId: String, approvalDigest: String): JsonObject {
+                        require(input["toolName"]?.let { (it as? JsonPrimitive)?.content } == tool.name) { "R5 input toolName mismatch" }
+                        val arguments = input["arguments"] ?: JsonObject(emptyMap())
+                        val parts = executeWorkflowToolWithApproval(tool, arguments, attemptId, approvalDigest, dao::isAttemptApprovalAuthorized)
+                        return WorkflowToolOutputAdapter.toStructuredOutput(parts)
+                    }
+                }
+            }.toMap())
+        }
+    }
 }
 
 data class WorkflowApprovalDecision(val approved: Boolean, val actor: String, val payloadJson: String? = null)
@@ -58,12 +126,12 @@ class WorkflowApprovalGate(
 
 class WorkflowOrchestrator(
     private val dao: WorkflowDAO,
-    private val handlers: WorkflowStepHandlerRegistry,
+    private val handlers: WorkflowStepHandlerRegistryFactory,
     private val approvalGate: WorkflowApprovalGate,
     private val now: () -> Long = System::currentTimeMillis,
     private val newId: () -> String = { UUID.randomUUID().toString() },
 ) {
-    suspend fun execute(goal: String, plan: WorkflowPlan): String {
+    suspend fun execute(context: WorkflowExecutionContext, goal: String, plan: WorkflowPlan): String {
         require(goal.isNotBlank())
         WorkflowContractValidator.validatePlan(plan)
         val timestamp = now()
@@ -82,11 +150,12 @@ class WorkflowOrchestrator(
         steps.forEach { dao.insertStep(it) }
         check(dao.transitionRunStatus(runId, "DRAFT", "PLANNED", now()))
         check(dao.transitionRunStatus(runId, "PLANNED", "RUNNING", now()))
-        return executeFrom(runId, plan, steps, linkedMapOf(), steps.first().stepIndex)
+        return executeFrom(runId, plan, steps, linkedMapOf(), steps.first().stepIndex, handlers.create(context))
     }
 
     /** Consume one pending approval atomically, then resume the immutable plan at its exact cursor. */
     suspend fun resumeAfterApproval(
+        context: WorkflowExecutionContext,
         approvalId: String,
         expectedDigest: String,
         decision: WorkflowApprovalDecision,
@@ -139,7 +208,7 @@ class WorkflowOrchestrator(
 
         return executeFrom(
             run.id, plan, steps.map { if (it.id == cursor.id) it.copy(status = "RUNNING") else it },
-            outputs, cursor.stepIndex, cursor.id, attempt.copy(status = "RUNNING"),
+            outputs, cursor.stepIndex, handlers.create(context), cursor.id, attempt.copy(status = "RUNNING"),
         )
     }
 
@@ -149,6 +218,7 @@ class WorkflowOrchestrator(
         persistedSteps: List<WorkflowStepExecutionEntity>,
         outputs: MutableMap<String, JsonObject>,
         startIndex: Int,
+        scopedHandlers: WorkflowStepHandlerRegistry,
         resumedStepId: String? = null,
         resumedAttempt: WorkflowStepAttemptEntity? = null,
     ): String {
@@ -164,7 +234,7 @@ class WorkflowOrchestrator(
                 check(dao.transitionStepStatus(runId, step.id, "PENDING", "SKIPPED", now()))
                 continue
             }
-            val handler = handlers.resolve(spec.handlerType)
+            val handler = scopedHandlers.resolve(spec.handlerType)
                 ?: return fail(runId, step, resumedAttempt?.id, "No handler registered: ${spec.handlerType}")
             val input = WorkflowContractValidator.parseObject(spec.inputJson, "Input for ${spec.key}")
             val attempt = if (resumed) {
@@ -209,7 +279,7 @@ class WorkflowOrchestrator(
                 }
             }
             try {
-                val output = handler.execute(input)
+                val output = handler.execute(input, attempt.id, workflowParameterDigest(spec.inputJson))
                 WorkflowContractValidator.validateOutput(spec, output)
                 val json = Json.encodeToString(JsonObject.serializer(), output)
                 check(dao.transitionAttemptStatus(

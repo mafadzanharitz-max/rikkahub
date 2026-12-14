@@ -89,6 +89,24 @@ class WorkflowDAOTest {
         database.close()
     }
 
+
+    @Test
+    fun approvalAuthorizationIsBoundToExactRunningAttemptAndDigest() = runBlocking {
+        assertTrue(dao.transitionRunStatus("run", "PLANNED", "RUNNING", 150))
+        assertTrue(dao.transitionAttemptStatus("run", "step", "attempt", "PENDING", "RUNNING", 160))
+        assertTrue(dao.transitionStepStatus("run", "step", "PENDING", "RUNNING", 170, "attempt"))
+        assertFalse(dao.isAttemptApprovalAuthorized("attempt", "digest"))
+        dao.insertApproval(WorkflowApprovalEntity(
+            id = "auth", runId = "run", stepExecutionId = "step", attemptId = "attempt",
+            parameterDigest = "digest", status = WorkflowApprovalStatus.PENDING, requestedAt = 180,
+            decidedAt = null, decidedBy = null, decisionPayload = null,
+        ))
+        assertTrue(dao.decideApproval("auth", "digest", WorkflowApprovalStatus.APPROVED, 190, "chief"))
+        assertTrue(dao.isAttemptApprovalAuthorized("attempt", "digest"))
+        assertFalse(dao.isAttemptApprovalAuthorized("attempt", "other"))
+        assertFalse(dao.isAttemptApprovalAuthorized("other-attempt", "digest"))
+    }
+
     @Test
     fun runTransitionIsCompareAndSetAndAppendsExactlyOneEvent() = runBlocking {
         assertTrue(dao.transitionRunStatus("run", "PLANNED", "RUNNING", 200))

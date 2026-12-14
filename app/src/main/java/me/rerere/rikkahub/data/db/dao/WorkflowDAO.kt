@@ -58,6 +58,18 @@ abstract class WorkflowDAO {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     internal abstract suspend fun appendEvent(event: WorkflowEventEntity): Long
 
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM workflow_approval a " +
+            "INNER JOIN workflow_step_attempt t ON t.id = a.attempt_id AND t.step_execution_id = a.step_execution_id " +
+            "INNER JOIN workflow_step_execution s ON s.id = a.step_execution_id AND s.run_id = a.run_id " +
+            "INNER JOIN workflow_run r ON r.id = a.run_id " +
+            "WHERE a.attempt_id = :attemptId AND a.parameter_digest = :parameterDigest " +
+            "AND a.status = 'APPROVED' AND a.decided_at IS NOT NULL " +
+            "AND t.status = 'RUNNING' AND t.outcome_unknown = 0 " +
+            "AND s.status = 'RUNNING' AND r.status = 'RUNNING')"
+    )
+    abstract suspend fun isAttemptApprovalAuthorized(attemptId: String, parameterDigest: String): Boolean
+
     @Query("SELECT * FROM workflow_definition WHERE workflow_id = :workflowId ORDER BY version DESC")
     abstract suspend fun getDefinitions(workflowId: String): List<WorkflowDefinitionEntity>
 
