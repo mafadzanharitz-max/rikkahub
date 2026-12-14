@@ -30,11 +30,12 @@ data class WorkflowExecutionContext(
 )
 interface WorkflowStepHandler {
     val type: String
-    suspend fun execute(input: JsonObject, attemptId: String, approvalDigest: String): JsonObject
+    suspend fun execute(input: JsonObject): JsonObject = error("Legacy workflow handler is not implemented")
+    suspend fun execute(input: JsonObject, attemptId: String, approvalDigest: String): JsonObject = execute(input)
 }
 interface WorkflowStepHandlerRegistry { fun resolve(type: String): WorkflowStepHandler? }
 fun interface WorkflowStepHandlerRegistryFactory {
-    suspend fun create(context: WorkflowExecutionContext): WorkflowStepHandlerRegistry
+    suspend fun create(context: WorkflowExecutionContext?): WorkflowStepHandlerRegistry
 }
 
 object WorkflowToolOutputAdapter {
@@ -131,6 +132,14 @@ class WorkflowOrchestrator(
     private val now: () -> Long = System::currentTimeMillis,
     private val newId: () -> String = { UUID.randomUUID().toString() },
 ) {
+    constructor(
+        dao: WorkflowDAO,
+        handlers: WorkflowStepHandlerRegistry,
+        approvalGate: WorkflowApprovalGate,
+        now: () -> Long = System::currentTimeMillis,
+        newId: () -> String = { UUID.randomUUID().toString() },
+    ) : this(dao, WorkflowStepHandlerRegistryFactory { handlers }, approvalGate, now, newId)
+
     suspend fun execute(context: WorkflowExecutionContext, goal: String, plan: WorkflowPlan): String {
         require(goal.isNotBlank())
         WorkflowContractValidator.validatePlan(plan)
@@ -153,9 +162,23 @@ class WorkflowOrchestrator(
         return executeFrom(runId, plan, steps, linkedMapOf(), steps.first().stepIndex, handlers.create(context))
     }
 
+    /** Compatibility entry point for tests and callers with an already-scoped registry. */
+    suspend fun resumeAfterApproval(
+        approvalId: String,
+        expectedDigest: String,
+        decision: WorkflowApprovalDecision,
+    ): String? = resumeAfterApprovalInternal(null, approvalId, expectedDigest, decision)
+
     /** Consume one pending approval atomically, then resume the immutable plan at its exact cursor. */
     suspend fun resumeAfterApproval(
         context: WorkflowExecutionContext,
+        approvalId: String,
+        expectedDigest: String,
+        decision: WorkflowApprovalDecision,
+    ): String? = resumeAfterApprovalInternal(context, approvalId, expectedDigest, decision)
+
+    private suspend fun resumeAfterApprovalInternal(
+        context: WorkflowExecutionContext?,
         approvalId: String,
         expectedDigest: String,
         decision: WorkflowApprovalDecision,
