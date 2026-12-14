@@ -105,7 +105,13 @@ val dataSourceModule = module {
     single<WorkflowStepHandlerRegistryFactory> { WorkflowStepHandlerRegistryFactory { context -> ScopedR5WorkflowStepHandlerRegistry.create(requireNotNull(context), get(), get()) } }
     single<WorkflowApprovalDecisionProvider> { PendingWorkflowApprovalDecisionProvider() }
     single<WorkflowApprovalGate> { WorkflowApprovalGate(dao = get(), decisionProvider = get()) }
-    single<WorkflowOrchestrator> { WorkflowOrchestrator(dao = get(), handlers = get(), approvalGate = get()) }
+    single<WorkflowOrchestrator> {
+        WorkflowOrchestrator(
+            dao = get<WorkflowDAO>(),
+            handlers = get<WorkflowStepHandlerRegistryFactory>(),
+            approvalGate = get<WorkflowApprovalGate>(),
+        )
+    }
     single<ExternalEvidenceSource> { UnavailableExternalEvidenceSource() }
     single<WorkflowReconciliationProvider> { FailClosedWorkflowReconciliationProvider(get()) }
     single<WorkflowStartupRecoveryRunner> { WorkflowStartupRecoveryRunner(dao = get(), reconciliationProvider = get()) }
