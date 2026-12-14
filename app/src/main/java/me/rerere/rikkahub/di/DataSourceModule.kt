@@ -102,7 +102,7 @@ val dataSourceModule = module {
     single { TemplateTransformer(engine = get(), settingsStore = get()) }
 
     single<WorkflowDAO> { get<AppDatabase>().workflowDao() }
-    single<WorkflowStepHandlerRegistryFactory> { WorkflowStepHandlerRegistryFactory { context -> ScopedR5WorkflowStepHandlerRegistry.create(context, get(), get()) } }
+    single<WorkflowStepHandlerRegistryFactory> { WorkflowStepHandlerRegistryFactory { context -> ScopedR5WorkflowStepHandlerRegistry.create(requireNotNull(context), get(), get()) } }
     single<WorkflowApprovalDecisionProvider> { PendingWorkflowApprovalDecisionProvider() }
     single<WorkflowApprovalGate> { WorkflowApprovalGate(dao = get(), decisionProvider = get()) }
     single<WorkflowOrchestrator> { WorkflowOrchestrator(dao = get(), handlers = get(), approvalGate = get()) }
