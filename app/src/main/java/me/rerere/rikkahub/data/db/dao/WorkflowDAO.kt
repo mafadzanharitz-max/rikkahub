@@ -16,13 +16,13 @@ import me.rerere.rikkahub.data.db.entity.WorkflowStepExecutionEntity
 @Dao
 interface WorkflowDAO {
     @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertDefinition(definition: WorkflowDefinitionEntity)
+    internal suspend fun insertDefinition(definition: WorkflowDefinitionEntity)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertRun(run: WorkflowRunEntity)
+    internal suspend fun insertRun(run: WorkflowRunEntity)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertStep(step: WorkflowStepExecutionEntity)
+    internal suspend fun insertStep(step: WorkflowStepExecutionEntity)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     internal suspend fun insertAttemptInternal(attempt: WorkflowStepAttemptEntity)
@@ -47,7 +47,7 @@ interface WorkflowDAO {
     }
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertApproval(approval: WorkflowApprovalEntity)
+    internal suspend fun insertApproval(approval: WorkflowApprovalEntity)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     internal suspend fun appendEvent(event: WorkflowEventEntity): Long

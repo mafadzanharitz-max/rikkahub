@@ -97,15 +97,15 @@ class WorkflowDAOTest {
         assertEquals("RUNNING", dao.getRun("run")?.status)
         val events = dao.getEvents("run")
         assertEquals(2, events.size)
-        assertEquals("RUN_STATUS_CHANGED", events.single().eventType)
-        assertEquals("PLANNED", events.single().fromStatus)
-        assertEquals("RUNNING", events.single().toStatus)
+        assertEquals("RUN_STATUS_CHANGED", events.last().eventType)
+        assertEquals("PLANNED", events.last().fromStatus)
+        assertEquals("RUNNING", events.last().toStatus)
 
         assertFalse(dao.transitionRunStatus("run", "RUNNING", "COMPLETED", 400))
         assertTrue(dao.transitionStepStatus("run", "step", "PENDING", "SUCCEEDED", 350))
         assertTrue(dao.transitionRunStatus("run", "RUNNING", "COMPLETED", 400))
         assertFalse(dao.transitionRunStatus("run", "COMPLETED", "RUNNING", 500))
-        assertEquals(3, dao.getEvents("run").size)
+        assertEquals(4, dao.getEvents("run").size)
     }
 
     @Test
@@ -207,7 +207,7 @@ class WorkflowDAOTest {
         assertEquals("FAILED", attempt.status)
         assertTrue(attempt.outcomeUnknown)
         assertEquals(300L, attempt.finishedAt)
-        assertEquals(2, dao.getEvents("run").size)
+        assertEquals(3, dao.getEvents("run").size)
     }
 
     @Test
@@ -226,6 +226,6 @@ class WorkflowDAOTest {
         )
         assertEquals("PLANNED", dao.getRun("run")?.status)
         assertEquals("PENDING", dao.getAttempts("step").single().status)
-        assertTrue(dao.getEvents("run").isEmpty())
+        assertEquals(1, dao.getEvents("run").size)
     }
 }
