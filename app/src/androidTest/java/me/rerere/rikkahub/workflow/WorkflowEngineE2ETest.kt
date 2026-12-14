@@ -211,7 +211,11 @@ class WorkflowEngineE2ETest {
         )
         val handler = object : WorkflowStepHandler {
             override val type: String = "record"
-            override suspend fun execute(input: JsonObject): JsonObject = behavior(input)
+            override suspend fun execute(input: JsonObject): JsonObject {
+                val arguments = input["arguments"] as? JsonObject
+                    ?: error("Workflow test handler requires the production tool input envelope")
+                return behavior(arguments)
+            }
         }
         val registry = object : WorkflowStepHandlerRegistry {
             override fun resolve(type: String): WorkflowStepHandler? = handler.takeIf { it.type == type }
