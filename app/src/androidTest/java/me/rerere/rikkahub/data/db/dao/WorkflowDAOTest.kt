@@ -140,6 +140,69 @@ class WorkflowDAOTest {
         assertEquals(1, dao.getAttempts("step").size)
     }
 
+
+    @Test
+    fun processDeathRecoveryPausesRunAndPreservesOrderedEvents() = runBlocking {
+        assertTrue(dao.transitionRunStatus("run", "PLANNED", "RUNNING", 200))
+        assertTrue(dao.transitionStepStatus("run", "step", "PENDING", "RUNNING", 210))
+        assertTrue(dao.transitionAttemptStatus("run", "step", "attempt", "PENDING", "RUNNING", 220))
+
+        assertEquals(1, dao.recoverInterruptedRuns(300))
+        assertEquals("PAUSED", dao.getRun("run")?.status)
+        assertEquals("FAILED", dao.getSteps("run").single().status)
+        val attempt = dao.getAttempts("step").single()
+        assertEquals("FAILED", attempt.status)
+        assertTrue(attempt.outcomeUnknown)
+        assertEquals(300L, attempt.finishedAt)
+
+        val events = dao.getEvents("run")
+        assertEquals(
+            listOf("ATTEMPT_CREATED", "RUN_STATUS_CHANGED", "STEP_STATUS_CHANGED",
+                "ATTEMPT_STATUS_CHANGED", "ATTEMPT_INTERRUPTED", "STEP_INTERRUPTED", "RUN_RECOVERED"),
+            events.map { it.eventType },
+        )
+        assertEquals(listOf("ATTEMPT_INTERRUPTED", "STEP_INTERRUPTED", "RUN_RECOVERED"),
+            events.takeLast(3).map { it.eventType })
+        assertEquals(0, dao.recoverInterruptedRuns(400))
+    }
+
+    @Test
+    fun reconciliationClearsUnknownOutcomeAndSafelyAllowsNextAttempt() = runBlocking {
+        assertTrue(dao.transitionRunStatus("run", "PLANNED", "RUNNING", 200))
+        assertTrue(dao.transitionAttemptStatus("run", "step", "attempt", "PENDING", "RUNNING", 210))
+        assertTrue(dao.transitionAttemptStatus(
+            "run", "step", "attempt", "RUNNING", "FAILED", 220,
+            error = "Outcome unresolved", outcomeUnknown = true, finishedAt = 220,
+        ))
+        assertFalse(dao.reconcileUnknownAttempt("run", "step", "attempt", "FAILED", 230, 230, " "))
+        assertTrue(dao.reconcileUnknownAttempt(
+            "run", "step", "attempt", "FAILED", 240, 240,
+            "{\\"source\\":\\"authoritative-status-check\\",\\"result\\":\\"not_applied\\"}",
+            error = "Authoritative evidence confirms side effect was not applied",
+        ))
+        assertFalse(dao.getAttempts("step").single().outcomeUnknown)
+        assertTrue(dao.insertAttempt(WorkflowStepAttemptEntity(
+            id = "attempt-2", stepExecutionId = "step", attemptNumber = 2,
+            status = "PENDING", inputJson = null, outputJson = null, error = null,
+            startedAt = 250, finishedAt = null,
+        )))
+        val reconciled = dao.getEvents("run").last { it.eventType == "ATTEMPT_RECONCILED" }
+        assertEquals("FAILED", reconciled.fromStatus)
+        assertEquals("FAILED", reconciled.toStatus)
+    }
+
+    @Test
+    fun runPauseResumeUsesOnlyAllowedEdges() = runBlocking {
+        assertFalse(dao.transitionRunStatus("run", "PLANNED", "PAUSED", 150))
+        assertTrue(dao.transitionRunStatus("run", "PLANNED", "RUNNING", 200))
+        assertTrue(dao.transitionRunStatus("run", "RUNNING", "PAUSED", 300))
+        assertFalse(dao.transitionRunStatus("run", "PAUSED", "COMPLETED", 350))
+        assertTrue(dao.transitionRunStatus("run", "PAUSED", "RUNNING", 400))
+        assertFalse(dao.transitionRunStatus("run", "RUNNING", "PLANNED", 500))
+        val runEvents = dao.getEvents("run").filter { it.eventType == "RUN_STATUS_CHANGED" }
+        assertEquals(listOf("RUNNING", "PAUSED", "RUNNING"), runEvents.map { it.toStatus })
+    }
+
     @Test
     fun approvalDecisionRequiresExactDigestAndIsSingleUse() = runBlocking {
         dao.insertApproval(WorkflowApprovalEntity(

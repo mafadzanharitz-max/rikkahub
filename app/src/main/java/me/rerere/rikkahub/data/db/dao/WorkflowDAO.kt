@@ -62,6 +62,19 @@ abstract class WorkflowDAO {
     @Query("SELECT * FROM workflow_run WHERE workflow_id = :workflowId ORDER BY created_at DESC")
     abstract suspend fun getRuns(workflowId: String): List<WorkflowRunEntity>
 
+    @Query("SELECT * FROM workflow_run WHERE status = 'RUNNING' ORDER BY created_at ASC")
+    internal abstract suspend fun getRunningRunsInternal(): List<WorkflowRunEntity>
+
+    @Query(
+        "SELECT a.* FROM workflow_step_attempt a INNER JOIN workflow_step_execution s " +
+            "ON s.id = a.step_execution_id WHERE s.run_id = :runId AND a.status = 'RUNNING' " +
+            "ORDER BY s.step_index ASC, a.attempt_number ASC"
+    )
+    internal abstract suspend fun getRunningAttemptsForRunInternal(runId: String): List<WorkflowStepAttemptEntity>
+
+    @Query("SELECT * FROM workflow_step_attempt WHERE id = :attemptId AND step_execution_id = :stepExecutionId")
+    internal abstract suspend fun getAttemptInternal(attemptId: String, stepExecutionId: String): WorkflowStepAttemptEntity?
+
     @Query("SELECT * FROM workflow_approval WHERE id = :approvalId")
     internal abstract suspend fun getApprovalInternal(approvalId: String): WorkflowApprovalEntity?
 
@@ -156,6 +169,79 @@ abstract class WorkflowDAO {
                 createdAt = updatedAt,
             )
         )
+        return true
+    }
+
+
+    /**
+     * Recover interrupted executions conservatively. A RUNNING attempt becomes FAILED with an
+     * unknown external outcome; its step becomes FAILED and the run is paused. All state changes
+     * and ordered history events are committed atomically. Recovery never replays side effects.
+     */
+    @Transaction
+    open suspend fun recoverInterruptedRuns(updatedAt: Long): Int {
+        var recovered = 0
+        for (run in getRunningRunsInternal()) {
+            for (attempt in getRunningAttemptsForRunInternal(run.id)) {
+                if (updateAttemptStatusIfCurrent(
+                        attempt.stepExecutionId, attempt.id, "RUNNING", "FAILED",
+                        attempt.outputJson,
+                        "Interrupted by process death; external outcome requires reconciliation",
+                        true, updatedAt,
+                    ) != 1
+                ) continue
+                appendEvent(WorkflowEventEntity(
+                    runId = run.id, stepExecutionId = attempt.stepExecutionId, attemptId = attempt.id,
+                    eventType = "ATTEMPT_INTERRUPTED", fromStatus = "RUNNING", toStatus = "FAILED",
+                    payloadJson = "{\\"outcome_unknown\\":true}", createdAt = updatedAt,
+                ))
+            }
+            for (step in getSteps(run.id).filter { it.status == "RUNNING" }) {
+                if (updateStepStatusIfCurrent(run.id, step.id, "RUNNING", "FAILED", updatedAt) != 1) continue
+                appendEvent(WorkflowEventEntity(
+                    runId = run.id, stepExecutionId = step.id, attemptId = null,
+                    eventType = "STEP_INTERRUPTED", fromStatus = "RUNNING", toStatus = "FAILED",
+                    payloadJson = null, createdAt = updatedAt,
+                ))
+            }
+            if (updateRunStatusIfCurrent(run.id, "RUNNING", "PAUSED", updatedAt) == 1) {
+                appendEvent(WorkflowEventEntity(
+                    runId = run.id, stepExecutionId = null, attemptId = null,
+                    eventType = "RUN_RECOVERED", fromStatus = "RUNNING", toStatus = "PAUSED",
+                    payloadJson = "{\\"reason\\":\\"process_death\\"}", createdAt = updatedAt,
+                ))
+                recovered++
+            }
+        }
+        return recovered
+    }
+
+    /** Resolve an ambiguous attempt only with non-empty durable reconciliation evidence. */
+    @Transaction
+    open suspend fun reconcileUnknownAttempt(
+        runId: String,
+        stepExecutionId: String,
+        attemptId: String,
+        confirmedStatus: String,
+        updatedAt: Long,
+        finishedAt: Long,
+        evidenceJson: String,
+        outputJson: String? = null,
+        error: String? = null,
+    ): Boolean {
+        if (confirmedStatus !in setOf("SUCCEEDED", "FAILED") || evidenceJson.isBlank()) return false
+        val attempt = getAttemptInternal(attemptId, stepExecutionId) ?: return false
+        if (!attempt.outcomeUnknown || attempt.status != "FAILED") return false
+        if (updateAttemptStatusIfCurrent(
+                stepExecutionId, attemptId, "FAILED", confirmedStatus,
+                outputJson, if (confirmedStatus == "FAILED") error else null, false, finishedAt,
+            ) != 1
+        ) return false
+        appendEvent(WorkflowEventEntity(
+            runId = runId, stepExecutionId = stepExecutionId, attemptId = attemptId,
+            eventType = "ATTEMPT_RECONCILED", fromStatus = "FAILED", toStatus = confirmedStatus,
+            payloadJson = evidenceJson, createdAt = updatedAt,
+        ))
         return true
     }
 
@@ -276,45 +362,33 @@ abstract class WorkflowDAO {
 private object WorkflowStatusPolicy {
     const val FAILED = "FAILED"
 
-    private val runStatuses = setOf(
-        "DRAFT",
-        "PLANNED",
-        "RUNNING",
-        "WAITING_APPROVAL",
-        "PAUSED",
-        FAILED,
-        "COMPLETED",
-        "CANCELLED",
+    private val runEdges = setOf(
+        "DRAFT" to "PLANNED", "DRAFT" to "CANCELLED",
+        "PLANNED" to "RUNNING", "PLANNED" to "CANCELLED",
+        "RUNNING" to "PAUSED", "RUNNING" to "WAITING_APPROVAL",
+        "RUNNING" to "FAILED", "RUNNING" to "COMPLETED", "RUNNING" to "CANCELLED",
+        "WAITING_APPROVAL" to "RUNNING", "WAITING_APPROVAL" to "PAUSED",
+        "WAITING_APPROVAL" to "CANCELLED",
+        "PAUSED" to "RUNNING", "PAUSED" to "CANCELLED",
     )
-    private val stepStatuses = setOf(
-        "PENDING",
-        "RUNNING",
-        "SUCCEEDED",
-        FAILED,
-        "SKIPPED",
-        "WAITING_APPROVAL",
-        "CANCELLED",
+    private val stepEdges = setOf(
+        "PENDING" to "RUNNING", "PENDING" to "FAILED", "PENDING" to "SKIPPED",
+        "PENDING" to "WAITING_APPROVAL", "PENDING" to "CANCELLED",
+        "RUNNING" to "SUCCEEDED", "RUNNING" to "FAILED",
+        "RUNNING" to "WAITING_APPROVAL", "RUNNING" to "CANCELLED",
+        "WAITING_APPROVAL" to "RUNNING", "WAITING_APPROVAL" to "CANCELLED",
+        "FAILED" to "PENDING", "FAILED" to "RUNNING", "FAILED" to "CANCELLED",
     )
-    private val attemptStatuses = setOf(
-        "PENDING",
-        "RUNNING",
-        "SUCCEEDED",
-        FAILED,
-        "WAITING_APPROVAL",
-        "CANCELLED",
+    private val attemptEdges = setOf(
+        "PENDING" to "RUNNING", "PENDING" to "CANCELLED",
+        "RUNNING" to "SUCCEEDED", "RUNNING" to "FAILED",
+        "RUNNING" to "WAITING_APPROVAL", "RUNNING" to "CANCELLED",
+        "WAITING_APPROVAL" to "RUNNING", "WAITING_APPROVAL" to "CANCELLED",
     )
 
-    fun canTransitionRun(from: String, to: String): Boolean =
-        from in runStatuses && to in runStatuses && from != to &&
-            from !in setOf("COMPLETED", "CANCELLED")
-
-    fun canTransitionStep(from: String, to: String): Boolean =
-        from in stepStatuses && to in stepStatuses && from != to &&
-            from !in setOf("SUCCEEDED", "SKIPPED", "CANCELLED")
-
-    fun canTransitionAttempt(from: String, to: String): Boolean =
-        from in attemptStatuses && to in attemptStatuses && from != to &&
-            from !in setOf("SUCCEEDED", FAILED, "CANCELLED")
+    fun canTransitionRun(from: String, to: String): Boolean = (from to to) in runEdges
+    fun canTransitionStep(from: String, to: String): Boolean = (from to to) in stepEdges
+    fun canTransitionAttempt(from: String, to: String): Boolean = (from to to) in attemptEdges
 
     fun isTerminalAttempt(status: String): Boolean =
         status in setOf("SUCCEEDED", FAILED, "CANCELLED")
