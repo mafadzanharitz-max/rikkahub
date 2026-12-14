@@ -45,17 +45,18 @@ class WorkflowGoalPlannerTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun plannerRejectsUnavailableTool() = runBlocking {
+    fun plannerRejectsUnavailableTool(): Unit = runBlocking {
         parseWorkflowGoalPlan(
             "Do work",
             """{"steps":[{"key":"one","toolName":"missing","arguments":{}}]}""",
             listOf(writeTool),
             "plan-2",
         )
+        Unit
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun plannerRejectsForwardDependency() = runBlocking {
+    fun plannerRejectsForwardDependency(): Unit = runBlocking {
         parseWorkflowGoalPlan(
             "Do work",
             """{"steps":[
@@ -65,15 +66,17 @@ class WorkflowGoalPlannerTest {
             listOf(writeTool),
             "plan-3",
         )
+        Unit
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun plannerRejectsMissingRequiredToolArguments() = runBlocking {
+    fun plannerRejectsMissingRequiredToolArguments(): Unit = runBlocking {
         parseWorkflowGoalPlan(
             "Do work",
             """{"steps":[{"key":"one","toolName":"write","arguments":{}}]}""",
             listOf(writeTool),
             "plan-4",
         )
+        Unit
     }
 }
