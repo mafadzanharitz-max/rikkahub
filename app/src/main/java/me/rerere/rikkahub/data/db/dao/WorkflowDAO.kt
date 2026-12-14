@@ -374,7 +374,7 @@ private object WorkflowStatusPolicy {
         "PAUSED" to "RUNNING", "PAUSED" to "CANCELLED",
     )
     private val stepEdges = setOf(
-        "PENDING" to "RUNNING", "PENDING" to "FAILED", "PENDING" to "SKIPPED",
+        "PENDING" to "RUNNING", "PENDING" to "SUCCEEDED", "PENDING" to "FAILED", "PENDING" to "SKIPPED",
         "PENDING" to "WAITING_APPROVAL", "PENDING" to "CANCELLED",
         "RUNNING" to "SUCCEEDED", "RUNNING" to "FAILED",
         "RUNNING" to "WAITING_APPROVAL", "RUNNING" to "CANCELLED",
