@@ -2526,3 +2526,17 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Physical validation decision: current signed #507 Release is **WAJIB DIPASANG** when proceeding to the physical acceptance gate. First perform non-destructive install-over/startup and Workflow History/Result UI smoke checks; no clear data/uninstall/reset. For backup/restore, verify an export before any restore and never overwrite live data without a separately verified backup and explicit approval.
 - Before enabling real external tool execution on device, prioritize R5 permission/approval consistency across ChatToolFactory, Skills, Workspace/local tools and other execution surfaces (R5 unit currently 50%). A limited UI/device smoke test can proceed with external tools disabled. R6 generic fallback and R7 A2A/tool-name collision remain independent unaccepted gaps.
 - Documentation-only commit includes `[skip ci]`; no APK rebuild is expected.
+
+
+## 2026-12-15 — R5 permission/approval consistency accepted (Build #509)
+
+- Branch `armv7/mainline`; validated source/test HEAD `53ef7d01a0d5aac2ec0f9a0da3986f4da25088e8`.
+- Run [#509 / 49372799213](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49372799213) completed **SUCCESS**; job `build-armv7a` ID `151949881856`, all 63 steps passed. Duration reported by CHIEF: 14m 28s.
+- Downloaded diagnostics artifact `16799459852` (`armv7a-unit-test-diagnostics`, 835,900 bytes; SHA-256 `f70d67e86c3e3eb5bd341c21f2f1b5219f6969a84edb6b4303d6ce200907e969`). Parsed all XML: **1,522 unit tests, 0 failures, 0 errors, 2 skipped**; 233 unit-test XML files. Skips: `DeepSeekImporterTest` 1 and `PdfCorpusTest` 1.
+- Focused suites: `AgentLoopTest` 27/27, `ClipboardToolTest` 3/3, `ConversationMessagesTest` 12/12. Instrumentation XML: **74/74 passed**, 0 failures/errors/skips; `WorkflowDAOTest` 17/17, `WorkflowEngineE2ETest` 5/5, `WorkflowHistoryPageTest` 1/1. Instrumentation ran on API 28 x86 + ARMv7 translation, not native API 27/physical ARMv7.
+- Release artifact `16802086525`, `RikkaHub-3.3.0-ARMv7a-release`, 15,337,209 bytes, archive SHA-256 `69179c0e1f8c00a4302036bd9d9d6dce39f84ad45ba555f1256d3603b4a522ae`. Release creation, ELF validation, optimized APK validation, permanent signature verification, upload and cleanup steps succeeded.
+- R5's five equal-weight units: AgentLoop lifecycle 75%; permission/approval/pause-resume consistency 75%; cancellation/retry 75%; persistence/recovery 75%; full execution-surface integration 50%. R5 = **70%**, up from 65%.
+- Updated overall measurement: R1 65% | R2 75% | R3 70% | R4 65% | R5 70% | R6 50% | R7 50% | R8 72.22%; overall **64.65%**, up from 64.03%. Only the R5 permission/approval unit changed; other workstream scores were carried forward.
+- Release #509 supersedes #507 as the latest source-matched signed candidate and is **WAJIB DIPASANG** for non-destructive install-over/startup/data-preservation and Workflow History/Result plus approval smoke checks on Samsung Galaxy J7 Prime API 27. No clear data, uninstall, reset, or clean install. No build/compile/heavy test on the phone.
+- Next priorities for a later session: R6 generic cross-provider fallback (pre-output safety and correct usage attribution); R7 A2A protocol evidence and collision-safe cross-server tool naming (MCP OAuth remains CLOSED/LOCKED); R4 local conversation search E2E and its distinction from external web search.
+- Five formal CLOSED / LOCKED groups remain unchanged; no workstream is DONE/CLOSED. This documentation checkpoint triggers no APK build.

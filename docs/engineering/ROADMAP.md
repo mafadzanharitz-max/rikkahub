@@ -5,8 +5,8 @@
 **Target:** Android minimum API 27, ARMv7 `armeabi-v7a`  
 **Audit repository:** 2026-12-15  
 **Source revision audit historis (2026-12-09):** `50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334`  
-**Source/test revision terbaru yang divalidasi CI Release (Build #507, 2026-12-15):** `456da6074d638d82fc956c7a19b431a30389451c`  
-**HEAD branch live sebelum commit dokumentasi (2026-12-15):** `456da6074d638d82fc956c7a19b431a30389451c`
+**Source/test revision terbaru yang divalidasi CI Release (Build #509, 2026-12-15):** `53ef7d01a0d5aac2ec0f9a0da3986f4da25088e8`  
+**HEAD branch live sebelum commit dokumentasi (2026-12-15):** `53ef7d01a0d5aac2ec0f9a0da3986f4da25088e8`
 
 Dokumen ini adalah satu-satunya daftar ruang lingkup RikkaHub ARMv7. **Jumlah jalur resmi selalu tepat delapan.** Tidak ada sub-jalur, child task, pecahan milestone, atau backlog teknis paralel. Temuan teknis menjadi bukti untuk status jalur induknya, bukan pekerjaan baru yang ditambahkan ke daftar.
 
@@ -666,3 +666,42 @@ ROADMAP mendefinisikan R8 sebagai Workflow Engine generik untuk kemampuan produk
 - **High-risk item to close before enabling real external tool execution on the phone:** R5 permission/approval consistency across ChatToolFactory, Skills, Workspace/local tools, and other execution surfaces (currently 50%). Confirm that approval cannot be bypassed across surfaces and that cancellation does not imply an external side effect has stopped. This is a security/side-effect gate, not a blocker for a limited UI/install smoke test with external tools disabled. R6 generic fallback (25%) and R7 A2A/tool-name collision acceptance (25%) remain separate integration gaps; do not infer them as passed from #507.
 - No heavy build/test/Termux work is requested from Papah's Samsung device. Five CLOSED / LOCKED groups remain untouched.
 - This checkpoint is documentation-only; commit message includes `[skip ci]`, so no APK build is expected.
+
+
+## 2026-12-15 — R5 permission/approval consistency accepted (Build #509)
+
+**Repository and CI evidence**
+- Official branch: `armv7/mainline`; source/test HEAD: `53ef7d01a0d5aac2ec0f9a0da3986f4da25088e8` (the source commit immediately before this documentation-only reconciliation).
+- Workflow [#509 / 49372799213](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49372799213) completed **SUCCESS**; job `build-armv7a` ID `151949881856`, all 63 steps succeeded. CHIEF-reported elapsed time: 14m 28s.
+- Diagnostics artifact `16799459852`, `armv7a-unit-test-diagnostics`, 835,900 bytes, archive SHA-256 `f70d67e86c3e3eb5bd341c21f2f1b5219f6969a84edb6b4303d6ce200907e969`, expires 2026-12-21. The archive was downloaded and its XML files parsed directly.
+- Unit-test XML: **1,522 tests, 0 failures, 0 errors, 2 skipped** across 233 unit-test XML files. The two skipped cases are `DeepSeekImporterTest` (1) and `PdfCorpusTest` (1). No failed/error suite exists.
+- Focused R5 unit suites: `AgentLoopTest` **27/27**, `ClipboardToolTest` **3/3**, and `ConversationMessagesTest` **12/12**; all have zero failures/errors/skips.
+- Android instrumentation XML: **74/74 passed**, 0 failures/errors/skips. Relevant suites include `WorkflowDAOTest` **17/17**, `WorkflowEngineE2ETest` **5/5**, and `WorkflowHistoryPageTest` **1/1**. Environment: API 28 x86 with ARMv7 translation, not native physical ARMv7/API 27.
+- Release artifact `16802086525`, `RikkaHub-3.3.0-ARMv7a-release`, 15,337,209 bytes, archive SHA-256 `69179c0e1f8c00a4302036bd9d9d6dce39f84ad45ba555f1256d3603b4a522ae`. Workflow steps for Release APK creation, actual ARMv7 ELF validation, optimized APK verification, permanent signature/certificate verification, artifact upload, and temporary signing cleanup all completed SUCCESS.
+- This is the latest CI-verified Release candidate and supersedes #507 for the next physical acceptance attempt. It does not transfer prior physical-device evidence to this source commit.
+
+**R5 five-unit remeasurement — equal weights**
+1. AgentLoop multi-step/streaming execution lifecycle: **75%** — `AgentLoopTest` 27/27 passed on #509.
+2. Permission, tool approval, pause/resume consistency across execution surfaces: **75%** — fail-closed AgentLoop approval dispatch, approval-aware wrappers for Clipboard write, Calendar create, and Workspace shell, plus existing remote MCP approval enforcement are present; focused AgentLoop and Clipboard regression suites passed. Direct tests do not exhaustively exercise every surface, so full surface integration remains separate below.
+3. Cancellation and retry/error lifecycle: **75%** — AgentLoop cancellation/retry regression coverage passed; started external tool cancellation is represented conservatively as `outcome_unknown`, with `ConversationMessagesTest` 12/12 passed.
+4. State persistence and recovery/resumption: **75%** — existing session persistence/recovery regression evidence remains; this run adds no claim of physical runtime acceptance.
+5. Execution-surface integration (ChatToolFactory, Skills, Workspace, local tools, Phone Use): **50%** — source integrations and focused suites exist, but no single E2E suite proves every surface and combination together. Phone Use remains API 30+ and is not available at minimum API 27.
+
+- R5 = (75 + 75 + 75 + 75 + 50) / 5 = **70%** (previous 65%).
+- R1 **65%** | R2 **75%** | R3 **70%** | R4 **65%** | R5 **70%** | R6 **50%** | R7 **50%** | R8 **72.22%**.
+- Overall index = (65 + 75 + 70 + 65 + 70 + 50 + 50 + 72.22) / 8 = **64.65%** (previous 64.03%). Only the R5 permission/approval unit changed from 50% to 75%; R1–R4 and R6–R8 are carried forward, not re-audited.
+- No workstream is DONE/CLOSED. The five formal CLOSED / LOCKED groups remain unchanged.
+
+**Physical device validation and APK disposition**
+- Release #509 is the current signed source-matched candidate for non-destructive install-over validation on Samsung Galaxy J7 Prime, Android 8.1/API 27. Classification: **WAJIB DIPASANG**.
+- Minimal device check: install over the existing app without clearing data or uninstalling; confirm package update/install success, app startup, existing conversation/data presence, then verify Workflow History/Result UI and basic approval prompt/decision behavior. Do not enable real external side-effect tools until their device behavior is observed. No clear-data/reset/clean-install step is authorized or required.
+- API 28 x86 + ARMv7 translation instrumentation does not substitute for this physical API 27 check. Do not ask Papah to build, compile, or run heavy tests on the phone/Termux.
+
+**Next priority candidates (planning only; no new scope added)**
+- R6 generic fallback: define shared fallback eligibility and a strict pre-output boundary; preserve partial-stream/message semantics and attribute usage to the provider actually selected. Do not infer model equivalence from matching IDs or reuse same-provider retry as cross-provider fallback.
+- R7 A2A and tool-name collision: establish whether A2A protocol support belongs in current scope; separately design deterministic collision-safe tool identifiers while preserving persisted tool-call compatibility. MCP OAuth stays CLOSED / LOCKED.
+- R4 local search: trace local conversation search from query/index state through result ordering, UI selection/navigation and data consistency; keep it distinct from external web search and citation handling.
+
+**Documentation disposition**
+- This entry records evidence from Run #509 only. No source, tests, workflow configuration, signing, secrets, package identity, or CLOSED / LOCKED acceptance groups changed.
+- The R1–R8 values are evidence progress, not product readiness. R5 remains IN PROGRESS.
