@@ -44,4 +44,39 @@ class WorkflowContractsTest {
         val step = WorkflowStepSpec("duplicate", 0, "noop")
         WorkflowContractValidator.validatePlan(WorkflowPlan("test", 1, "Test", steps = listOf(step, step.copy(index = 1))))
     }
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsForwardConditionDependency() {
+        val first = WorkflowStepSpec(
+            key = "first", index = 0, handlerType = "noop",
+            condition = WorkflowCondition("later", "ready", "true"),
+        )
+        val later = WorkflowStepSpec("later", 1, "noop")
+        WorkflowContractValidator.validatePlan(
+            WorkflowPlan("forward", 1, "Forward dependency", steps = listOf(first, later))
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsUnknownConditionDependency() {
+        val step = WorkflowStepSpec(
+            key = "consumer", index = 1, handlerType = "noop",
+            condition = WorkflowCondition("missing", "ready", "true"),
+        )
+        WorkflowContractValidator.validatePlan(
+            WorkflowPlan("unknown", 1, "Unknown dependency", steps = listOf(step))
+        )
+    }
+
+    @Test
+    fun acceptsConditionDependencyOnEarlierStep() {
+        val source = WorkflowStepSpec("source", 0, "noop")
+        val consumer = WorkflowStepSpec(
+            key = "consumer", index = 1, handlerType = "noop",
+            condition = WorkflowCondition("source", "ready", "true"),
+        )
+        WorkflowContractValidator.validatePlan(
+            WorkflowPlan("ordered", 1, "Ordered dependency", steps = listOf(consumer, source))
+        )
+    }
+
 }

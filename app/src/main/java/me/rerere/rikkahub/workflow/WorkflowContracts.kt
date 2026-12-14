@@ -34,12 +34,20 @@ object WorkflowContractValidator {
         require(plan.steps.isNotEmpty())
         require(plan.steps.map { it.key }.distinct().size == plan.steps.size) { "Duplicate step key" }
         require(plan.steps.map { it.index }.distinct().size == plan.steps.size) { "Duplicate step index" }
+        val stepsByKey = plan.steps.associateBy { it.key }
         plan.steps.forEach { step ->
             require(step.key.isNotBlank() && step.handlerType.isNotBlank())
             parseObject(step.inputJson, "Input for ${step.key}")
-            step.condition?.let {
-                require(it.sourceStepKey.isNotBlank() && it.field.isNotBlank())
-                Json.parseToJsonElement(it.expectedJson)
+            step.condition?.let { condition ->
+                require(condition.sourceStepKey.isNotBlank() && condition.field.isNotBlank())
+                Json.parseToJsonElement(condition.expectedJson)
+                val source = stepsByKey[condition.sourceStepKey]
+                    ?: throw IllegalArgumentException(
+                        "Condition for ${step.key} references unknown step ${condition.sourceStepKey}"
+                    )
+                require(source.index < step.index) {
+                    "Condition for ${step.key} must reference a preceding step"
+                }
             }
         }
     }
