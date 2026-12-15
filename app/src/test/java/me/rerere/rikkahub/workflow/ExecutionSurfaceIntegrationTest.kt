@@ -270,7 +270,7 @@ class ExecutionSurfaceIntegrationTest {
 
         entered.await()
         job.cancelAndJoin()
-        val saved = assertNotNull(persisted)
+        val saved = checkNotNull(persisted)
         val savedTool = saved.currentMessages.last().getTools().single()
         assertFalse(savedTool.isExecuted)
         assertNotNull(savedTool.startedAt)
