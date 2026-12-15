@@ -18,6 +18,8 @@ data class Tool(
     val execute: suspend (JsonElement) -> List<UIMessagePart>,
     /** Optional execution path that receives the approval decision made for this exact tool call. */
     val executeWithApproval: (suspend (JsonElement, Boolean) -> List<UIMessagePart>)? = null,
+    /** Legacy names accepted only for resuming already-persisted tool calls; never exposed to providers. */
+    val aliases: Set<String> = emptySet(),
 )
 
 @Serializable

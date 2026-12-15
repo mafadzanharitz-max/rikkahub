@@ -87,15 +87,11 @@ class ChatToolFactory(
             }
             mcpTools.forEach { (serverId, serverName, tool) ->
                 add(
-                    Tool(
-                        name = "mcp__${serverName}__${tool.name}",
-                        description = tool.description ?: "",
-                        parameters = { tool.inputSchema },
-                        needsApproval = { tool.needsApproval },
-                        execute = { mcpManager.callTool(serverId, tool.name, it.jsonObject, approved = false) },
-                        executeWithApproval = { args, approved ->
-                            mcpManager.callTool(serverId, tool.name, args.jsonObject, approved)
-                        },
+                    createMcpToolDefinition(
+                        serverId = serverId,
+                        serverName = serverName,
+                        tool = tool,
+                        callTool = mcpManager::callTool,
                     )
                 )
             }

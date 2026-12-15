@@ -760,6 +760,35 @@ class AgentLoopTest {
     }
 
     @Test
+    fun `persisted legacy tool names resolve through aliases`() = runTest {
+        var executions = 0
+        val legacyName = "mcp__shared__search"
+        val registered = Tool(
+            name = "mcp_0123456789abcdef0123456789abcdef_0123456789abcdef0123",
+            description = "MCP search",
+            execute = {
+                executions++
+                ok()
+            },
+            aliases = setOf(legacyName),
+        )
+        provider.stream {
+            toolCall("legacy-call", legacyName)
+            finish()
+        }
+        provider.stream {
+            text("done")
+            finish()
+        }
+
+        val finished = runToEnd(request(tools = listOf(registered))).finished()
+
+        assertEquals(1, executions)
+        assertEquals("ok", finished.message.tool("legacy-call").outputText())
+        assertEquals(AgentFinishReason.Completed, finished.reason)
+    }
+
+    @Test
     fun `continuing a reply does not ask for pending parts`() = runTest {
         val noticeHooks = PendingHooks(hooks, listOf(notice("a")))
         provider.stream {
