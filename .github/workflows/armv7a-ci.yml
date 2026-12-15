@@ -1,0 +1,409 @@
+name: RikkaHub J7 Prime ARMv7 Release
+
+on:
+  push:
+    branches:
+      - armv7/mainline
+  pull_request:
+    branches:
+      - master
+      - armv7/mainline
+  # Manual dispatch tetap tersedia untuk validasi ulang yang disengaja.
+  workflow_dispatch:
+    inputs:
+      run_r2_instrumentation:
+        description: "Run app Android instrumentation tests on an API 28 x86 emulator with ARMv7 translation"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: armv7a-compatibility-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-armv7a:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Test ARMv7 ELF APK validator
+        run: python3 -m unittest discover -s scripts/ci -p 'test_verify_armv7_elf.py' -v
+      - name: Test Knowledge FTS workspace scope SQL
+        run: python3 -m unittest discover -s scripts/ci -p 'test_knowledge_scope_sql.py' -v
+      - name: Test Knowledge database migrations on host SQLite
+        run: python3 -m unittest discover -s scripts/ci -p 'test_knowledge_migrations.py' -v
+      - name: Test SQLite extension-loading guard
+        run: python3 -m unittest discover -s scripts/ci -p 'test_sqlite_extension_security.py' -v
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 9.15.9
+          run_install: false
+      - name: Install web UI dependencies
+        working-directory: web-ui
+        # Require the checked-in lockfile to match package.json; fail instead of resolving floating versions.
+        run: pnpm install --frozen-lockfile --reporter=append-only
+      - name: Verify checked-in ARMv7 overlay identity
+        run: python3 scripts/ci/verify-repository-identity.py
+      - name: Apply fail-closed ARMv7 source adaptations
+        run: |
+          # Keep the compatibility adaptation deterministic and entirely in this repository.
+          python3 scripts/ci/patch-overlay-compat.py
+          python3 scripts/ci/apply-overlay.py .
+      - name: Apply bounded RootFS archive extraction hardening
+        run: python3 scripts/ci/patch-rootfs-archive-hardening.py .
+      - name: Validate generated RootFS patch and patch idempotency
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts/ci -p 'test_patch_rootfs_archive_hardening.py' -v
+          python3 -m py_compile scripts/ci/*.py
+          INSTALLER="workspace/src/main/java/me/rerere/workspace/RootfsInstaller.kt"
+          TESTS="workspace/src/test/java/me/rerere/workspace/RootfsInstallerTest.kt"
+          BEFORE="$(sha256sum "$INSTALLER" "$TESTS")"
+          python3 scripts/ci/patch-rootfs-archive-hardening.py .
+          AFTER="$(sha256sum "$INSTALLER" "$TESTS")"
+          if [ "$BEFORE" != "$AFTER" ]; then
+            echo "::error::RootFS archive patch is not idempotent."
+            diff -u <(printf '%s\\n' "$BEFORE") <(printf '%s\\n' "$AFTER") || true
+            exit 1
+          fi
+          python3 scripts/ci/validate-rootfs-patch.py .
+      - name: Make an empty fork release feed a clean no-update state
+        run: python3 scripts/ci/patch-armv7-updater.py
+      - name: Verify generated source identity
+        run: python3 scripts/ci/verify-repository-identity.py
+      - name: Install pinned Android SDK, NDK and CMake
+        run: python3 scripts/ci/setup-android.py
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with:
+          # Allow cache writes for trusted branch pushes; keep pull-request jobs read-only.
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+      - name: Install Maven Central mirror routing
+        run: |
+          set -euo pipefail
+          GRADLE_USER_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$GRADLE_USER_HOME/init.d"
+          install -m 0644 .github/gradle/maven_central_mirror.gradle \
+            "$GRADLE_USER_HOME/init.d/maven_central_mirror.gradle"
+          test -s "$GRADLE_USER_HOME/init.d/maven_central_mirror.gradle"
+          echo "Maven Central mirror routing installed for Gradle settings and project repositories."
+
+      - name: Create CI-only Google Services configuration
+        run: |
+          cat > app/google-services.json <<'JSON'
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "rikkahub-armv7-ci",
+              "storage_bucket": "rikkahub-armv7-ci.appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000001",
+                  "android_client_info": {"package_name": "me.rerere.rikkahub"}
+                },
+                "api_key": [{"current_key": "ci-placeholder-not-a-real-key"}],
+                "services": {}
+              },
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000002",
+                  "android_client_info": {"package_name": "me.rerere.rikkahub.debug"}
+                },
+                "api_key": [{"current_key": "ci-placeholder-not-a-real-key"}],
+                "services": {}
+              }
+            ],
+            "configuration_version": "1"
+          }
+          JSON
+      - name: Build checksum-locked ARMv7 native components
+        run: python3 scripts/ci/build-native.py
+      - name: Configure permanent release signing key
+        if: ${{ github.event_name != 'pull_request' }}
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${RELEASE_KEYSTORE_BASE64:?Missing RELEASE_KEYSTORE_BASE64 secret}"
+          : "${RELEASE_KEYSTORE_PASSWORD:?Missing RELEASE_KEYSTORE_PASSWORD secret}"
+          : "${RELEASE_KEY_ALIAS:?Missing RELEASE_KEY_ALIAS secret}"
+          : "${RELEASE_KEY_PASSWORD:?Missing RELEASE_KEY_PASSWORD secret}"
+
+          KEYSTORE="$RUNNER_TEMP/rikkahub-release.jks"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          test -s "$KEYSTORE"
+
+          # Validate each credential separately without printing any secret.
+          if ! keytool -list -keystore "$KEYSTORE" \
+            -storepass "$RELEASE_KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+            echo "::error::Keystore could not be opened. Check RELEASE_KEYSTORE_BASE64 and RELEASE_KEYSTORE_PASSWORD."
+            exit 1
+          fi
+          if ! keytool -list -keystore "$KEYSTORE" \
+            -storepass "$RELEASE_KEYSTORE_PASSWORD" \
+            -alias "$RELEASE_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Keystore opened, but RELEASE_KEY_ALIAS was not found."
+            exit 1
+          fi
+
+          # Verify that the private-key password unlocks the selected key.
+          export KEYSTORE
+          if ! jshell --execution local <<'JAVA' >/dev/null 2>&1
+          import java.io.*;
+          import java.nio.file.*;
+          import java.security.*;
+          import java.security.PrivateKey;
+          char[] storePass = System.getenv("RELEASE_KEYSTORE_PASSWORD").toCharArray();
+          char[] keyPass = System.getenv("RELEASE_KEY_PASSWORD").toCharArray();
+          KeyStore ks = KeyStore.getInstance("PKCS12");
+          try (InputStream in = Files.newInputStream(Path.of(System.getenv("KEYSTORE")))) {
+              ks.load(in, storePass);
+          }
+          String alias = System.getenv("RELEASE_KEY_ALIAS");
+          if (!(ks.getKey(alias, keyPass) instanceof PrivateKey)) throw new Exception("Private key unavailable");
+          System.out.println("Private key password validated");
+          /exit
+          JAVA
+          then
+            echo "::error::Keystore and alias are valid, but RELEASE_KEY_PASSWORD does not unlock the private key."
+            exit 1
+          fi
+
+          # Write Java-properties-safe values without printing credentials.
+          export KEYSTORE
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          def escape(value):
+              if any(ch in value for ch in "\r\n\t\f"):
+                  raise SystemExit("Signing values must not contain line breaks or tabs")
+              out = []
+              for i, ch in enumerate(value):
+                  if ch == "\\":
+                      out.append("\\\\")
+                  elif ch in "=:#! " or (ch == " " and i == 0):
+                      out.append("\\" + ch)
+                  else:
+                      out.append(ch)
+              return "".join(out)
+
+          values = {
+              "storeFile": os.environ["KEYSTORE"],
+              "storePassword": os.environ["RELEASE_KEYSTORE_PASSWORD"],
+              "keyAlias": os.environ["RELEASE_KEY_ALIAS"],
+              "keyPassword": os.environ["RELEASE_KEY_PASSWORD"],
+          }
+          Path("local.properties").write_text(
+              "".join(f"{key}={escape(value)}\n" for key, value in values.items()),
+              encoding="utf-8",
+          )
+          PY
+      # Includes the Knowledge Engine chunking, scope and revision unit tests.
+      - name: Run unit tests (Debug variants)
+        run: |
+          ./gradlew :app:testGithubDebugUnitTest \
+            :ai:testDebugUnitTest :common:testDebugUnitTest \
+            :document:testDebugUnitTest :material3:testDebugUnitTest \
+            :mediagen:testDebugUnitTest :oauth:testDebugUnitTest \
+            :search:testDebugUnitTest :speech:testDebugUnitTest \
+            :ui:testDebugUnitTest :web:testDebugUnitTest \
+            :workspace:testDebugUnitTest :terminal:testDebugUnitTest \
+            :sqlite-android:compileDebugAndroidTestJavaWithJavac \
+            :sqlite-android:testSqliteIntegrityVerifier \
+            --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
+      # One-shot marker on push plus an explicit manual option. The API 28 x86 image
+      # provides the Android 9 ARM binary translation path for this ARMv7-only app.
+      - name: Run app Android instrumentation tests (API 28 ARMv7 translation)
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_r2_instrumentation) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[r2-instrumentation]')) }}
+        timeout-minutes: 45
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          EMULATOR="$ANDROID_HOME/emulator/emulator"
+          "$SDKMANAGER" --install "platforms;android-28" "system-images;android-28;google_apis;x86" "emulator"
+          echo "no" | "$AVDMANAGER" create avd --force --name r2-api28 --package "system-images;android-28;google_apis;x86" --device "pixel_2"
+          # GitHub-hosted Linux runners expose KVM, but /dev/kvm is not readable by default.
+          # Apply GitHub's documented udev rule before checking emulator acceleration.
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          "$EMULATOR" -accel-check
+          "$EMULATOR" -avd r2-api28 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel auto -no-snapshot -wipe-data > "$RUNNER_TEMP/r2-emulator.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/r2-emulator.pid"
+          echo "Waiting for Android emulator ADB transport..."
+          timeout 300 adb wait-for-device
+          echo "ADB transport is available; waiting for Android framework boot."
+          booted=false
+          for attempt in $(seq 1 60); do
+            # adb shell can itself hang even after wait-for-device succeeds.
+            # Bound each probe so the boot loop has a real upper time limit.
+            if [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = "1" ]; then
+              booted=true
+              echo "Android framework boot completed (probe $attempt/60)."
+              break
+            fi
+            if [ "$((attempt % 6))" -eq 0 ]; then
+              echo "Android framework is not ready yet (probe $attempt/60)."
+              adb devices -l || true
+            fi
+            sleep 5
+          done
+          if [ "$booted" != true ]; then
+            echo "::error::Android API 28 emulator did not finish booting within the bounded probe window."
+            adb devices -l || true
+            echo "----- Emulator log -----"
+            cat "$RUNNER_TEMP/r2-emulator.log" || true
+            exit 1
+          fi
+          echo "Reading emulator ABI list..."
+          ABI_LIST="$(timeout 15 adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
+          echo "Emulator supported ABIs: $ABI_LIST"
+          case ",$ABI_LIST," in
+            *,armeabi-v7a,*) ;;
+            *)
+              echo "::error::Emulator does not advertise armeabi-v7a compatibility."
+              cat "$RUNNER_TEMP/r2-emulator.log" || true
+              exit 1
+              ;;
+          esac
+          echo "Disabling Android UI animations..."
+          timeout 15 adb shell settings put global window_animation_scale 0
+          timeout 15 adb shell settings put global transition_animation_scale 0
+          timeout 15 adb shell settings put global animator_duration_scale 0
+          echo "Starting connected Android instrumentation tests..."
+          ./gradlew :app:connectedGithubDebugAndroidTest \
+            --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
+      - name: Upload unit test diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: armv7a-unit-test-diagnostics
+          path: |
+            **/build/reports/tests/**
+            **/build/test-results/**
+            third_party/sqlite-android/build/reports/androidTests/**
+            third_party/sqlite-android/build/outputs/androidTest-results/**
+            app/build/reports/androidTests/**
+            app/build/outputs/androidTest-results/**
+            sqlite-instrumentation-diagnostics/**
+            app/schemas/**/*.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Create Release APK (separate Room KSP invocation)
+        if: ${{ github.event_name != 'pull_request' }}
+        run: |
+          ./gradlew :app:assembleGithubRelease \
+            --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
+      - name: Validate actual ARMv7 ELF headers (Release APK)
+        if: ${{ github.event_name != 'pull_request' }}
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/github/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          python3 scripts/ci/verify-armv7-elf.py "$APK"
+      - name: Verify and report optimized release APK
+        if: ${{ github.event_name != 'pull_request' }}
+        run: |
+          python3 - <<'PY'
+          import pathlib, zipfile
+          apk_dir = pathlib.Path("app/build/outputs/apk/github/release")
+          apks = list(apk_dir.glob("*.apk"))
+          assert len(apks) == 1, f"Expected one release APK, found: {apks}"
+          apk = apks[0]
+          groups = {"DEX": [], "Native": [], "Resources": [], "Assets": [], "Other": []}
+          with zipfile.ZipFile(apk) as archive:
+              entries = [(i.filename, i.file_size, i.compress_size)
+                         for i in archive.infolist() if not i.is_dir()]
+              libs = [n for n, _, _ in entries if n.startswith("lib/") and n.endswith(".so")]
+              assert libs, "Release APK contains no native libraries"
+              wrong = [n for n in libs if not n.startswith("lib/armeabi-v7a/")]
+              assert not wrong, f"Unexpected release ABI entries: {wrong}"
+              names = {pathlib.PurePosixPath(n).name for n in libs}
+              required = {"libsimple.so", "libtermux.so", "libworkspace.so",
+                          "libproot_exec.so", "libproot_loader.so",
+                          "libquickjs.so", "libsqlite3x.so"}
+              assert required <= names, f"Missing native components: {sorted(required - names)}"
+              for name, raw, packed in entries:
+                  if name.endswith(".dex"):
+                      group = "DEX"
+                  elif name.startswith("lib/") and name.endswith(".so"):
+                      group = "Native"
+                  elif name.startswith("res/") or name == "resources.arsc":
+                      group = "Resources"
+                  elif name.startswith("assets/"):
+                      group = "Assets"
+                  else:
+                      group = "Other"
+                  groups[group].append((name, raw, packed))
+              lines = [
+                  "## Optimized ARMv7 Release APK audit",
+                  f"- APK: **{apk}**",
+                  f"- APK file size: **{apk.stat().st_size / 1024 / 1024:.2f} MiB**",
+                  f"- ZIP entries: **{len(entries)}**",
+                  f"- Verified native libraries: **{len(libs)} ARMv7 ELF entries**",
+                  "",
+                  "| Group | Uncompressed | Compressed |",
+                  "|---|---:|---:|",
+              ]
+              for group, items in groups.items():
+                  raw = sum(x[1] for x in items)
+                  packed = sum(x[2] for x in items)
+                  lines.append(f"| {group} | {raw / 1024 / 1024:.2f} MiB | {packed / 1024 / 1024:.2f} MiB |")
+              lines += ["", "### 15 largest release entries", "| Entry | Uncompressed | Compressed |", "|---|---:|---:|"]
+              for name, raw, packed in sorted(entries, key=lambda x: x[1], reverse=True)[:15]:
+                  lines.append(f"| `{name}` | {raw / 1024 / 1024:.2f} MiB | {packed / 1024 / 1024:.2f} MiB |")
+              report = "\n".join(lines) + "\n"
+              print(report)
+              pathlib.Path("/tmp/release-apk-audit.md").write_text(report)
+          PY
+          cat /tmp/release-apk-audit.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify optimized Release APK signature and permanent certificate
+        if: ${{ github.event_name != 'pull_request' }}
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/github/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print -quit)"
+          test -x "$APKSIGNER"
+          REPORT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
+          printf '%s\n' "$REPORT"
+          printf '%s\n' "$REPORT" | grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true'
+          CERT_SHA256="$(printf '%s\n' "$REPORT" | sed -nE -e 's/^(V2 Signer:|Signer #[0-9]+) certificate SHA-256 digest: ([0-9A-Fa-f]+)$/\2/p' | head -n1 | tr '[:upper:]' '[:lower:]')"
+          EXPECTED_CERT_SHA256="e03d78eb2eaffe01a278f6d755698065bea6030d7f7ca937ec556345de1b3987"
+          if [ "$CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::Release APK certificate does not match the permanent RikkaHub release key."
+            exit 1
+          fi
+          echo "Verified APK Signature Scheme v2 and permanent release certificate SHA-256."
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ github.event_name != 'pull_request' }}
+        with:
+          name: RikkaHub-3.3.0-ARMv7a-release
+          path: app/build/outputs/apk/github/release/*.apk
+          if-no-files-found: error
+          retention-days: 3
+      - name: Remove generated CI configuration and temporary signing material
+        if: always()
+        run: |
+          rm -f app/google-services.json local.properties
+          rm -f "$RUNNER_TEMP/rikkahub-ci-release.jks"
+          rm -f "$RUNNER_TEMP/rikkahub-release.jks"
