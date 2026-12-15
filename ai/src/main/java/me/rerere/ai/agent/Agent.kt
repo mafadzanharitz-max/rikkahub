@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.flow
 import me.rerere.ai.core.Tool
 import me.rerere.ai.provider.Provider
 import me.rerere.ai.provider.ProviderSetting
+import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.TextGenerationParams
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
@@ -24,6 +25,15 @@ data class AgentRequest(
     /** 最多请求模型的次数 */
     val maxSteps: Int = 256,
     val retry: RetryPolicy = RetryPolicy.NONE,
+    /** Ordered cross-provider candidates; the primary provider remains [provider]. */
+    val fallbackCandidates: List<AgentProviderCandidate> = emptyList(),
+)
+
+/** A fully resolved provider/model pair available for pre-output fallback. */
+data class AgentProviderCandidate(
+    val provider: Provider<ProviderSetting>,
+    val providerSetting: ProviderSetting,
+    val model: Model,
 )
 
 /** 调用方在循环各个节点上的介入点 */
@@ -35,6 +45,10 @@ interface AgentHooks {
      * 返回的 [StepRequest.params] 里的 tools 会被换成 [AgentRequest.tools]，声明给模型的工具和能执行的工具始终是同一份。
      */
     suspend fun prepareStep(messages: List<UIMessage>): StepRequest
+
+    /** Model-aware preparation; legacy hooks remain source-compatible. */
+    suspend fun prepareStep(messages: List<UIMessage>, model: Model?): StepRequest =
+        prepareStep(messages).let { step -> if (model == null) step else step.copy(params = step.params.copy(model = model)) }
 
     /**
      * 生成过程中每次发出更新之前调用，返回值只用于这一次 [AgentEvent.MessageUpdated]，不会写回循环内部。
