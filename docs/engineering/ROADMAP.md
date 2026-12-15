@@ -5,8 +5,8 @@
 **Target:** Android minimum API 27, ARMv7 `armeabi-v7a`  
 **Audit repository:** 2026-12-15  
 **Source revision audit historis (2026-12-09):** `50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334`  
-**Source/test revision terbaru yang divalidasi CI Release (Build #518, 2026-12-15):** `565795f0384fe0f48d9e9c4eedb506971b46ce85`  
-**HEAD branch live sebelum commit dokumentasi (2026-12-15):** `565795f0384fe0f48d9e9c4eedb506971b46ce85`
+**Source/test revision terbaru yang divalidasi CI Release (Build #521, 2026-12-15):** `e31cd1d5712b7ddb56b8f6088323f45a6718ef4f`  
+**HEAD branch live sebelum commit dokumentasi (2026-12-15):** `e31cd1d5712b7ddb56b8f6088323f45a6718ef4f`
 
 Dokumen ini adalah satu-satunya daftar ruang lingkup RikkaHub ARMv7. **Jumlah jalur resmi selalu tepat delapan.** Tidak ada sub-jalur, child task, pecahan milestone, atau backlog teknis paralel. Temuan teknis menjadi bukti untuk status jalur induknya, bukan pekerjaan baru yang ditambahkan ke daftar.
 
@@ -199,11 +199,11 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 | R3 | Revision, reconciliation, dan lifecycle sumber | 75% | KnowledgeGlobalRevisionTest dan KnowledgeRepositoryReconcileTest tercatat lulus pada CI terkait. |
 | R3 | Lexical retrieval melalui FTS/tokenizer produksi | 75% | Test lexicalSearchUsesProductionSimpleTokenizerAndReturnsSnippet lulus pada instrumentation API 28 translation. |
 | R3 | Semantic dan hybrid retrieval | 75% | Build #454 KnowledgeGlobalRevisionTest 9/9 termasuk semantic/hybrid; batas emulator tetap berlaku. |
-| R4 | Local conversation search | 50% | Source dan regression suite tersedia; rantai UI end-to-end belum terbukti. |
+| R4 | Local conversation search | 75% | `SearchFlowIntegrationTest.localConversationAndMessageSearchTrackInsertUpdateDeleteAndNavigation` lulus 1/1 pada JVM/Robolectric API 27; Room in-memory memverifikasi lifecycle conversation/DAO, tetapi FTS memakai recording fake indexer dan bukan produksi SQLite FTS. |
 | R4 | External provider search dan isolasi kegagalan | 75% | SearchTools/ExternalWebSearch dan provider suites tercatat dalam aggregate unit-test pass. |
 | R4 | Multi-provider aggregation, dedupe, ranking | 75% | MultiSearchEngine regression tests dan penerimaan perangkat Build #287 untuk komponen ini. |
 | R4 | Citation creation/export | 75% | CitationExportTest tercatat; ini tidak membuktikan navigasi UI penuh. |
-| R4 | Citation tap/navigation dan provenance end-to-end | 50% | Source menghubungkan search result ID ke citation Markdown dan URL yang dibuka; tes integrasi seluruh rantai belum ada. |
+| R4 | Citation tap/navigation dan provenance end-to-end | 75% | `SearchFlowIntegrationTest.externalSearchToolOutputCitationClickResolvesOnlyValidTargetUrl` lulus 1/1; fixture OkHttp → SearchService → `search_web` → citation resolver memverifikasi URL HTTPS dan menolak `javascript:`. Callback UI Compose aktual dan provenance lintas provider live belum diuji. |
 | R5 | AgentLoop multi-step/streaming execution lifecycle | 75% | AgentLoopTest 25 regression tests tercatat dalam unit-test baseline. |
 | R5 | Permission, tool approval, pause/resume lintas execution surfaces | 50% | Komponen dan test AgentLoop ada; integrasi seluruh surface belum terbukti. |
 | R5 | Cancellation dan retry/error lifecycle | 75% | Regression coverage AgentLoop mencakup cancellation/retry; batas lintas-surface tersisa. |
@@ -760,3 +760,16 @@ ROADMAP mendefinisikan R8 sebagai Workflow Engine generik untuk kemampuan produk
 - Overall index = (65 + 75 + 70 + 65 + 70 + 75 + 70 + 72.22) / 8 = **70.28%**, from **67.78%**. Only R7 was remeasured; R1–R6 and R8 are carried forward, not re-audited in this checkpoint.
 - R7 remains **IN PROGRESS**, not DONE/CLOSED. SSE streaming and full multi-agent integration remain unverified. MCP OAuth and the other four formal CLOSED / LOCKED groups remain untouched.
 - APK classification for this documentation-only reconciliation: **TIDAK PERLU DIPASANG**. TIDAK ADA APK YANG PERLU DIPASANG.
+
+## 2026-12-15 — R4 local search dan citation integration evidence (Run #521)
+
+- Branch `armv7/mainline`; source/test HEAD `e31cd1d5712b7ddb56b8f6088323f45a6718ef4f`; Run [#521 / 49478869796](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49478869796) **SUCCESS** dalam 11m20s. Job `build-armv7a` menyelesaikan 63 langkah sukses.
+- Diagnostics artifact `16851585322` (`armv7a-unit-test-diagnostics`, 743,460 bytes; SHA-256 `d08c8a945409a8869fe18675ef19aacee569d6c52e6b596d8db692ee4a0d9356`) diperiksa dari seluruh XML: **239 suite, 1,545 tests, 0 failures, 0 errors, 2 skipped**.
+- Suite R4 yang diperiksa: `SearchFlowIntegrationTest` **2/2**; `ConversationRepositoryRoomTest` 2/2; `SearchToolsTest` 2/2; `ExternalWebSearchTest` 5/5; `MultiSearchEngineTest` 4/4; `CustomJsSearchServiceTest` 5/5; `SearchServiceHttpPolicyTest` 1/1; `DoubaoSearchServiceTest` 2/2; `ExaSearchServiceTest` 9/9. Semua suite tersebut tanpa failure/error/skip.
+- `SearchFlowIntegrationTest` dijalankan sebagai JVM/Robolectric dengan SDK target **27**, bukan Android emulator instrumentation. Tes local search memakai Room in-memory dan recording fake `ConversationMessageIndexer`: lifecycle insert/update/delete, title LIKE escaping, assistant scope, message IDs, dan navigation target terverifikasi; produksi SQLite FTS/MessageFtsManager tidak menjadi indexer tes tersebut. Tes external search memakai OkHttp interceptor fixture, menjalankan SearchService dan `search_web` nyata ke fixture response, lalu citation resolver memverifikasi URL HTTPS dan menolak scheme `javascript:`. Callback Compose aktual dan live provider provenance belum dibuktikan.
+- Run #521 instrumentation API 28 x86 + ARMv7 translation **SKIPPED**; tidak ada bukti emulator API 28 atau perangkat fisik dari run ini. Robolectric SDK 27 adalah JVM simulation, bukan runtime native Android API 27/ARMv7.
+- Lima unit R4 (bobot sama): local conversation search **75%**; external provider search/failure isolation **75%**; multi-provider aggregation/dedupe/ranking **75%**; citation creation/export **75%**; citation tap/navigation/provenance **75%**. R4 = **75%**, naik dari **65%**. Nilai 75% membatasi klaim pada integrasi dan tes otomatis remote yang lulus; belum 100% karena production FTS dan UI callback/provenance live belum dibuktikan.
+- Indeks terbaru: R1 **65%** | R2 **75%** | R3 **70%** | R4 **75%** | R5 **70%** | R6 **75%** | R7 **70%** | R8 **72.22%**. Overall = (65 + 75 + 70 + 75 + 70 + 75 + 70 + 72.22) / 8 = **71.53%**, dari **70.28%**. Hanya R4 diukur ulang; R1–R3 dan R5–R8 dibawa dari baseline terakhir, tidak diaudit ulang.
+- Run #521 Release artifact `16851976536`, 15,344,417 bytes, SHA-256 arsip `7d0a1a0b6a4a56d75ce978de89018b28663d9a405e4b47b918cd115ce61247d7`. Release assembly, ELF, optimized APK, signature/certificate, upload dan cleanup sukses. Instrumentation tetap skipped.
+- R4 tetap **IN PROGRESS**; tidak ada workstream dinyatakan DONE/CLOSED. Lima kelompok formal CLOSED / LOCKED tidak disentuh.
+- APK classification untuk rekonsiliasi R4: **TIDAK PERLU DIPASANG**; TIDAK ADA APK YANG PERLU DIPASANG. Bukti R4 yang baru adalah JVM/Robolectric dan tidak memerlukan pemasangan.

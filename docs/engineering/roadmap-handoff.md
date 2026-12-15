@@ -2565,3 +2565,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Updated index: R1 65% | R2 75% | R3 70% | R4 65% | R5 70% | R6 75% | R7 70% | R8 72.22%; overall **70.28%**, from 67.78%. Only R7 remeasured; all other scores carried forward.
 - Documentation-only reconciliation; no source/test/workflow changes in this commit. APK classification: **TIDAK PERLU DIPASANG**; TIDAK ADA APK YANG PERLU DIPASANG.
 - The next R4 candidate is documented as an evidence-led local conversation/message search and external search-citation/navigation integration check. This handoff note does not create additional roadmap scope.
+
+## 2026-12-15 — R4 direkonsiliasi berdasarkan Run #521
+
+- Branch `armv7/mainline`; source/test HEAD `e31cd1d5712b7ddb56b8f6088323f45a6718ef4f`; Run [#521 / 49478869796](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49478869796) SUCCESS dalam 11m20s, 63/63 langkah job berhasil.
+- Diagnostics `16851585322`, 743,460 bytes, SHA-256 `d08c8a945409a8869fe18675ef19aacee569d6c52e6b596d8db692ee4a0d9356`: 239 XML suites, 1,545 tests, 0 failures, 0 errors, 2 skipped. `SearchFlowIntegrationTest` 2/2; `ConversationRepositoryRoomTest` 2/2; `SearchToolsTest` 2/2; `ExternalWebSearchTest` 5/5; `MultiSearchEngineTest` 4/4; provider suites Custom JS 5/5, SearchService HTTP policy 1/1, Doubao 2/2, Exa 9/9.
+- Local-search integration test memakai Room in-memory dan recording fake indexer, jadi membuktikan repository/DAO lifecycle, bukan production SQLite FTS. External-search test memakai OkHttp fixture dan menjalankan SearchService → `search_web` → citation resolver; URL HTTPS valid dibuka dan `javascript:` ditolak. Kedua test berjalan pada JVM/Robolectric SDK 27; bukan emulator API 28 atau perangkat fisik. Instrumentation API 28 x86 + ARMv7 translation pada Run #521 berstatus SKIPPED.
+- R4 lima unit: **75%, 75%, 75%, 75%, 75%**; R4 **75%** (baseline 65%). Belum 100% karena production FTS, callback Compose aktual, dan provenance provider live belum dibuktikan.
+- Indeks: R1 65% | R2 75% | R3 70% | R4 75% | R5 70% | R6 75% | R7 70% | R8 72.22%; overall **71.53%** (baseline 70.28%). Hanya R4 diukur ulang; jalur lain dibawa dari baseline terakhir.
+- Release artifact `16851976536`, 15,344,417 bytes, archive SHA-256 `7d0a1a0b6a4a56d75ce978de89018b28663d9a405e4b47b918cd115ce61247d7`; release, ELF, optimized APK, signature/certificate, upload, cleanup sukses. Instrumentation skipped.
+- R4 tetap IN PROGRESS; lima kelompok CLOSED / LOCKED tidak berubah. APK: **TIDAK PERLU DIPASANG**; TIDAK ADA APK YANG PERLU DIPASANG.
+- Langkah berikut: audit dan tes deterministik lintas execution surfaces R5, tanpa mengubah scope kelompok CLOSED / LOCKED.
