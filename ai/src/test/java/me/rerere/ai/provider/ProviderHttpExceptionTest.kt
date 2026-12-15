@@ -1,5 +1,6 @@
 package me.rerere.ai.provider
 
+import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -17,12 +18,20 @@ class ProviderHttpExceptionTest {
     }
 
     @Test
-    fun `rate limits are kept distinct from transient server failures`() {
+    fun `rate limits qualify for cross-provider fallback but not same-provider retry`() {
         listOf(402, 429).forEach { status ->
             val error = ProviderHttpException(status)
             assertEquals(ProviderHttpException.Kind.RATE_LIMITED, error.kind)
-            assertFalse(error.fallbackEligible)
+            assertFalse(error.retryEligible)
+            assertEquals(status == 429, error.fallbackEligible)
         }
+    }
+
+    @Test
+    fun `wrapped network I O failures qualify for cross-provider fallback`() {
+        val error = ProviderHttpException(0, IOException("connection timed out"))
+        assertTrue(error.fallbackEligible)
+        assertFalse(error.retryEligible)
     }
 
     @Test

@@ -17,9 +17,52 @@ data class Model(
     val abilities: List<ModelAbility> = emptyList(),
     val tools: Set<BuiltInTools> = emptySet(),
     val providerOverwrite: ProviderSetting? = null,
+    // Ordered, explicit cross-provider fallback model references.
+    val fallbackModels: List<ModelFallbackReference> = emptyList(),
     // 上下文窗口大小(token)
     val contextLength: Int = 1_000_000,
 )
+
+@Serializable
+data class ModelFallbackReference(
+    val providerId: Uuid,
+    /** Stable internal [Model.id] of the model entry in the referenced provider. */
+    val modelId: Uuid,
+)
+
+/**
+ * Resolve explicitly configured fallback models in their configured order.
+ *
+ * Invalid, inactive, duplicate, primary, and unavailable references are ignored.
+ * The resolver is pure and never guesses equivalent models across providers.
+ */
+data class ResolvedModelFallback(
+    val providerSetting: ProviderSetting,
+    val model: Model,
+)
+
+const val MAX_MODEL_FALLBACK_CANDIDATES = 3
+
+fun resolveModelFallbacks(
+    primaryProviderId: Uuid,
+    primaryModel: Model,
+    providers: List<ProviderSetting>,
+): List<ResolvedModelFallback> {
+    val seen = mutableSetOf(primaryProviderId to primaryModel.id)
+    val providersById = providers.associateBy { it.id }
+    return primaryModel.fallbackModels.asSequence()
+        .filter { seen.add(it.providerId to it.modelId) }
+        .mapNotNull { reference ->
+            val provider = providersById[reference.providerId]
+                ?.takeIf { it.enabled }
+                ?: return@mapNotNull null
+            val model = provider.models.firstOrNull { it.id == reference.modelId }
+                ?: return@mapNotNull null
+            ResolvedModelFallback(provider, model)
+        }
+        .take(MAX_MODEL_FALLBACK_CANDIDATES)
+        .toList()
+}
 
 /**
  * 按空格分隔的关键词筛选模型：忽略大小写，每个关键词都要命中模型 ID 或显示名称的一部分，

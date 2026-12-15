@@ -1,5 +1,7 @@
 package me.rerere.ai.provider
 
+import java.io.IOException
+
 /**
  * An HTTP failure returned by a text-generation provider.
  *
@@ -32,7 +34,7 @@ class ProviderHttpException(
     val retryEligible: Boolean
         get() = kind == Kind.TRANSIENT_SERVER
 
-    /** Cross-provider fallback may be considered only for transient HTTP failures. */
+    /** Cross-provider fallback is eligible for network I/O, rate limits, and transient server failures. */
     val fallbackEligible: Boolean
-        get() = kind == Kind.TRANSIENT_SERVER
+        get() = cause is IOException || statusCode == 429 || kind == Kind.TRANSIENT_SERVER
 }
