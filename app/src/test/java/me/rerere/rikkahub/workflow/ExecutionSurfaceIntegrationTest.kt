@@ -19,6 +19,7 @@ import me.rerere.ai.agent.AgentHooks
 import me.rerere.ai.agent.AgentRequest
 import me.rerere.ai.agent.StepRequest
 import me.rerere.ai.agent.runAgent
+import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.Tool
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.Provider
@@ -297,6 +298,9 @@ class ExecutionSurfaceIntegrationTest {
         role = MessageRole.ASSISTANT,
         parts = listOf(UIMessagePart.Tool(callId, toolName, "{}", approvalState = state)),
     )
+
+    private fun UIMessagePart.Tool.outputText(): String =
+        output.filterIsInstance<UIMessagePart.Text>().joinToString("\\n") { it.text }
 
     private companion object {
         val unusedProvider = object : Provider<ProviderSetting> {
