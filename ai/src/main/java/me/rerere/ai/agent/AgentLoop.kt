@@ -100,7 +100,7 @@ internal class AgentLoop(
             activeFallback?.let(::add)
             if (activeFallback == null) addAll(request.fallbackCandidates)
         }
-        var candidateIndex = 0
+        var candidateIndex = -1
         while (true) {
             val candidate = activeFallback ?: candidates.getOrNull(candidateIndex)
             val candidateProvider = candidate?.provider ?: request.provider
