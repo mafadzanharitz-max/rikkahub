@@ -35,9 +35,6 @@ private const val TAG = "ConversationRepository"
 private fun String.escapeLikeWildcards(): String =
     replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
-private fun String.escapeLikeWildcards(): String =
-    replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
 class ConversationRepository(
     private val conversationDAO: ConversationDAO,
     private val messageNodeDAO: MessageNodeDAO,
