@@ -5,8 +5,8 @@
 **Target:** Android minimum API 27, ARMv7 `armeabi-v7a`  
 **Audit repository:** 2026-12-15  
 **Source revision audit historis (2026-12-09):** `50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334`  
-**Source/test revision terbaru yang divalidasi CI Release (Build #509, 2026-12-15):** `53ef7d01a0d5aac2ec0f9a0da3986f4da25088e8`  
-**HEAD branch live sebelum commit dokumentasi (2026-12-15):** `53ef7d01a0d5aac2ec0f9a0da3986f4da25088e8`
+**Source/test revision terbaru yang divalidasi CI Release (Build #514, 2026-12-15):** `a4bdcc37b3f713994e9a01b570e537bdc8a7c870`  
+**HEAD branch live sebelum commit dokumentasi (2026-12-15):** `a4bdcc37b3f713994e9a01b570e537bdc8a7c870`
 
 Dokumen ini adalah satu-satunya daftar ruang lingkup RikkaHub ARMv7. **Jumlah jalur resmi selalu tepat delapan.** Tidak ada sub-jalur, child task, pecahan milestone, atau backlog teknis paralel. Temuan teknis menjadi bukti untuk status jalur induknya, bukan pekerjaan baru yang ditambahkan ke daftar.
 
@@ -705,3 +705,26 @@ ROADMAP mendefinisikan R8 sebagai Workflow Engine generik untuk kemampuan produk
 **Documentation disposition**
 - This entry records evidence from Run #509 only. No source, tests, workflow configuration, signing, secrets, package identity, or CLOSED / LOCKED acceptance groups changed.
 - The R1–R8 values are evidence progress, not product readiness. R5 remains IN PROGRESS.
+
+
+## 2026-12-15 — R6 generic cross-provider fallback verified (Builds #510, #513, #514)
+
+**Source and CI evidence**
+- Official branch: `armv7/mainline`; source/test HEAD: `a4bdcc37b3f713994e9a01b570e537bdc8a7c870`.
+- R6 implementation chain: Commit 1 `5b00548b4477c578f77023c5163c0a0955b92257` (fallback schema and eligibility); Commit 2A final source `6d5af0713ab0a1d5694dca54b5e29ee812d77e19` (AgentLoop routing); Commit 2B `a4bdcc37b3f713994e9a01b570e537bdc8a7c870` (app candidate wiring, model-aware request preparation and usage attribution).
+- Build #510 validated Commit 1. Run #513 validated Commit 2A; CHIEF reports focused unit tests passed in 2m43s and all compilation variants passed. Run #514 validated Commit 2B: [workflow #514 / 49462837383](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49462837383) completed SUCCESS (11m57s, two artifacts).
+- Diagnostics artifact `16842584576` (`armv7a-unit-test-diagnostics`) was downloaded and parsed directly. It contains 235 XML suites, **1,533 tests, 0 failures, 0 errors, 2 skipped**. Focused R6 suites: `ModelFallbackTest` **4/4**, `ProviderHttpExceptionTest` **6/6**, `AgentLoopTest` **30/30**, `ChatFallbackRoutingTest` **2/2**, `UsageRecorderTest` **5/5**; all focused suites have zero failures/errors/skips.
+- Release artifact `16844496047`, `RikkaHub-3.3.0-ARMv7a-release`, 15,338,444 bytes, archive SHA-256 `7d0d4380c9c92529001619004a5ad74ee636fdfe9ae192dacebfc1b9616c3369`. The workflow completed its Release gate. Run #514 instrumentation/Release evidence does not constitute native physical ARMv7/API 27 runtime acceptance.
+
+**R6 five-unit remeasurement — equal weights**
+1. Provider/model resolution: **75%** — explicit ordered fallback references are resolved against configured enabled providers/models, primary is excluded, duplicates and invalid candidates are filtered, and the candidate chain is exercised by #514 regression tests. Broader direct-call-site inventory remains incomplete.
+2. Capability/modality: **75%** — active candidate model and provider setting are forwarded into request preparation; existing model/adapter modality preflight remains in place and the complete app module compiles/tests on #514. Full capability coverage across every direct provider callsite remains unproven.
+3. Request-mode/endpoint routing: **75%** — AgentLoop supplies the active candidate model to the model-aware hook; ChatRequestFactory builds the step with that model and candidate provider setting, including modality validation, provider input capabilities and request parameters. Endpoint-specific compatibility across every adapter/custom endpoint is not exhaustively verified.
+4. Cross-provider fallback policy: **75%** — primary-first ordered routing, transient eligibility, 429/5xx/IOException handling, cancellation/non-transient stop, pre-output/tool side-effect boundary and candidate exhaustion are implemented and covered by #510/#513/#514 CI tests. No fallback is claimed after visible output or side-effect start.
+5. Usage attribution: **75%** — candidate providers are wrapped with their own ProviderSetting and Model context; #514 tests verify usage attribution records the fallback provider/model. Embedding usage and every non-chat/direct provider callsite are not covered by this text-generation fallback acceptance.
+
+- R6 = (75 + 75 + 75 + 75 + 75) / 5 = **75%** (baseline **50%**).
+- R1 **65%** | R2 **75%** | R3 **70%** | R4 **65%** | R5 **70%** | R6 **75%** | R7 **50%** | R8 **72.22%**.
+- Overall index = (65 + 75 + 70 + 65 + 70 + 75 + 50 + 72.22) / 8 = **67.78%** (baseline **64.65%**). Only R6 changed; R1–R5, R7 and R8 are carried forward, not re-audited in this checkpoint.
+- R6 remains **IN PROGRESS**, not DONE/CLOSED. Remaining boundaries include full direct-call-site inventory, endpoint/custom endpoint compatibility, embedding usage attribution, and device-specific acceptance where applicable. The five formal CLOSED / LOCKED groups remain unchanged.
+- APK classification for this documentation-only reconciliation: **TIDAK PERLU DIPASANG**. TIDAK ADA APK YANG PERLU DIPASANG.

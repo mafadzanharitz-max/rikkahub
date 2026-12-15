@@ -2540,3 +2540,15 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Release #509 supersedes #507 as the latest source-matched signed candidate and is **WAJIB DIPASANG** for non-destructive install-over/startup/data-preservation and Workflow History/Result plus approval smoke checks on Samsung Galaxy J7 Prime API 27. No clear data, uninstall, reset, or clean install. No build/compile/heavy test on the phone.
 - Next priorities for a later session: R6 generic cross-provider fallback (pre-output safety and correct usage attribution); R7 A2A protocol evidence and collision-safe cross-server tool naming (MCP OAuth remains CLOSED/LOCKED); R4 local conversation search E2E and its distinction from external web search.
 - Five formal CLOSED / LOCKED groups remain unchanged; no workstream is DONE/CLOSED. This documentation checkpoint triggers no APK build.
+
+
+## 2026-12-15 — R6 generic fallback acceptance evidence (Builds #510–#514)
+
+- Branch `armv7/mainline`; source/test HEAD `a4bdcc37b3f713994e9a01b570e537bdc8a7c870`; documentation reconciliation follows this source commit.
+- Commit chain: `5b00548b4477c578f77023c5163c0a0955b92257` (fallback model schema/eligibility), `6d5af0713ab0a1d5694dca54b5e29ee812d77e19` (AgentLoop primary-first routing and pre-output gate), `a4bdcc37b3f713994e9a01b570e537bdc8a7c870` (app candidate wiring and usage attribution).
+- Run #510 validated the fallback schema/429 classification. Run #513 validated the ai-only AgentLoop implementation; CHIEF confirmed unit tests passed in 2m43s and all compilation variants passed. Run [#514 / 49462837383](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49462837383) completed SUCCESS in 11m57s with two artifacts.
+- Diagnostics artifact `16842584576` was downloaded and parsed: 235 XML suites, **1,533 tests, 0 failures, 0 errors, 2 skipped**. Focused suites: ModelFallbackTest 4/4; ProviderHttpExceptionTest 6/6; AgentLoopTest 30/30; ChatFallbackRoutingTest 2/2; UsageRecorderTest 5/5. All five have zero failures/errors/skips.
+- Release artifact `16844496047`, 15,338,444 bytes, SHA-256 `7d0d4380c9c92529001619004a5ad74ee636fdfe9ae192dacebfc1b9616c3369`.
+- R6's five equal-weight units are each **75%**: provider/model resolution; capability/modality; request-mode/endpoint routing; cross-provider fallback policy; usage attribution. The tests prove the implemented chat fallback path, not a complete repository-wide direct-call graph, every custom endpoint, embedding usage, or native physical API 27 runtime.
+- R6 = **75%**. R1 65% | R2 75% | R3 70% | R4 65% | R5 70% | R6 75% | R7 50% | R8 72.22%. Overall simple mean = **67.78%**, from 64.65%; only R6 was remeasured. No workstream is DONE/CLOSED; five formal CLOSED / LOCKED groups are unchanged.
+- This records evidence and does not add backlog or reopen any locked scope. Documentation-only; no APK installation required.
