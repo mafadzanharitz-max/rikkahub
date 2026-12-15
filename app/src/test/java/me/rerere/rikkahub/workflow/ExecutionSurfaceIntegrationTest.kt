@@ -33,6 +33,7 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.dao.WorkflowDAO
+import me.rerere.rikkahub.data.db.entity.WorkflowStepAttemptEntity
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.service.ConversationSession
@@ -276,6 +277,105 @@ class ExecutionSurfaceIntegrationTest {
         assertFalse(savedTool.isExecuted)
         assertNotNull(savedTool.startedAt)
         assertEquals(0, savedTool.output.size)
+    }
+
+    @Test
+    fun workflowCancellationPropagatesAndRecoveryBlocksBlindReplay(): Unit = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        var completedSideEffect = false
+        val tool = Tool(
+            name = "blocking",
+            description = "A workflow action that suspends until cancellation",
+            execute = {
+                entered.complete(Unit)
+                try {
+                    awaitCancellation()
+                } finally {
+                    completedSideEffect = false
+                }
+            },
+        )
+        val context = WorkflowExecutionContext(
+            settings = Settings(),
+            assistant = Assistant(),
+            model = Model(),
+            conversationId = Uuid.random(),
+        )
+        val planner = WorkflowGoalPlanner(
+            toolCatalog = WorkflowToolCatalog { listOf(tool) },
+            generator = WorkflowGoalPlanGenerator { _, _, _ ->
+                """{"name":"Cancellation recovery","steps":[{"key":"block","toolName":"blocking","arguments":{}}]}"""
+            },
+            newPlanId = { "workflow-cancellation-plan" },
+        )
+        val handler = object : WorkflowStepHandler {
+            override val type: String = tool.name
+
+            override suspend fun execute(input: JsonObject): JsonObject =
+                error("Workflow execution must retain the attempt-scoped approval context")
+
+            override suspend fun execute(
+                input: JsonObject,
+                attemptId: String,
+                approvalDigest: String,
+            ): JsonObject {
+                val arguments = input["arguments"] ?: JsonObject(emptyMap())
+                val parts = executeWorkflowToolWithApproval(
+                    tool = tool,
+                    arguments = arguments,
+                    attemptId = attemptId,
+                    approvalDigest = approvalDigest,
+                    isAuthorized = { _, _ -> false },
+                )
+                return WorkflowToolOutputAdapter.toStructuredOutput(parts)
+            }
+        }
+        val registryFactory = WorkflowStepHandlerRegistryFactory {
+            object : WorkflowStepHandlerRegistry {
+                override fun resolve(type: String): WorkflowStepHandler? = handler.takeIf { it.type == type }
+            }
+        }
+        val engine = WorkflowEngine(
+            planner = planner,
+            orchestrator = WorkflowOrchestrator(
+                dao = dao,
+                handlers = registryFactory,
+                approvalGate = WorkflowApprovalGate(dao, PendingWorkflowApprovalDecisionProvider()),
+            ),
+        )
+
+        val execution = launch { engine.start(context, "Run a cancellable action") }
+        entered.await()
+        execution.cancelAndJoin()
+
+        val recovered = WorkflowStartupRecoveryRunner(
+            dao = dao,
+            reconciliationProvider = FailClosedWorkflowReconciliationProvider(UnavailableExternalEvidenceSource()),
+            now = { 900L },
+        ).run()
+        assertEquals(1, recovered)
+        val run = dao.getAllRuns().single()
+        assertEquals("PAUSED", run.status)
+        val step = dao.getSteps(run.id).single()
+        val attempt = dao.getAttempts(step.id).single()
+        assertTrue(attempt.outcomeUnknown)
+        assertFalse(completedSideEffect)
+        assertFalse(
+            dao.insertAttempt(
+                WorkflowStepAttemptEntity(
+                    id = "blind-retry",
+                    stepExecutionId = step.id,
+                    attemptNumber = 2,
+                    status = "PENDING",
+                    inputJson = step.inputJson,
+                    outputJson = null,
+                    error = null,
+                    outcomeUnknown = false,
+                    startedAt = 901L,
+                    finishedAt = null,
+                ),
+            ),
+        )
     }
 
     private fun approvedWriteTool(executionCount: AtomicInteger) = Tool(
