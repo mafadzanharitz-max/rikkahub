@@ -126,7 +126,7 @@ internal class AgentLoop(
                 if (error is CancellationException) throw error
                 if (!fallbackGateOpen || !error.isFallbackEligible()) throw error
                 if (activeFallback != null) throw error
-                if (candidateIndex >= request.fallbackCandidates.size) throw error
+                if (candidateIndex >= candidates.lastIndex) throw error
                 candidateIndex++
             }
         }
