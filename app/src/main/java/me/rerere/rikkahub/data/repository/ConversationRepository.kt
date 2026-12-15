@@ -32,6 +32,12 @@ import kotlin.uuid.Uuid
 
 private const val TAG = "ConversationRepository"
 
+private fun String.escapeLikeWildcards(): String =
+    replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+private fun String.escapeLikeWildcards(): String =
+    replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
 class ConversationRepository(
     private val conversationDAO: ConversationDAO,
     private val messageNodeDAO: MessageNodeDAO,
@@ -165,7 +171,7 @@ class ConversationRepository(
     ): ConversationPageResult {
         val pagingSource = conversationDAO.searchConversationsOfAssistantPaging(
             assistantId = assistantId.toString(),
-            searchText = titleKeyword
+            searchText = titleKeyword.escapeLikeWildcards()
         )
         return try {
             when (
@@ -244,7 +250,7 @@ class ConversationRepository(
 
     fun searchConversations(titleKeyword: String): Flow<List<Conversation>> {
         return conversationDAO
-            .searchConversations(titleKeyword)
+            .searchConversations(titleKeyword.escapeLikeWildcards())
             .map { flow ->
                 flow.map { entity ->
                     conversationEntityToConversation(entity, emptyList())
@@ -258,7 +264,7 @@ class ConversationRepository(
             initialLoadSize = INITIAL_LOAD_SIZE,
             enablePlaceholders = false
         ),
-        pagingSourceFactory = { conversationDAO.searchConversationsPaging(titleKeyword) }
+        pagingSourceFactory = { conversationDAO.searchConversationsPaging(titleKeyword.escapeLikeWildcards()) }
     ).flow.map { pagingData ->
         pagingData.map { entity ->
             conversationSummaryToConversation(entity)
@@ -267,7 +273,7 @@ class ConversationRepository(
 
     fun searchConversationsOfAssistant(assistantId: Uuid, titleKeyword: String): Flow<List<Conversation>> {
         return conversationDAO
-            .searchConversationsOfAssistant(assistantId.toString(), titleKeyword)
+            .searchConversationsOfAssistant(assistantId.toString(), titleKeyword.escapeLikeWildcards())
             .map { flow ->
                 flow.map { entity ->
                     conversationEntityToConversation(entity, emptyList())
@@ -285,7 +291,7 @@ class ConversationRepository(
             pagingSourceFactory = {
                 conversationDAO.searchConversationsOfAssistantPaging(
                     assistantId.toString(),
-                    titleKeyword
+                    titleKeyword.escapeLikeWildcards()
                 )
             }
         ).flow.map { pagingData ->
