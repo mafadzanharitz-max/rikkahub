@@ -53,6 +53,7 @@ class ChatToolFactory(
         model: Model,
         conversationId: Uuid,
         workspaceCwd: String? = null,
+        a2aTools: List<Tool> = emptyList(),
     ): List<Tool> {
         val workspaceTools =
             createWorkspaceToolsIfReady(assistant.workspaceId?.toString(), workspaceCwd, conversationId)
@@ -95,6 +96,12 @@ class ChatToolFactory(
                     )
                 )
             }
+            val existingToolNames = flatMap { listOf(it.name) + it.aliases }.toSet()
+            val a2aNames = a2aTools.map { it.name }
+            require(a2aNames.distinct().size == a2aNames.size && a2aNames.none { it in existingToolNames }) {
+                "A2A tool name collides with an existing local or MCP tool"
+            }
+            addAll(a2aTools)
         }
         // 过长的输出存成文件让模型用 shell 按需读取；没有 shell 时模型读不到文件，只能原样返回。
         // 文件放在本机, 只有本地 Rootfs 挂载了 /tool_outputs, 远程工作区同样读不到

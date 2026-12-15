@@ -1,0 +1,212 @@
+package me.rerere.rikkahub.data.ai.a2a
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import java.io.IOException
+import java.net.URI
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+
+@Serializable
+data class A2aSkill(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    val tags: List<String> = emptyList(),
+)
+
+@Serializable
+data class A2aCapabilities(
+    val streaming: Boolean = false,
+    val pushNotifications: Boolean = false,
+    val stateTransitionHistory: Boolean = false,
+)
+
+@Serializable
+data class A2aAgentCard(
+    val name: String,
+    val url: String,
+    val capabilities: A2aCapabilities,
+    val skills: List<A2aSkill>,
+    val description: String = "",
+    val version: String = "",
+) {
+    fun validate(): A2aAgentCard {
+        require(name.isNotBlank()) { "Agent Card name is required" }
+        val endpoint = URI(url)
+        require(endpoint.scheme.equals("https", true) || endpoint.scheme.equals("http", true)) {
+            "Agent Card URL must use HTTP or HTTPS"
+        }
+        require(!endpoint.host.isNullOrBlank() && endpoint.userInfo == null && endpoint.fragment == null) {
+            "Agent Card URL is invalid"
+        }
+        require(skills.isNotEmpty() && skills.all { it.id.isNotBlank() && it.name.isNotBlank() }) {
+            "Agent Card skills are invalid"
+        }
+        return this
+    }
+}
+
+data class A2aHttpResponse(val code: Int, val body: String)
+
+class A2aProtocolException(message: String) : IOException(message)
+
+class A2aClient(
+    private val callFactory: Call.Factory,
+    private val json: Json = Json { ignoreUnknownKeys = true; explicitNulls = false },
+    private val timeoutMillis: Long = 20_000,
+) {
+    init {
+        require(timeoutMillis in 1..120_000) { "A2A timeout is outside the allowed range" }
+    }
+
+    suspend fun discover(agentBaseUrl: String, cardUrl: String? = null): A2aAgentCard {
+        val base = requireSafeEndpoint(agentBaseUrl)
+        val endpoint = requireSafeEndpoint(
+            cardUrl ?: base.trimEnd('/') + "/.well-known/agent.json"
+        )
+        val response = execute(Request.Builder().url(endpoint).get().build())
+        requireSuccess(response)
+        return try {
+            json.decodeFromString<A2aAgentCard>(response.body).validate()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            throw A2aProtocolException("A2A Agent Card is invalid or malformed")
+        }
+    }
+
+    suspend fun sendTask(endpoint: String, message: String): String =
+        rpc(endpoint, "tasks/send", buildJsonObject {
+            put("id", UUID.randomUUID().toString())
+            put("message", buildJsonObject {
+                put("kind", "message")
+                put("kind", "message")
+                put("role", "user")
+                put("parts", kotlinx.serialization.json.buildJsonArray {
+                    add(buildJsonObject { put("kind", "text"); put("text", message) })
+                })
+            })
+        })
+
+    suspend fun sendMessage(endpoint: String, message: String): String =
+        rpc(endpoint, "message/send", buildJsonObject {
+            put("message", buildJsonObject {
+                put("role", "user")
+                put("parts", kotlinx.serialization.json.buildJsonArray {
+                    add(buildJsonObject { put("kind", "text"); put("text", message) })
+                })
+            })
+        })
+
+    suspend fun getTask(endpoint: String, taskId: String): String =
+        rpc(endpoint, "tasks/get", buildJsonObject { put("id", taskId) })
+
+    suspend fun cancelTask(endpoint: String, taskId: String): String =
+        rpc(endpoint, "tasks/cancel", buildJsonObject { put("id", taskId) })
+
+    private suspend fun rpc(endpoint: String, method: String, params: JsonObject): String {
+        val safeEndpoint = requireSafeEndpoint(endpoint)
+        val id = UUID.randomUUID().toString()
+        val payload = buildJsonObject {
+            put("jsonrpc", "2.0")
+            put("id", id)
+            put("method", method)
+            put("params", params)
+        }
+        val request = Request.Builder()
+            .url(safeEndpoint)
+            .post(json.encodeToString(JsonObject.serializer(), payload).toRequestBody(JSON))
+            .build()
+        val response = execute(request)
+        requireSuccess(response)
+        val envelope = try {
+            json.parseToJsonElement(response.body).jsonObject
+        } catch (_: Exception) {
+            throw A2aProtocolException("A2A returned malformed JSON-RPC data")
+        }
+        if (envelope["jsonrpc"] != JsonPrimitive("2.0")) {
+            throw A2aProtocolException("A2A returned an invalid JSON-RPC version")
+        }
+        envelope["error"]?.let {
+            if (it !is kotlinx.serialization.json.JsonNull) {
+                throw A2aProtocolException("A2A JSON-RPC request failed")
+            }
+        }
+        return envelope["result"]?.toString()
+            ?: throw A2aProtocolException("A2A JSON-RPC response has no result")
+    }
+
+    private suspend fun execute(request: Request): A2aHttpResponse {
+        val call = callFactory.newCall(request)
+        call.timeout().timeout(timeoutMillis, TimeUnit.MILLISECONDS)
+        return try {
+            withTimeout(timeoutMillis) {
+                suspendCancellableCoroutine { continuation ->
+                    continuation.invokeOnCancellation { call.cancel() }
+                    call.enqueue(object : Callback {
+                        override fun onFailure(call: Call, e: IOException) {
+                            if (continuation.isActive) continuation.resume(A2aHttpResponse(0, ""))
+                        }
+
+                        override fun onResponse(call: Call, response: Response) {
+                            response.use {
+                                val result = try {
+                                    A2aHttpResponse(it.code, it.body?.string().orEmpty())
+                                } catch (_: Exception) {
+                                    A2aHttpResponse(0, "")
+                                }
+                                if (continuation.isActive) continuation.resume(result)
+                            }
+                        }
+                    })
+                }.also {
+                    if (it.code == 0) throw A2aProtocolException("A2A network request failed")
+                }
+            }
+        } catch (_: TimeoutCancellationException) {
+            throw A2aProtocolException("A2A request timed out")
+        } catch (e: CancellationException) {
+            throw e
+        }
+    }
+
+    private fun requireSuccess(response: A2aHttpResponse) {
+        if (response.code !in 200..299) {
+            throw A2aProtocolException("A2A HTTP request failed (HTTP ${response.code})")
+        }
+    }
+
+    private fun requireSafeEndpoint(value: String): String {
+        val uri = try {
+            URI(value)
+        } catch (_: Exception) {
+            throw A2aProtocolException("A2A endpoint URL is invalid")
+        }
+        require(uri.scheme.equals("https", true) || uri.scheme.equals("http", true))
+        require(!uri.host.isNullOrBlank() && uri.userInfo == null && uri.fragment == null)
+        return uri.toASCIIString()
+    }
+
+    private companion object {
+        val JSON = "application/json; charset=utf-8".toMediaType()
+    }
+}
