@@ -1,6 +1,5 @@
 package me.rerere.rikkahub.data.ai.a2a
 
-import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
@@ -15,7 +14,7 @@ import org.junit.Test
 
 class A2aToolAdapterTest {
     @Test
-    fun `adapter returns remote result and names are stable and distinct`() = runTest {
+    fun `adapter returns remote result and names are stable and distinct`() = kotlinx.coroutines.runBlocking {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             Response.Builder()
                 .request(chain.request())

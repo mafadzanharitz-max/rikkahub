@@ -1,6 +1,5 @@
 package me.rerere.rikkahub.data.ai.a2a
 
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancelAndJoin
@@ -28,7 +27,7 @@ class A2aClientTest {
     }
 
     @Test
-    fun `discovers and validates a well formed Agent Card`() = runTest {
+    fun `discovers and validates a well formed Agent Card`() = kotlinx.coroutines.runBlocking {
         val card = client(body = """{"name":"Research","url":"https://agent.example/rpc","capabilities":{"streaming":true},"skills":[{"id":"search","name":"Search"}]}""")
             .discover("https://agent.example")
         assertEquals("Research", card.name)
