@@ -5,8 +5,8 @@
 **Target:** Android minimum API 27, ARMv7 `armeabi-v7a`  
 **Audit repository:** 2026-12-15  
 **Source revision audit historis (2026-12-09):** `50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334`  
-**Source/test revision terbaru yang divalidasi CI Release (Build #514, 2026-12-15):** `a4bdcc37b3f713994e9a01b570e537bdc8a7c870`  
-**HEAD branch live sebelum commit dokumentasi (2026-12-15):** `a4bdcc37b3f713994e9a01b570e537bdc8a7c870`
+**Source/test revision terbaru yang divalidasi CI Release (Build #518, 2026-12-15):** `565795f0384fe0f48d9e9c4eedb506971b46ce85`  
+**HEAD branch live sebelum commit dokumentasi (2026-12-15):** `565795f0384fe0f48d9e9c4eedb506971b46ce85`
 
 Dokumen ini adalah satu-satunya daftar ruang lingkup RikkaHub ARMv7. **Jumlah jalur resmi selalu tepat delapan.** Tidak ada sub-jalur, child task, pecahan milestone, atau backlog teknis paralel. Temuan teknis menjadi bukti untuk status jalur induknya, bukan pekerjaan baru yang ditambahkan ke daftar.
 
@@ -215,10 +215,10 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 | R6 | Fallback policy lintas provider | 25% | Kesenjangan dan risiko sudah diinvestigasi; fallback generik belum tersedia/diterima. |
 | R6 | Usage attribution untuk seluruh request type/callsite | 50% | UsageRecorder mencakup generateText/streamText; embedding dan seluruh direct callsite belum tercakup. |
 | R7 | MCP schema, transport, session lifecycle, endpoint policy | 75% | Implementasi dan regression suites tersedia; OAuth tidak dinilai ulang. |
-| R7 | MCP tool discovery, schema handling, trust/approval | 75% | McpToolSchemaTest membuktikan remote tools default nonaktif dan memerlukan approval; suite terkait tersedia. |
+| R7 | MCP tool discovery, schema handling, trust/approval | 75% | McpToolSchemaTest membuktikan remote tools default nonaktif dan memerlukan approval; McpToolNamingTest dan AgentLoop legacy-alias regression membuktikan nama baru collision-safe serta nama tersimpan lama tetap dapat dicari. #515/#518 suites lulus. |
 | R7 | MCP authorization/policy selain kelompok OAuth yang terkunci | 50% | Endpoint/network policy tersedia; tidak membuka ulang MCP OAuth. |
-| R7 | A2A protocol presence/implementation | 25% | Investigasi tree/search terdokumentasi; tidak ditemukan bukti implementasi, tetapi scan bukan bukti negatif konklusif. |
-| R7 | Collision resolution untuk nama tool lintas-server | 25% | Kesenjangan acceptance teridentifikasi; bukti resolusi dan tes penerimaan belum tersedia. |
+| R7 | A2A protocol presence/implementation | 75% | A2aClientTest 6/6 dan A2aToolAdapterTest 1/1 lulus pada #518; Agent Card, JSON-RPC task/result, timeout/cancellation, adapter output, dan deterministic tool naming teruji. SSE streaming/session interoperability dan acceptance lintas-agent belum terbukti. |
+| R7 | Collision resolution untuk nama tool lintas-server | 75% | Nama tool mengandung UUID server penuh dan hash remote-name deterministik; collision/dispatch/legacy alias tests lulus pada #515/#518. Integrasi runtime multi-server terhadap seluruh provider model belum dibuktikan end-to-end. |
 | R8 | Goal decomposition | 25% | Kontrak dan acceptance telah disetujui; implementasi perencana belum tersedia. |
 | R8 | Step orchestration | 25% | Batas Orchestrator terpisah dari AgentLoop telah dirancang; eksekusi workflow belum tersedia. |
 | R8 | Input/output contract | 25% | Persistensi record dasar tersedia; validasi kontrak langkah belum diimplementasikan. |
@@ -727,4 +727,36 @@ ROADMAP mendefinisikan R8 sebagai Workflow Engine generik untuk kemampuan produk
 - R1 **65%** | R2 **75%** | R3 **70%** | R4 **65%** | R5 **70%** | R6 **75%** | R7 **50%** | R8 **72.22%**.
 - Overall index = (65 + 75 + 70 + 65 + 70 + 75 + 50 + 72.22) / 8 = **67.78%** (baseline **64.65%**). Only R6 changed; R1–R5, R7 and R8 are carried forward, not re-audited in this checkpoint.
 - R6 remains **IN PROGRESS**, not DONE/CLOSED. Remaining boundaries include full direct-call-site inventory, endpoint/custom endpoint compatibility, embedding usage attribution, and device-specific acceptance where applicable. The five formal CLOSED / LOCKED groups remain unchanged.
+- APK classification for this documentation-only reconciliation: **TIDAK PERLU DIPASANG**. TIDAK ADA APK YANG PERLU DIPASANG.
+
+
+## 2026-12-15 — R7 MCP collision-safe naming dan A2A client direkonsiliasi (Build #518)
+
+**Repository dan source**
+- Branch resmi: `armv7/mainline`.
+- Source/test HEAD yang diverifikasi: `565795f0384fe0f48d9e9c4eedb506971b46ce85`.
+- R7 source chain: `811c1f1585e7fb5813328e75082ce1b901ec5338` (collision-safe MCP naming); `4f5b2ce2cfe726c491299c60f760068b810f10a1` (A2A JSON-RPC client/tool adapter/contracts); `54cd8a48ff2dcf84a05a2696b9eb9b99243e5a92` (first test-harness repair, subsequently corrected); `565795f0384fe0f48d9e9c4eedb506971b46ce85` (final test compilation repair).
+- Final repair parent is exactly `54cd8a48ff2dcf84a05a2696b9eb9b99243e5a92`; its diff changes only `A2aClientTest.kt` and `A2aToolAdapterTest.kt`.
+
+**CI and artifact evidence**
+- Run [#515 / 49465674929](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49465674929) succeeded for collision-safe MCP naming. Diagnostics artifact `16845445688` (736,378 bytes; SHA-256 `1f0238f005ed869e7fa1ffb8991fed04280e53ff2d8203129d3c1aee4c8801c7`) confirms `McpToolNamingTest` **2/2** and `AgentLoopTest` **31/31**, zero failures/errors/skips.
+- Run [#516 / 49469300484](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49469300484) exposed three A2A timeout test failures caused by mixing virtual-time `runTest` with real-thread OkHttp callbacks. Run #517 then exposed unresolved `runTest` references after a partial conversion. Both failures were corrected in the final test-only commit above; neither is treated as a passing acceptance run.
+- Run [#518 / 49471988485](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/49471988485) succeeded in 9m09s. Diagnostics artifact `16847542727` (`armv7a-unit-test-diagnostics`, 736,653 bytes; SHA-256 `840da57755f98c6820dc936809901175eedd1968db8b775203629171ffdfaef9`) confirms:
+  - `McpToolNamingTest`: **2/2**, 0 failures/errors/skips.
+  - `AgentLoopTest`: **31/31**, 0 failures/errors/skips.
+  - `A2aClientTest`: **6/6**, 0 failures/errors/skips.
+  - `A2aToolAdapterTest`: **1/1**, 0 failures/errors/skips.
+- Run #518 job `build-armv7a` succeeded. Release artifact `16846594455`, 15,343,150 bytes, archive digest `sha256:6a6364c0f05abee8116e8aa718046a0033d1186be31719e22b2c6ddcc55f193b`. Release assembly, ELF validation, optimized APK verification, permanent signature/certificate verification, upload, and temporary signing cleanup succeeded. Instrumentation was **SKIPPED**; this run is not native physical ARMv7/API 27 evidence.
+
+**R7 five-unit remeasurement — equal weights**
+1. MCP schema, transport, session lifecycle, endpoint policy: **75%** — existing implementation and regression suites remain; Run #518 Release/unit-test job green. This does not reopen or rescore MCP OAuth.
+2. MCP tool discovery, schema handling, trust/approval: **75%** — remote tools remain disabled pending approval; `McpToolNamingTest` and AgentLoop legacy alias coverage pass. New public names are deterministic and preserve lookup of persisted legacy names.
+3. MCP authorization/policy outside the locked OAuth group: **50%** — endpoint/network policy exists, but the full authorization policy surface is not accepted. MCP OAuth is excluded and remains CLOSED / LOCKED.
+4. A2A protocol implementation: **75%** — `A2aClientTest` 6/6 and `A2aToolAdapterTest` 1/1 pass, covering Agent Card discovery/validation, JSON-RPC task/result and error paths, bounded timeout, caller cancellation, adapter output, and stable tool naming. SSE streaming/session interoperability and full multi-agent integration remain unverified.
+5. Collision resolution for MCP tool names across servers: **75%** — UUID-scoped server identity plus deterministic remote-name hash, dispatch ownership, collision behavior and legacy-name lookup are implemented and tested. Full runtime acceptance with multiple live MCP servers/provider combinations remains unverified.
+
+- R7 = (75 + 75 + 50 + 75 + 75) / 5 = **70%**, from baseline **50%**.
+- R1 **65%** | R2 **75%** | R3 **70%** | R4 **65%** | R5 **70%** | R6 **75%** | R7 **70%** | R8 **72.22%**.
+- Overall index = (65 + 75 + 70 + 65 + 70 + 75 + 70 + 72.22) / 8 = **70.28%**, from **67.78%**. Only R7 was remeasured; R1–R6 and R8 are carried forward, not re-audited in this checkpoint.
+- R7 remains **IN PROGRESS**, not DONE/CLOSED. SSE streaming and full multi-agent integration remain unverified. MCP OAuth and the other four formal CLOSED / LOCKED groups remain untouched.
 - APK classification for this documentation-only reconciliation: **TIDAK PERLU DIPASANG**. TIDAK ADA APK YANG PERLU DIPASANG.

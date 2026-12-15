@@ -2552,3 +2552,16 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - R6's five equal-weight units are each **75%**: provider/model resolution; capability/modality; request-mode/endpoint routing; cross-provider fallback policy; usage attribution. The tests prove the implemented chat fallback path, not a complete repository-wide direct-call graph, every custom endpoint, embedding usage, or native physical API 27 runtime.
 - R6 = **75%**. R1 65% | R2 75% | R3 70% | R4 65% | R5 70% | R6 75% | R7 50% | R8 72.22%. Overall simple mean = **67.78%**, from 64.65%; only R6 was remeasured. No workstream is DONE/CLOSED; five formal CLOSED / LOCKED groups are unchanged.
 - This records evidence and does not add backlog or reopen any locked scope. Documentation-only; no APK installation required.
+
+
+## 2026-12-15 — R7 MCP collision-safe naming dan A2A client direkonsiliasi (Build #518)
+
+- Live branch: `armv7/mainline`; source/test HEAD: `565795f0384fe0f48d9e9c4eedb506971b46ce85`.
+- Run #515 (ID `49465674929`) SUCCESS: artifact diagnostics `16845445688`, `McpToolNamingTest` 2/2, `AgentLoopTest` 31/31, all zero failures/errors/skips.
+- R7 implementation commits: `811c1f1585e7fb5813328e75082ce1b901ec5338` (collision-safe MCP tool naming), `4f5b2ce2cfe726c491299c60f760068b810f10a1` (A2A JSON-RPC client and adapter), `54cd8a48ff2dcf84a05a2696b9eb9b99243e5a92` (intermediate test harness fix), `565795f0384fe0f48d9e9c4eedb506971b46ce85` (final test compile fix; parent exactly the preceding SHA; only two A2A test files changed).
+- Run #516 failed with three A2A timeout tests because virtual-time `runTest` conflicted with OkHttp real-thread callbacks. Run #517 failed compilation because remaining `runTest` references were left after removing the import. Final fix declares JUnit4 `@Test` methods `: Unit = runBlocking { ... }`, removes stale `runTest`, and keeps suspend assertions in the existing coroutine context.
+- Run #518 (ID `49471988485`) SUCCESS in 9m09s. Diagnostics artifact `16847542727`, 736,653 bytes, SHA-256 `840da57755f98c6820dc936809901175eedd1968db8b775203629171ffdfaef9`: `McpToolNamingTest` 2/2; `AgentLoopTest` 31/31; `A2aClientTest` 6/6; `A2aToolAdapterTest` 1/1; all zero failures/errors/skips. Release artifact `16846594455`, 15,343,150 bytes, SHA-256 `6a6364c0f05abee8116e8aa718046a0033d1186be31719e22b2c6ddcc55f193b`. Instrumentation was skipped; no physical ARMv7/API 27 acceptance is claimed.
+- R7 five-unit score: MCP schema/transport/session/endpoint 75%; discovery/schema/trust/approval 75%; non-OAuth authorization/policy 50%; A2A client/protocol 75%; cross-server collision-safe tool naming 75%. R7 = **70%**. A2A SSE streaming/session interoperability and full multi-agent runtime integration remain unverified. MCP OAuth stays CLOSED / LOCKED.
+- Updated index: R1 65% | R2 75% | R3 70% | R4 65% | R5 70% | R6 75% | R7 70% | R8 72.22%; overall **70.28%**, from 67.78%. Only R7 remeasured; all other scores carried forward.
+- Documentation-only reconciliation; no source/test/workflow changes in this commit. APK classification: **TIDAK PERLU DIPASANG**; TIDAK ADA APK YANG PERLU DIPASANG.
+- The next R4 candidate is documented as an evidence-led local conversation/message search and external search-citation/navigation integration check. This handoff note does not create additional roadmap scope.
