@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.data.ai.a2a
 
+import kotlinx.coroutines.flow.toList
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -40,7 +41,11 @@ internal fun createA2aTool(
             val message = args.jsonObject["message"]?.jsonPrimitive?.contentOrNull
                 ?.takeIf { it.isNotBlank() }
                 ?: throw IllegalArgumentException("A2A message is required")
-            val result = client.sendTask(card.url, message)
+            val result = if (card.capabilities.streaming) {
+                client.streamMessage(card, message).toList().joinToString("\\n")
+            } else {
+                client.sendMessage(card.url, message)
+            }
             listOf(UIMessagePart.Text(result))
         },
     )
