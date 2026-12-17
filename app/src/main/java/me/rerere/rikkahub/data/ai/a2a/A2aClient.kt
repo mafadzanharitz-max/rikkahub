@@ -182,7 +182,7 @@ class A2aClient(
                                         }
                                     } else if (line.startsWith("data:")) {
                                         if (data.isNotEmpty()) data.append('\n')
-                                        if (data.isNotEmpty()) data.append('\n')
+                                        data.append(line.substringAfter("data:").removePrefix(" "))
                                     }
                                 }
                                 if (data.isNotEmpty() && !trySend(decodeRpcResult(data.toString(), id)).isSuccess) {
