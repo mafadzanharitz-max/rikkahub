@@ -42,7 +42,7 @@ internal fun createA2aTool(
                 ?.takeIf { it.isNotBlank() }
                 ?: throw IllegalArgumentException("A2A message is required")
             val result = if (card.capabilities.streaming) {
-                client.streamMessage(card, message).toList().joinToString("\\n")
+                client.streamMessage(card, message).toList().joinToString("\n")
             } else {
                 client.sendMessage(card.url, message)
             }
