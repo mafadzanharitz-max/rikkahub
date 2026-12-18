@@ -187,8 +187,8 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 | R1 | Target identity/config: package, minSdk API 27, ABI ARMv7 | 75% | Konfigurasi dan Release CI tervalidasi; bukan runtime perangkat terbaru. |
 | R1 | Release packaging, optimized APK, signing/certificate, artifact | 75% | Build #473 Release gate, optimized APK, permanent certificate, dan artifact checks sukses; fingerprint cocok dengan baseline Build #285. |
 | R1 | Native ELF/ARMv7 validation | 75% | Build #473 validator dan pemeriksaan 13 native ELF pada APK lulus; bukan native runtime fisik. |
-| R1 | Runtime native pada API 27/ARMv7 untuk source/test baseline terbaru | 50% | Implementasi tersedia; bukti perangkat Build #436 lebih lama. API 28 x86 + translation tidak memenuhi unit ini. |
-| R1 | Install-over, startup, dan preservasi data pada source baseline terbaru | 50% | Penerimaan fisik Build #436 terdokumentasi; belum diulang pada source #454. |
+| R1 | Runtime native pada API 27/ARMv7 untuk source/test baseline terbaru | 75% | Run #531 menjalankan Release pada SM-G610F/Android 8.1/API 27; New Chat dan streaming Kimi teramati. Pemakaian seluruh native extension produksi belum dibuktikan. |
+| R1 | Install-over, startup, dan preservasi data pada source baseline terbaru | 75% | Install-over dan startup source #531 dilaporkan berhasil; About dan New Chat tampil. Preservasi data lama belum diverifikasi secara eksplisit. |
 | R2 | Migrasi schema dan preservasi data legacy | 75% | Migration regression suites dan instrumentation tercatat lulus pada bukti CI terkait. |
 | R2 | Integritas percakapan/node, termasuk unreadable rows | 75% | UnreadableMessageNodePreservationTest 9/9 dan regression migrasi tercatat lulus. |
 | R2 | Database runtime/index/DAO behavior yang tercakup acceptance | 75% | Instrumentation DAO/FTS dan migrasi terkait tercatat lulus; tidak menyatakan semua query selesai. |
@@ -786,3 +786,32 @@ ROADMAP mendefinisikan R8 sebagai Workflow Engine generik untuk kemampuan produk
 - Current index: R1 **65%** | R2 **75%** | R3 **70%** | R4 **75%** | R5 **75%** | R6 **75%** | R7 **70%** | R8 **72.22%**. Overall = (65 + 75 + 70 + 75 + 75 + 75 + 70 + 72.22) / 8 = **72.15%**, from **71.53%**. Only R5 was remeasured; other workstreams are carried forward, not re-audited.
 - R5 remains **IN PROGRESS**; no acceptance workstream was closed. Five formal CLOSED / LOCKED groups were not touched.
 - APK classification: **TIDAK PERLU DIPASANG**; TIDAK ADA APK YANG PERLU DIPASANG. The R5 changes are tests only; no production runtime code or device configuration changed.
+
+
+## 2026-12-18 — R1 physical API 27 acceptance reconciliation (Build #531)
+
+**Source and repository evidence**
+- Official branch: `armv7/mainline`; source/test commit: `9f9b8aef9d3a66aff76a739290760bcc24e9b248`.
+- Run [#531 / 50224475572](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50224475572) completed SUCCESS. Job `build-armv7a` succeeded, including Debug unit tests, Android API 28 emulator smoke gate, Release assembly, ARMv7 ELF validation, optimized APK validation, permanent signing-certificate verification, artifact upload, and signing cleanup.
+- The instrumentation log reports `INSTRUMENTATION_GATE_PASS: routeActivityLaunchesAndDrawsFirstFrame; testcases=75; failures=0; errors=0`. The smoke gate checks API level 28 and requires emulator acceleration. This is API 28 x86 with ARMv7 translation, not native API 27 evidence.
+- Release artifact `17195661239`, `RikkaHub-3.3.0-ARMv7a-release`, 15,344,701 bytes; archive SHA-256 `c3bb8c9eb90799410a0bde0d3a9bf86885c8a27f947cb31e27fad9b9182c4855`; expiry 2026-12-21 04:40 UTC.
+
+**Physical device evidence supplied by CHIEF 😎**
+- Samsung Galaxy J7 Prime `SM-G610F`, Android 8.1.0 / SDK 27; About page reports RikkaHub `3.3.0 / 199`.
+- Install-over was reported successful. New Chat renders normally and `moonshotai/kimi-k3.1-pro` returns a streamed response; screenshot shows 54.8 tok/s. The About and New Chat screenshots are retained as user-supplied physical evidence.
+- The physical app run establishes application runtime on the target ARMv7/API 27 device. It does not independently prove every packaged native extension was loaded, nor does the screenshot establish preservation of pre-existing conversation data.
+
+**R1 five-unit remeasurement — equal weights**
+1. Target identity/config: **75%** — package/minSdk/ABI Release configuration and #531 checks remain validated.
+2. Release packaging/signing/artifact: **75%** — #531 optimized Release and permanent certificate checks passed.
+3. Native ELF/ARMv7 validation: **75%** — the 13-library ARMv7 ELF validation step passed in #531.
+4. Runtime native API 27/ARMv7: **75%** — target device launched the app and completed provider streaming; native extension-specific runtime coverage remains incomplete.
+5. Install-over/startup/data preservation: **75%** — install-over and startup succeeded; explicit comparison of pre-existing data was not supplied.
+
+- R1 = (75 + 75 + 75 + 75 + 75) / 5 = **75%**, previously **65%**.
+- Current carried-forward values: R1 **75%** | R2 **75%** | R3 **70%** | R4 **75%** | R5 **75%** | R6 **75%** | R7 **70%** | R8 **72.22%**.
+- Overall index = (75 + 75 + 70 + 75 + 75 + 75 + 70 + 72.22) / 8 = **73.40%**, previously **72.15%**. Only R1 is remeasured in this entry; R2–R8 are carried forward, not re-audited. No workstream is DONE/CLOSED; the five formal CLOSED / LOCKED groups remain untouched.
+- APK classification: **TIDAK PERLU DIPASANG**. Build #531 is already the device-tested source-matched release. **TIDAK ADA APK YANG PERLU DIPASANG.**
+
+**R7/R8 follow-up boundary**
+- Commit `56b0c7b3fa8baac1eab68caf730fc7c1c48b64c8` restores A2A SSE/JSON-RPC response-ID checks, fail-closed MCP alias lookup, and Workflow R5 registry uniqueness protection, with regression tests restored/added. The commit's CI result is not yet available at the time of this entry; R7/R8 scores are therefore unchanged until tests run and pass.

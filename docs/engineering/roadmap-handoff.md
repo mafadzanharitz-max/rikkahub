@@ -2589,3 +2589,13 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Current index: R1 **65%** | R2 **75%** | R3 **70%** | R4 **75%** | R5 **75%** | R6 **75%** | R7 **70%** | R8 **72.22%**. Overall = (65 + 75 + 70 + 75 + 75 + 75 + 70 + 72.22) / 8 = **72.15%**, from **71.53%**. Only R5 was remeasured; other workstreams are carried forward, not re-audited.
 - R5 remains **IN PROGRESS**; no acceptance workstream was closed. Five formal CLOSED / LOCKED groups were not touched.
 - APK classification: **TIDAK PERLU DIPASANG**; TIDAK ADA APK YANG PERLU DIPASANG. The R5 changes are tests only; no production runtime code or device configuration changed.
+
+
+## 2026-12-18 — R1 physical acceptance and R7/R8 regression repair
+
+- Source baseline for physical validation: Run #531, commit `9f9b8aef9d3a66aff76a739290760bcc24e9b248`; Release artifact `17195661239`. Samsung SM-G610F / Android 8.1 / SDK 27 install-over and startup were reported successful; New Chat and Kimi streaming are visible in supplied screenshots. Existing-data preservation and native-extension-specific runtime remain unverified.
+- R1 was remeasured at **75%** (five equal units), overall index **73.40%**. See ROADMAP for the unit breakdown and limits.
+- Audit of the diff `80767db...9f9b8ae` found the latter removed A2A SSE streaming and JSON-RPC response-ID validation, changed ambiguous MCP alias resolution from `singleOrNull` to `firstOrNull`, removed the R5 workflow registry duplicate-name guard, and deleted associated regression tests.
+- Commit `56b0c7b3fa8baac1eab68caf730fc7c1c48b64c8` restores the above guards and tests in one source commit. The R8 registry test was added. CI status for this source commit is **BELUM DIKETAHUI** at handoff creation; do not increase R7/R8 scores until the corresponding workflow and XML evidence are verified.
+- `RikkaHubApp.onCreate()` schedules `WorkflowStartupRecoveryRunner.run()` through `AppScope.launch(Dispatchers.IO)`; the recovery entry point is not run synchronously on the main thread. No startup-thread change was required.
+- No local build/test or phone/Termux work was performed. No APK installation is required for this source/test repair unless a later device-only acceptance gap is identified.
