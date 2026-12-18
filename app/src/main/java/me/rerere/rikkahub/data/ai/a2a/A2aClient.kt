@@ -1,6 +1,12 @@
 package me.rerere.rikkahub.data.ai.a2a
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.TimeoutCancellationException
@@ -23,6 +29,7 @@ import java.io.IOException
 import java.net.URI
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 
 @Serializable
@@ -99,7 +106,6 @@ class A2aClient(
             put("id", UUID.randomUUID().toString())
             put("message", buildJsonObject {
                 put("kind", "message")
-                put("kind", "message")
                 put("role", "user")
                 put("parts", kotlinx.serialization.json.buildJsonArray {
                     add(buildJsonObject { put("kind", "text"); put("text", message) })
@@ -116,6 +122,90 @@ class A2aClient(
                 })
             })
         })
+
+    /** Consume A2A 0.2.x message/stream SSE updates; cancellation closes the HTTP call. */
+    fun streamMessage(card: A2aAgentCard, message: String): Flow<String> {
+        card.validate()
+        if (!card.capabilities.streaming) {
+            throw A2aProtocolException("A2A agent does not advertise streaming support")
+        }
+        require(message.isNotBlank()) { "A2A message is required" }
+        val endpoint = requireSafeEndpoint(card.url)
+        val id = UUID.randomUUID().toString()
+        val payload = buildJsonObject {
+            put("jsonrpc", "2.0")
+            put("id", id)
+            put("method", "message/stream")
+            put("params", buildJsonObject {
+                put("message", buildJsonObject {
+                    put("role", "user")
+                    put("parts", kotlinx.serialization.json.buildJsonArray {
+                        add(buildJsonObject { put("kind", "text"); put("text", message) })
+                    })
+                })
+            })
+        }
+        val request = Request.Builder()
+            .url(endpoint)
+            .post(json.encodeToString(JsonObject.serializer(), payload).toRequestBody(JSON))
+            .build()
+
+        return callbackFlow {
+            val call = callFactory.newCall(request)
+            call.timeout().timeout(timeoutMillis, TimeUnit.MILLISECONDS)
+            val readerJob = AtomicReference<Job?>()
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    close(A2aProtocolException("A2A streaming request failed"))
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    readerJob.set(launch(Dispatchers.IO) {
+                        try {
+                            response.use {
+                                if (it.code !in 200..299) {
+                                    throw A2aProtocolException("A2A HTTP request failed (HTTP ${it.code})")
+                                }
+                                val contentType = it.header("Content-Type")?.substringBefore(';')?.trim()
+                                if (contentType != "text/event-stream") {
+                                    throw A2aProtocolException("A2A streaming response has an invalid content type")
+                                }
+                                val source = it.body?.source()
+                                    ?: throw A2aProtocolException("A2A streaming response has no body")
+                                val data = StringBuilder()
+                                while (true) {
+                                    val line = source.readUtf8Line() ?: break
+                                    if (line.isEmpty()) {
+                                        if (data.isNotEmpty()) {
+                                            if (!trySend(decodeRpcResult(data.toString(), id)).isSuccess) return@launch
+                                            data.setLength(0)
+                                        }
+                                    } else if (line.startsWith("data:")) {
+                                        if (data.isNotEmpty()) data.append('\n')
+                                        data.append(line.substringAfter("data:").removePrefix(" "))
+                                    }
+                                }
+                                if (data.isNotEmpty() && !trySend(decodeRpcResult(data.toString(), id)).isSuccess) {
+                                    return@launch
+                                }
+                            }
+                            close()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: A2aProtocolException) {
+                            close(e)
+                        } catch (_: Exception) {
+                            close(A2aProtocolException("A2A streaming request failed"))
+                        }
+                    })
+                }
+            })
+            awaitClose {
+                call.cancel()
+                readerJob.get()?.cancel()
+            }
+        }
+    }
 
     suspend fun getTask(endpoint: String, taskId: String): String =
         rpc(endpoint, "tasks/get", buildJsonObject { put("id", taskId) })
@@ -138,13 +228,20 @@ class A2aClient(
             .build()
         val response = execute(request)
         requireSuccess(response)
+        return decodeRpcResult(response.body, id)
+    }
+
+    private fun decodeRpcResult(body: String, expectedId: String): String {
         val envelope = try {
-            json.parseToJsonElement(response.body).jsonObject
+            json.parseToJsonElement(body).jsonObject
         } catch (_: Exception) {
             throw A2aProtocolException("A2A returned malformed JSON-RPC data")
         }
         if (envelope["jsonrpc"] != JsonPrimitive("2.0")) {
             throw A2aProtocolException("A2A returned an invalid JSON-RPC version")
+        }
+        if (envelope["id"] != JsonPrimitive(expectedId)) {
+            throw A2aProtocolException("A2A returned a mismatched JSON-RPC response id")
         }
         envelope["error"]?.let {
             if (it !is kotlinx.serialization.json.JsonNull) {

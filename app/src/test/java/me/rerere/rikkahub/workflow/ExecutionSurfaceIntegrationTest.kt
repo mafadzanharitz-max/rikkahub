@@ -378,6 +378,26 @@ class ExecutionSurfaceIntegrationTest {
         )
     }
 
+    @Test
+    fun scopedR5RegistryRejectsDuplicateToolNames() {
+        val first = Tool(
+            name = "duplicate_tool",
+            description = "First tool",
+            execute = { emptyList() },
+        )
+        val second = Tool(
+            name = "duplicate_tool",
+            description = "Second tool",
+            execute = { emptyList() },
+        )
+
+        val failure = runCatching {
+            ScopedR5WorkflowStepHandlerRegistry.fromTools(listOf(first, second), dao)
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+    }
+
     private fun approvedWriteTool(executionCount: AtomicInteger) = Tool(
         name = "approved_write",
         description = "A tool whose side effect requires explicit approval",
