@@ -138,11 +138,11 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 - Belum ada patch source. Sebelum filter endpoint dibuat, perlu memetakan ID model resmi yang tersedia di discovery API dan daftar Interactions API, termasuk perlakuan custom base URL dan Vertex AI. Hindari allowlist spekulatif yang memblokir model valid atau mengizinkan model yang tidak didukung.
 ### R7 — MCP dan A2A
 
-**Bukti selesai:** MCP memiliki session registry, lifecycle mutex, endpoint HTTPS/loopback policy, pemeriksaan ulang konfigurasi sebelum pemanggilan tool, batas ukuran image, schema reference expansion, serta pengujian keamanan. **MCP OAuth sudah diterima dan dikunci CLOSED / LOCKED** melalui keputusan pemilik proyek.
+**Bukti selesai:** MCP memiliki session registry, lifecycle mutex, endpoint HTTPS/loopback policy, pemeriksaan ulang konfigurasi sebelum pemanggilan tool, batas ukuran image, schema reference expansion, serta pengujian keamanan. **MCP OAuth berstatus REOPENED sejak 2026-12-19 berdasarkan keputusan CHIEF 😎; pembukaan ini hanya governance dan belum mengesahkan rencana/eksekusi pengujian.**
 
 **Koreksi audit:** tes `McpToolSchemaTest` pada HEAD membuktikan tool remote yang baru ditemukan dibuat nonaktif dan memerlukan approval. Catatan lama yang menyebut default aktif tanpa approval sudah tidak berlaku.
 
-**Belum diterima:** A2A belum terverifikasi; pemeriksaan nama/path repository saja tidak cukup untuk membuktikan implementasi protokol. Validasi collision nama tool MCP pada gabungan server/tool juga belum memiliki bukti penerimaan lengkap. MCP OAuth tetap terkunci dan tidak boleh dimasukkan kembali sebagai pekerjaan aktif.
+**Belum diterima:** A2A belum terverifikasi; pemeriksaan nama/path repository saja tidak cukup untuk membuktikan implementasi protokol. Validasi collision nama tool MCP pada gabungan server/tool juga belum memiliki bukti penerimaan lengkap. Untuk MCP OAuth, langkah berikutnya terbatas pada penyusunan rencana pengujian untuk persetujuan CHIEF 😎; belum ada otorisasi eksekusi atau perubahan produksi.
 
 ### R8 — Workflow Engine
 
@@ -249,14 +249,14 @@ Rata-rata unit berbobot sama per jalur:
 
 Pekerjaan berikut **selesai dan tidak boleh dimasukkan kembali** ke daftar aktif:
 
-- ~~SIWC authentication dan inference~~
-- ~~SIWC refresh dan revocation~~
-- ~~MCP OAuth~~
-- ~~RootFS recovery~~
-- ~~Security/integrity audit yang telah diterima~~
+- ~~SIWC authentication dan inference~~ — **CLOSED / LOCKED**
+- ~~SIWC refresh dan revocation~~ — **CLOSED / LOCKED**
+- MCP OAuth — **REOPENED (governance only; 2026-12-19)**
+- ~~RootFS recovery~~ — **CLOSED / LOCKED**
+- ~~Security/integrity audit yang telah diterima~~ — **CLOSED / LOCKED**
 - ~~Multi-Search Engine device acceptance Build #287~~
 
-Lima kelompok pertama dikunci berdasarkan keputusan pemilik proyek 2026-12-02 di `docs/engineering/final-acceptance-lock.md`. Multi-Search Engine device acceptance dibuktikan di `docs/engineering/multi-search-engine-device-acceptance.md`. Penerimaan komponen ini tidak berarti seluruh jalur induknya otomatis selesai.
+Keputusan pemilik proyek 2026-12-19 membuka kembali **hanya MCP OAuth (#3)** dari lima kelompok yang sebelumnya dikunci pada 2026-12-02. Empat kelompok lainnya tetap CLOSED / LOCKED. Status REOPENED hanya mengizinkan penyusunan rencana pengujian dan evaluasi bukti; **belum memberi izin menjalankan pengujian, mengubah source code produksi, signing, secrets, atau konfigurasi perangkat**. Rencana pengujian MCP OAuth wajib diajukan dan disetujui CHIEF 😎 sebelum eksekusi. Multi-Search Engine device acceptance dibuktikan di `docs/engineering/multi-search-engine-device-acceptance.md`; penerimaan komponen ini tidak berarti seluruh jalur induknya otomatis selesai.
 
 ## Hasil hitung jalur
 
@@ -931,3 +931,20 @@ Indeks akhir adalah rata-rata sederhana delapan jalur: `(75 + 75 + 75 + 75 + 75 
 - Micro-batch 4 / R8 selesai pada tingkat automated integration yang dibuktikan Run #538.
 - Delapan workstream tetap IN PROGRESS sampai sisa acceptance di atas dipenuhi. Tidak ada scope baru dan tidak ada CLOSED/LOCKED yang dibuka.
 - Dokumentasi final dibuat terpisah dari source/test commit dengan pesan `docs: finalize R1-R8 acceptance checkpoint [skip ci]`.
+
+
+## 2026-12-19 — Keputusan governance: MCP OAuth (#3) REOPENED
+
+**Keputusan final CHIEF 😎 — Opsi B:** buka kembali hanya kelompok **MCP OAuth (#3)**. Perubahan ini adalah status governance/dokumentasi, bukan persetujuan teknis atas desain, pengujian, atau implementasi.
+
+| Kelompok | Status setelah keputusan |
+|---|---|
+| SIWC authentication dan inference | **CLOSED / LOCKED** |
+| SIWC refresh dan revocation | **CLOSED / LOCKED** |
+| MCP OAuth | **REOPENED** — rencana pengujian menunggu persetujuan |
+| RootFS recovery | **CLOSED / LOCKED** |
+| Security/integrity audit yang telah diterima | **CLOSED / LOCKED** |
+
+**Batas otorisasi:** sebelum CHIEF 😎 menyetujui rencana pengujian MCP OAuth, tidak boleh menjalankan pengujian, mengubah source code produksi, signing/keystore/secrets, workflow produksi, atau konfigurasi perangkat. Tidak ada kelompok lain yang dibuka, tidak ada scope workstream baru, dan status R1–R8 tidak berubah karena keputusan governance ini.
+
+**Langkah berikutnya:** susun proposal pengujian MCP OAuth yang memuat tujuan, endpoint/fixture, threat cases, data/credential safety, cakupan API 27/ARMv7, validasi otomatis yang aman, risiko, dan kriteria berhenti. Proposal tersebut harus diajukan untuk persetujuan CHIEF 😎 sebelum tindakan apa pun.

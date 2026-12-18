@@ -13,6 +13,14 @@ The sole authoritative project scope, workstream ownership, status, exclusions, 
 
 CIPHER 🔐's mandatory operating behavior is defined in [`skill.md`](skill.md); repository entry-point instructions are in [`AGENTS.md`](../../AGENTS.md). Accepted CLOSED / LOCKED work is defined in [`final-acceptance-lock.md`](final-acceptance-lock.md).
 
+## Current governance decision — 2026-12-19
+
+The authoritative status is maintained in `ROADMAP.md`. CHIEF 😎 selected Option B: **only MCP OAuth (#3) is REOPENED**. SIWC authentication/inference, SIWC refresh/revocation, RootFS recovery, and the accepted security/integrity audit remain **CLOSED / LOCKED**.
+
+This reopening is governance/documentation only. It authorizes preparation of a test-plan proposal, **not execution of tests or production changes**. No production source, signing/keystore/secrets, production workflow, or device configuration may be changed before CHIEF 😎 approves the MCP OAuth test plan. The test plan itself must be presented for approval before execution.
+
+Historical entries below retain the status and decisions that applied when they were written; this current governance decision supersedes older statements that MCP OAuth remains locked.
+
 ## Handoff usage
 
 - Read ROADMAP.md first, then verify the live branch/HEAD and the latest relevant workflow.
