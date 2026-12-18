@@ -1,6 +1,31 @@
 package me.rerere.rikkahub.workflow
 
 import androidx.room.Room
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.ServerSocket
+import kotlin.concurrent.thread
+import kotlinx.coroutines.yield
+import kotlinx.serialization.json.Json
+import me.rerere.ai.core.TokenUsage
+import me.rerere.ai.provider.AccountCredentialProvider
+import me.rerere.ai.provider.Provider
+import me.rerere.ai.provider.ProviderManager
+import me.rerere.ai.provider.ProviderSetting
+import me.rerere.ai.provider.TextGenerationParams
+import me.rerere.ai.provider.TextGenerationResult
+import me.rerere.ai.ui.UIMessage
+import me.rerere.ai.ui.StreamChunk
+import me.rerere.rikkahub.data.ai.UsageRecorder
+import me.rerere.rikkahub.data.ai.UsageSource
+import me.rerere.rikkahub.data.ai.a2a.A2aAgentCard
+import me.rerere.rikkahub.data.ai.a2a.A2aCapabilities
+import me.rerere.rikkahub.data.ai.a2a.A2aClient
+import me.rerere.rikkahub.data.ai.a2a.A2aSkill
+import me.rerere.rikkahub.data.ai.a2a.createA2aTool
+import okhttp3.OkHttpClient
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.requery.android.database.sqlite.RequerySQLiteOpenHelperFactory
@@ -190,6 +215,151 @@ class WorkflowEngineE2ETest {
             assertTrue(dao.getEvents(runId).any { it.eventType == "APPROVAL_DECIDED" })
         } finally {
             app.close()
+        }
+    }
+
+
+    @Test
+    fun productionProviderPlanningUsageScopedApprovalAndA2aAdapterPersistEndToEnd(): Unit = runBlocking {
+        var plannedToolName = ""
+        val model = Model(modelId = "workflow-planner", displayName = "Workflow Planner")
+        val providerSetting = ProviderSetting.OpenAI(models = listOf(model))
+        val configuredContext = executionContext().copy(
+            settings = Settings(providers = listOf(providerSetting)),
+            model = model,
+        )
+        val providerManager = ProviderManager(
+            OkHttpClient(),
+            InstrumentationRegistry.getInstrumentation().targetContext,
+            AccountCredentialProvider { _, _ -> error("API-key provider must not request OAuth credentials") },
+        )
+        providerManager.registerProvider("openai", object : Provider<ProviderSetting.OpenAI> {
+            override suspend fun listModels(providerSetting: ProviderSetting.OpenAI): List<Model> = listOf(model)
+            override suspend fun generateText(
+                providerSetting: ProviderSetting.OpenAI,
+                messages: List<UIMessage>,
+                params: TextGenerationParams,
+            ): TextGenerationResult = TextGenerationResult(
+                id = "workflow-plan-response",
+                model = params.model.modelId,
+                message = UIMessage.assistant(
+                    """{"name":"A2A production workflow","steps":[{"key":"delegate","toolName":"$plannedToolName","arguments":{"message":"run delegated task"}}]}"""
+                ),
+                usage = TokenUsage(promptTokens = 31, completionTokens = 12),
+            )
+            override suspend fun streamText(
+                providerSetting: ProviderSetting.OpenAI,
+                messages: List<UIMessage>,
+                params: TextGenerationParams,
+            ): Flow<StreamChunk> = flow { error("Workflow planner must use generateText") }
+        })
+
+        val server = ServerSocket(0)
+        server.soTimeout = 10_000
+        val responseFailure = CompletableDeferred<Throwable?>()
+        val serverThread = thread(start = true, name = "workflow-a2a-mock-server") {
+            try {
+                server.accept().use { socket ->
+                    socket.soTimeout = 10_000
+                    val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
+                    var contentLength = 0
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        if (line.isEmpty()) break
+                        if (line.startsWith("Content-Length:", ignoreCase = true)) {
+                            contentLength = line.substringAfter(':').trim().toInt()
+                        }
+                    }
+                    val body = CharArray(contentLength)
+                    var offset = 0
+                    while (offset < contentLength) {
+                        val count = reader.read(body, offset, contentLength - offset)
+                        if (count < 0) break
+                        offset += count
+                    }
+                    check(offset == contentLength) { "Mock A2A server received an incomplete request" }
+                    val request = Json.parseToJsonElement(String(body)).jsonObject
+                    val id = request["id"]?.jsonPrimitive?.content ?: error("Missing JSON-RPC id")
+                    val payload = """{"jsonrpc":"2.0","id":"$id","result":{"status":"completed","agent":"workflow-a2a","task":"run delegated task"}}"""
+                    val bytes = payload.toByteArray(Charsets.UTF_8)
+                    val headers = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+                    socket.getOutputStream().apply {
+                        write(headers.toByteArray(Charsets.UTF_8))
+                        write(bytes)
+                        flush()
+                    }
+                }
+                responseFailure.complete(null)
+            } catch (error: Throwable) {
+                responseFailure.complete(error)
+            }
+        }
+
+        try {
+            val endpoint = "http://127.0.0.1:${server.localPort}/a2a"
+            val card = A2aAgentCard(
+                name = "Workflow Agent",
+                url = endpoint,
+                capabilities = A2aCapabilities(),
+                skills = listOf(A2aSkill("delegate", "Delegate", "Execute a delegated task")),
+            )
+            val rawA2aTool = createA2aTool(card, card.skills.single(), A2aClient(OkHttpClient()))
+            plannedToolName = rawA2aTool.name
+            val approvedA2aTool = rawA2aTool.copy(
+                needsApproval = { true },
+                execute = { error("Approval-gated A2A tool must not use the legacy execution path") },
+                executeWithApproval = { arguments, approved ->
+                    check(approved) { "A2A execution requires explicit approval" }
+                    rawA2aTool.execute(arguments)
+                },
+            )
+            val tools = listOf(approvedA2aTool)
+            val usageRecorder = UsageRecorder(database.usageRecordDao(), this)
+            val planner = WorkflowGoalPlanner(
+                toolCatalog = WorkflowToolCatalog { tools },
+                generator = ProviderWorkflowGoalPlanGenerator(providerManager, usageRecorder),
+                newPlanId = { "r8-production-adapter-plan" },
+            )
+            val registryFactory = WorkflowStepHandlerRegistryFactory {
+                ScopedR5WorkflowStepHandlerRegistry.fromTools(tools, dao)
+            }
+            val orchestrator = WorkflowOrchestrator(
+                dao = dao,
+                handlers = registryFactory,
+                approvalGate = WorkflowApprovalGate(dao, PendingWorkflowApprovalDecisionProvider()),
+            )
+            val engine = WorkflowEngine(planner, orchestrator)
+
+            val runId = engine.start(configuredContext, "Delegate a task to the A2A agent")
+            val waitingStep = dao.getSteps(runId).single()
+            assertEquals("WAITING_APPROVAL", dao.getRun(runId)?.status)
+            assertEquals("WAITING_APPROVAL", waitingStep.status)
+            assertEquals(WorkflowApprovalStatus.PENDING, dao.getApprovals(waitingStep.id).single().status)
+            val approval = dao.getApprovals(waitingStep.id).single()
+            assertEquals(
+                runId,
+                engine.resumeAfterApproval(
+                    configuredContext,
+                    approval.id,
+                    workflowParameterDigest(waitingStep.inputJson!!),
+                    WorkflowApprovalDecision(true, "chief"),
+                ),
+            )
+            yield()
+            val completedStep = dao.getSteps(runId).single()
+            val attempt = dao.getAttempts(completedStep.id).single()
+            val usage = database.usageRecordDao().getTotalsBySource(0).single { it.source == UsageSource.CHAT.name }
+            assertEquals("COMPLETED", dao.getRun(runId)?.status)
+            assertEquals("SUCCEEDED", completedStep.status)
+            assertEquals("SUCCEEDED", attempt.status)
+            assertTrue(attempt.outputJson.orEmpty().contains("workflow-a2a"))
+            assertEquals(31L, usage.promptTokens)
+            assertEquals(12L, usage.completionTokens)
+            assertEquals(1, dao.getEvents(runId).count { it.eventType == "APPROVAL_DECIDED" })
+            assertEquals(null, responseFailure.await())
+        } finally {
+            server.close()
+            serverThread.join(2_000)
         }
     }
 
