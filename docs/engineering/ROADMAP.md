@@ -194,7 +194,7 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 | R2 | Database runtime/index/DAO behavior yang tercakup acceptance | 75% | Instrumentation DAO/FTS dan migrasi terkait tercatat lulus; tidak menyatakan semua query selesai. |
 | R2 | Backup archive/snapshot konsisten dan tanpa sidecar | 75% | BackupManagerTest dan DatabaseBackupTest; archive database/FTS diperiksa pada CI. |
 | R2 | Restore staging/rollback dan proteksi kredensial | 75% | PendingRestoreTest, BackupManagerTest, dan credential privacy tests tercatat lulus; tidak mengklaim dekripsi lintas-perangkat. |
-| R3 | Ingestion, chunking, dan embedding pipeline | 50% | Implementasi tersedia; bukti yang dipetakan belum mencakup seluruh kombinasi ingestion/embedding acceptance. |
+| R3 | Ingestion, chunking, dan embedding pipeline | 75% | Integration test ingestion teks → chunking → fake batch embedding → Room/FTS → hybrid RRF → prompt provenance lulus pada API 28 KVM; parser file fisik dan provider embedding live belum dibuktikan. |
 | R3 | Isolasi scope global/workspace/chat dan attachment | 75% | KnowledgeScopeKeyTest, WorkspaceLifecycleTest, dan SQL scope checks tercatat lulus. |
 | R3 | Revision, reconciliation, dan lifecycle sumber | 75% | KnowledgeGlobalRevisionTest dan KnowledgeRepositoryReconcileTest tercatat lulus pada CI terkait. |
 | R3 | Lexical retrieval melalui FTS/tokenizer produksi | 75% | Test lexicalSearchUsesProductionSimpleTokenizerAndReturnsSnippet lulus pada instrumentation API 28 translation. |
@@ -234,7 +234,7 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 Rata-rata unit berbobot sama per jalur:
 - **R1 65%** — runtime API 27/native dan install-over pada source terbaru belum dibuktikan.
 - **R2 75%** — suite migrasi, integritas, backup, dan restore memiliki bukti remote; keseluruhan acceptance belum terpenuhi.
-- **R3 70%** — scope/revision/retrieval memiliki bukti tes; ingestion/embedding penuh dan batas platform masih tersisa.
+- **R3 75%** — kelima unit berada pada 75%; pipeline ingestion teks sampai prompt provenance kini memiliki bukti integrasi otomatis. Parser file fisik, provider embedding live, dan penerimaan native API 27 tetap belum dibuktikan.
 - **R4 65%** — source chain search-to-citation tap terpetakan; tes E2E seluruh rantai belum.
 - **R5 65%** — AgentLoop dan session persistence regression terbukti; lifecycle lintas seluruh execution surfaces belum.
 - **R6 50%** — capability parsial teruji; router generik, fallback, dan usage attribution menyeluruh belum.
@@ -865,3 +865,14 @@ ROADMAP mendefinisikan R8 sebagai Workflow Engine generik untuk kemampuan produk
 - R6 lima unit berbobot sama: provider/model resolution & capability 75%; routing/callsite coverage 75%; fallback chain & transient policy **100%** untuk cakupan terukur (resolver order, primary→candidate retry, HTTP 401 fail-fast, dan metadata generation usage attribution); usage accounting 75%; multimodal/control-plane integration 75%. R6 = **80%**, naik dari 75%. Batas: ini tidak membuktikan live provider interoperability atau usage dari embedding API, dan tidak menutup seluruh direct callsites.
 - Carried-forward scores: R1 **75%** | R2 **75%** | R3 **70%** | R4 **75%** | R5 **75%** | R6 **80%** | R7 **75%** | R8 **72.22%**. Overall = (75 + 75 + 70 + 75 + 75 + 80 + 75 + 72.22) / 8 = **74.65%**, dari **74.03%**. Hanya R6 diukur ulang; tujuh skor lain dibawa dari checkpoint #535.
 - Five formal CLOSED / LOCKED groups remain unchanged. APK classification: **TIDAK PERLU DIPASANG** untuk rekonsiliasi R6 ini; **TIDAK ADA APK YANG PERLU DIPASANG**.
+
+
+## 2026-12-18 — Run #537: R3 ingestion-to-RAG integration evidence
+
+- Branch `armv7/mainline`; source/test commit `9267aa740d7c71a88d23526465976f9c963fafe0`. Run [#537 / 50305312940](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50305312940) completed **SUCCESS**; diagnostics artifact `17230532678`.
+- Diagnostics XML: **241 XML files, 1,632 tests, 0 failures, 0 errors, 2 skipped**. API 28 KVM instrumentation `KnowledgeGlobalRevisionTest` **10/10**, including `ingestionEmbeddingFtsHybridRrfAndContextProvenanceRunAsOnePipeline`. The entire workflow job completed successfully; Release artifact `17231853430` exists.
+- The new integration test exercises extracted document text → chunking → injected fake batch embedder → Room indexed content/FTS → hybrid lexical/semantic RRF retrieval → provenance-aware untrusted context prompt. It proves the production shared indexing helper and database/retrieval path, not physical file parsing by `FilesManager` or live provider embedding.
+- R3 five equal-weight units: ingestion/chunk/embedding **75%** (raised from 50% based on the integrated test); scope isolation **75%**; revision/reconciliation/lifecycle **75%**; lexical FTS retrieval **75%**; semantic/hybrid retrieval **75%**. R3 = **75%**, baseline 70%.
+- Carried-forward scores: R1 **75%** | R2 **75%** | R3 **75%** | R4 **75%** | R5 **75%** | R6 **80%** | R7 **75%** | R8 **72.22%**. Overall = (75 + 75 + 75 + 75 + 75 + 80 + 75 + 72.22) / 8 = **75.28%**, from **74.65%**. Only R3 was remeasured; other seven scores are carried forward.
+- Remaining R3 limits: physical document parser/FilesManager end-to-end, live embedding provider interoperability, and native physical ARMv7/API 27 validation. This does not close R3 or any other workstream.
+- Docs-only reconciliation; no source, tests, signing or release configuration changed. APK: **TIDAK PERLU DIPASANG**; TIDAK ADA APK YANG PERLU DIPASANG.

@@ -2630,3 +2630,14 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - R6 remeasurement: four of five equal-weight units 75%, fallback/transient policy + ConversationMetaGenerator usage attribution unit 100%; R6 **80%**. Remaining boundaries: live provider interoperability, embedding usage attribution, and full direct-callsite coverage.
 - Current carried-forward index: **R1 75 | R2 75 | R3 70 | R4 75 | R5 75 | R6 80 | R7 75 | R8 72.22 = 74.65%**.
 - APK: **TIDAK PERLU DIPASANG**; TIDAK ADA APK YANG PERLU DIPASANG.
+
+
+## 2026-12-18 — Run #537: R3 ingestion-to-RAG integration evidence
+
+- Branch `armv7/mainline`; source/test commit `9267aa740d7c71a88d23526465976f9c963fafe0`. Run [#537 / 50305312940](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50305312940) completed **SUCCESS**; diagnostics artifact `17230532678`.
+- Diagnostics XML: **241 XML files, 1,632 tests, 0 failures, 0 errors, 2 skipped**. API 28 KVM instrumentation `KnowledgeGlobalRevisionTest` **10/10**, including `ingestionEmbeddingFtsHybridRrfAndContextProvenanceRunAsOnePipeline`. The entire workflow job completed successfully; Release artifact `17231853430` exists.
+- The new integration test exercises extracted document text → chunking → injected fake batch embedder → Room indexed content/FTS → hybrid lexical/semantic RRF retrieval → provenance-aware untrusted context prompt. It proves the production shared indexing helper and database/retrieval path, not physical file parsing by `FilesManager` or live provider embedding.
+- R3 five equal-weight units: ingestion/chunk/embedding **75%** (raised from 50% based on the integrated test); scope isolation **75%**; revision/reconciliation/lifecycle **75%**; lexical FTS retrieval **75%**; semantic/hybrid retrieval **75%**. R3 = **75%**, baseline 70%.
+- Carried-forward scores: R1 **75%** | R2 **75%** | R3 **75%** | R4 **75%** | R5 **75%** | R6 **80%** | R7 **75%** | R8 **72.22%**. Overall = (75 + 75 + 75 + 75 + 75 + 80 + 75 + 72.22) / 8 = **75.28%**, from **74.65%**. Only R3 was remeasured; other seven scores are carried forward.
+- Remaining R3 limits: physical document parser/FilesManager end-to-end, live embedding provider interoperability, and native physical ARMv7/API 27 validation. This does not close R3 or any other workstream.
+- Docs-only reconciliation; no source, tests, signing or release configuration changed. APK: **TIDAK PERLU DIPASANG**; TIDAK ADA APK YANG PERLU DIPASANG.
