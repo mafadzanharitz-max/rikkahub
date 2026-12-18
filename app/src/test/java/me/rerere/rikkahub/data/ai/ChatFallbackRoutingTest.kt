@@ -2,10 +2,12 @@ package me.rerere.rikkahub.data.ai
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.runTest
 import me.rerere.ai.agent.AgentProviderCandidate
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelFallbackReference
 import me.rerere.ai.provider.Provider
+import me.rerere.ai.provider.ProviderHttpException
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.ai.provider.TextGenerationParams
 import me.rerere.ai.provider.TextGenerationResult
@@ -13,6 +15,7 @@ import me.rerere.ai.ui.StreamChunk
 import me.rerere.ai.ui.UIMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.fail
 import org.junit.Test
 import kotlin.uuid.Uuid
 
@@ -52,6 +55,58 @@ class ChatFallbackRoutingTest {
         assertSame(firstProvider, candidates[0].provider)
         assertSame(secondProvider, candidates[1].provider)
         assertEquals(listOf(usageTag, usageTag), wrapped.map { it.second })
+    }
+
+    @Test
+    fun `conversation metadata retries eligible provider failures in configured order`() = runTest {
+        val primaryModel = Model(modelId = "primary")
+        val primarySetting = ProviderSetting.OpenAI(models = listOf(primaryModel))
+        val firstModel = Model(modelId = "first-fallback")
+        val firstSetting = ProviderSetting.Google(models = listOf(firstModel))
+        val secondModel = Model(modelId = "second-fallback")
+        val secondSetting = ProviderSetting.Claude(models = listOf(secondModel))
+        val attempts = mutableListOf<String>()
+
+        val result = generateWithProviderFallback(
+            listOf(primarySetting to primaryModel, firstSetting to firstModel, secondSetting to secondModel),
+        ) { setting, model ->
+            attempts += "${setting.id}:${model.modelId}"
+            if (model == primaryModel || model == firstModel) throw ProviderHttpException(503)
+            "generated"
+        }
+
+        assertEquals(
+            listOf(
+                "${primarySetting.id}:primary",
+                "${firstSetting.id}:first-fallback",
+                "${secondSetting.id}:second-fallback",
+            ),
+            attempts,
+        )
+        assertEquals("generated", result)
+    }
+
+    @Test
+    fun `conversation metadata does not fallback for non eligible provider errors`() = runTest {
+        val primaryModel = Model(modelId = "primary")
+        val primarySetting = ProviderSetting.OpenAI(models = listOf(primaryModel))
+        val fallbackModel = Model(modelId = "fallback")
+        val fallbackSetting = ProviderSetting.Google(models = listOf(fallbackModel))
+        val attempts = mutableListOf<String>()
+
+        try {
+            generateWithProviderFallback(
+                listOf(primarySetting to primaryModel, fallbackSetting to fallbackModel),
+            ) { setting, _ ->
+                attempts += setting.id.toString()
+                throw ProviderHttpException(401)
+            }
+            fail("Expected authentication failure")
+        } catch (error: ProviderHttpException) {
+            assertEquals(401, error.statusCode)
+        }
+
+        assertEquals(listOf(primarySetting.id.toString()), attempts)
     }
 
     @Test
