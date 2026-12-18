@@ -1,6 +1,7 @@
 package me.rerere.rikkahub
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -62,11 +63,15 @@ const val MEDIA_CREATION_NOTIFICATION_CHANNEL_ID = "media_creation"
 const val MEMORY_DREAM_NOTIFICATION_CHANNEL_ID = "memory_dream"
 
 class RikkaHubApp : Application() {
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        // Install diagnostics before ContentProviders, WorkManager, restore, and Koin.
+        // This captures Java startup failures that happen before Application.onCreate().
+        CrashHandler.install(this)
+    }
+
     override fun onCreate() {
         super.onCreate()
-        // Install diagnostics before restore/Koin: either can fail before the previous
-        // late installation point, leaving startup crashes without a recoverable report.
-        CrashHandler.install(this)
         // If the previous launch crashed during Application startup, let RouteActivity
         // redirect to the standalone crash-report screen without initializing Koin again.
         if (CrashHandler.hasCrashed(this) && CrashHandler.getStackTrace(this) != null) return

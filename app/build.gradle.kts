@@ -26,7 +26,7 @@ android {
         applicationId = "me.rerere.rikkahub"
         minSdk = 27
         targetSdk = 37
-        versionCode = 197
+        versionCode = 198
         versionName = "3.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -66,7 +66,8 @@ android {
         release {
             signingConfig = signingConfigs.getByName("release")
             optimization {
-                enable = true
+                // Emergency R1 recovery build: bypass R8 while isolating the #529 startup regression.
+                enable = false
             }
             buildConfigField("String", "VERSION_NAME", "\"${android.defaultConfig.versionName}\"")
             buildConfigField("String", "VERSION_CODE", "\"${android.defaultConfig.versionCode}\"")
