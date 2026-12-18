@@ -33,6 +33,36 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
 
+fun interface KnowledgeChunkEmbedder {
+    suspend fun embed(chunks: List<KnowledgeChunkEntity>): List<KnowledgeChunkEntity>
+}
+
+internal suspend fun publishGlobalKnowledgeText(
+    source: KnowledgeSourceEntity,
+    text: String,
+    expectedPreviousSource: KnowledgeSourceEntity?,
+    repository: KnowledgeRepository,
+    embedder: KnowledgeChunkEmbedder,
+): KnowledgeSourceEntity {
+    try {
+        val chunks = embedder.embed(chunkKnowledgeText(source.id, text))
+        currentCoroutineContext().ensureActive()
+        check(repository.replaceGlobalIndexedContent(source, chunks, expectedPreviousSource)) {
+            "Knowledge source changed before indexing completed"
+        }
+        return repository.getSource(source.id) ?: error("Indexed Knowledge source disappeared")
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        repository.recordGlobalIndexFailure(
+            source,
+            expectedPreviousSource,
+            error.message ?: "Knowledge indexing failed",
+        )
+        throw error
+    }
+}
+
 internal fun chunkKnowledgeText(sourceId: String, text: String): List<KnowledgeChunkEntity> {
     val chunks = mutableListOf<KnowledgeChunkEntity>()
     var start = 0
@@ -140,6 +170,9 @@ class KnowledgeIngestionService(
     private val knowledgeRepository: KnowledgeRepository,
     private val filesManager: FilesManager,
     private val embeddingService: KnowledgeEmbeddingService,
+    private val chunkEmbedder: KnowledgeChunkEmbedder = KnowledgeChunkEmbedder { chunks ->
+        embeddingService.embedChunks(chunks)
+    },
 ) {
     private val cacheDir = File(context.cacheDir, "knowledge_ingestion")
 
@@ -337,16 +370,7 @@ class KnowledgeIngestionService(
                 contentSha256 = sha256, status = KnowledgeRepository.STATUS_PENDING,
                 indexedAt = null, errorMessage = null, createdAt = existing?.createdAt ?: now, updatedAt = now,
             )
-            try {
-                val chunks = embeddingService.embedChunks(chunkKnowledgeText(source.id, text))
-                check(knowledgeRepository.replaceGlobalIndexedContent(source, chunks, existing)) { "Remote Knowledge source changed before indexing completed" }
-                knowledgeRepository.getSource(source.id) ?: error("Remote Knowledge source disappeared")
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                knowledgeRepository.recordGlobalIndexFailure(source, existing, error.message ?: "Remote Knowledge indexing failed")
-                throw error
-            }
+            publishGlobalKnowledgeText(source, text, existing, knowledgeRepository, chunkEmbedder)
         }
 
     suspend fun importDocument(uri: Uri): KnowledgeSourceEntity = withContext(Dispatchers.IO) {
@@ -398,10 +422,7 @@ class KnowledgeIngestionService(
             )
             try {
                 val text = extractText(temporaryFile, extension)
-                val chunks = embeddingService.embedChunks(chunkKnowledgeText(source.id, text))
-                currentCoroutineContext().ensureActive()
-                check(knowledgeRepository.replaceGlobalIndexedContent(source, chunks, existing)) { "The imported document changed before indexing completed" }
-                knowledgeRepository.getSource(source.id) ?: error("Imported Knowledge source disappeared")
+                publishGlobalKnowledgeText(source, text, existing, knowledgeRepository, chunkEmbedder)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -456,7 +477,7 @@ class KnowledgeIngestionService(
                 )
                 try {
                     val text = extractText(temporaryFile, extension)
-                    val chunks = embeddingService.embedChunks(chunkKnowledgeText(source.id, text))
+                    val chunks = chunkEmbedder.embed(chunkKnowledgeText(source.id, text))
                     currentCoroutineContext().ensureActive()
                     check(knowledgeRepository.replaceWorkspaceIndexedContent(source, chunks, existing)) {
                         "The Workspace or source changed while it was being indexed; retry indexing"
@@ -571,7 +592,7 @@ class KnowledgeIngestionService(
             }
             try {
                 val text = extractText(temporaryFile, extension)
-                val chunks = embeddingService.embedChunks(chunkKnowledgeText(source.id, text))
+                val chunks = chunkEmbedder.embed(chunkKnowledgeText(source.id, text))
                 currentCoroutineContext().ensureActive()
                 check(
                     knowledgeRepository.replaceConversationIndexedContent(
