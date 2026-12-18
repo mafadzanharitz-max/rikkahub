@@ -2599,3 +2599,13 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Commit `56b0c7b3fa8baac1eab68caf730fc7c1c48b64c8` restores the above guards and tests in one source commit. The R8 registry test was added. CI status for this source commit is **BELUM DIKETAHUI** at handoff creation; do not increase R7/R8 scores until the corresponding workflow and XML evidence are verified.
 - `RikkaHubApp.onCreate()` schedules `WorkflowStartupRecoveryRunner.run()` through `AppScope.launch(Dispatchers.IO)`; the recovery entry point is not run synchronously on the main thread. No startup-thread change was required.
 - No local build/test or phone/Termux work was performed. No APK installation is required for this source/test repair unless a later device-only acceptance gap is identified.
+
+
+## 2026-12-18 — Run #532 and Wave 2 evidence checkpoint
+
+- Verified branch `armv7/mainline` source commit `56b0c7b3fa8baac1eab68caf730fc7c1c48b64c8`; workflow #532 / `50235061731` SUCCESS. Diagnostics `17198594996`: 1,627 unit tests, 0 failures/errors, 2 skips; Android API 28 KVM instrumentation 75/75.
+- Release artifact `17199488123`, SHA-256 `b05cac324dee48bc5654bf1638a2afb4c69d8d49956aa464f12f5d2bbb3123ea`.
+- CHIEF-reported physical J7 Prime API 27 evidence: #532 install-over without uninstall/clear-data, normal startup, and real NVIDIA Nemotron-triggered MCP tool execution with image result rendered in chat. Existing data preservation was not separately compared before/after and remains NOT VERIFIED.
+- R1 75%, R7 70%, R8 72.22%; index 73.40%. New evidence confirms existing 75%-level units but does not close their remaining acceptance boundaries.
+- Wave 2 review at #532 source found Knowledge chunking/embedding, FTS+semantic RRF, context prompt injection, and Chat AgentLoop fallback already implemented. Focused JVM and instrumentation suites passed. No duplicate source patch and no Run #533 were warranted; remaining gaps are full ingestion→embedding integration evidence for R3 and non-chat/direct-callsite plus embedding-usage coverage for R6.
+- No APK installation is needed beyond the physical validation already reported. No local build/test/Termux action was requested.

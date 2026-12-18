@@ -815,3 +815,31 @@ ROADMAP mendefinisikan R8 sebagai Workflow Engine generik untuk kemampuan produk
 
 **R7/R8 follow-up boundary**
 - Commit `56b0c7b3fa8baac1eab68caf730fc7c1c48b64c8` restores A2A SSE/JSON-RPC response-ID checks, fail-closed MCP alias lookup, and Workflow R5 registry uniqueness protection, with regression tests restored/added. The commit's CI result is not yet available at the time of this entry; R7/R8 scores are therefore unchanged until tests run and pass.
+
+
+## 2026-12-18 — Run #532 R7/R8 regression restoration and Wave 2 evidence review
+
+**Repository and CI**
+- Official branch: `armv7/mainline`; source/test commit: `56b0c7b3fa8baac1eab68caf730fc7c1c48b64c8`; documentation parent before this entry: `a97e115c2125ad5f26f97ca10813d1f09fda2052`.
+- Workflow [#532 / 50235061731](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50235061731) completed **SUCCESS** in 13m46s; job `build-armv7a` completed successfully, including Debug unit tests, Android API 28 KVM instrumentation, Release assembly, ARMv7 ELF validation, optimized APK validation, permanent signing-certificate verification, artifact upload and signing cleanup.
+- Diagnostics artifact `17198594996`, archive SHA-256 `f1b79b33980805ebf57898d7e63f8587378bd2b70ad4bd22bb8506de5976e198`, was downloaded and parsed. Across 241 XML suites: **1,627 tests, 0 failures, 0 errors, 2 skipped**. Skips are one `PdfCorpusTest` and one `DeepSeekImporterTest`.
+- Android instrumentation XML: **75/75 passed**, 0 failures/errors/skips on API 28 x86 with ARMv7 translation (not native physical API 27). `KnowledgeGlobalRevisionTest` **9/9**, `WorkflowEngineE2ETest` **5/5**, and `WorkflowDAOTest` **17/17** passed.
+- Focused JVM suites: `KnowledgeChunkingTest` 3/3; `KnowledgeEmbeddingMathTest` 4/4; `KnowledgeContextPromptTest` 6/6; `KnowledgeScopeKeyTest` 5/5; `KnowledgeIndexRevisionTest` 8/8; `KnowledgeWorkspaceLifecycleTest` 10/10; `ModelFallbackTest` 4/4; `ProviderHttpExceptionTest` 6/6; `AgentLoopTest` 32/32; `ChatFallbackRoutingTest` 2/2; `UsageRecorderTest` 5/5; `A2aClientTest` 8/8; `A2aToolAdapterTest` 1/1; `McpToolNamingTest` 2/2; `McpToolSchemaTest` 8/8; `WorkflowContractsTest` 11/11; `WorkflowGoalPlannerTest` 4/4; and `ExecutionSurfaceIntegrationTest` 4/4. All listed suites passed without failures/errors/skips.
+- Release artifact `17199488123`, `RikkaHub-3.3.0-ARMv7a-release`, archive size 15,344,584 bytes, SHA-256 `b05cac324dee48bc5654bf1638a2afb4c69d8d49956aa464f12f5d2bbb3123ea`, expiry 2026-12-21 06:02 UTC. Release/ELF/optimized APK/signature checks succeeded.
+
+**Physical device evidence supplied by CHIEF 😎**
+- Samsung Galaxy J7 Prime SM-G610F, Android 8.1/API 27: install-over of #532 completed without uninstall or clear-data; app opened normally.
+- A real MCP tool invocation was observed on device using `nvidia/nemotron-3.5-super-vl-120b-a12b`; the tool completed and the resulting image rendered in the chat UI. This is physical MCP execution evidence, not merely a source or mocked-test claim.
+- The report does not include a before/after comparison of an existing conversation/database record. Therefore install-over/startup is confirmed, but explicit preservation of pre-existing user data is **NOT VERIFIED**.
+
+**R1/R7/R8 remeasurement — equal-weight units**
+- **R1 remains 75%**. Its five units remain 75% each: identity/config, Release/signing, ELF validation, API 27 runtime, and install-over/startup/data preservation. The new install-over evidence confirms update/startup but does not prove pre-existing data survived or that every native extension was exercised; no unit is raised to 100%.
+- **R7 remains 70%**: MCP schema/transport/session 75%; MCP discovery/schema/trust/approval 75%; non-OAuth authorization policy 50%; A2A protocol implementation 75%; cross-server collision resolution 75%. Run #532 restores/tests SSE streaming and JSON-RPC response-ID validation; the physical MCP invocation proves a real device execution path. Full multi-agent interoperability and complete non-OAuth authorization policy acceptance remain open. MCP OAuth remains CLOSED / LOCKED and was not reopened.
+- **R8 remains 72.22%**: eight units at 75% and existing-workstream integration at 50%. Run #532 confirms WorkflowEngineE2ETest 5/5 and WorkflowDAOTest 17/17 on API 28 instrumentation, but the tests use deterministic handlers; they do not establish live Workflow Engine execution across real R3–R7 integrations or physical API 27 workflow acceptance.
+- Carried-forward scores: **R1 75% | R2 75% | R3 70% | R4 75% | R5 75% | R6 75% | R7 70% | R8 72.22%**. Overall index = **73.40%**, unchanged from the #531 checkpoint because the newly verified evidence strengthens existing 75% units but does not satisfy their remaining acceptance boundaries. No workstream is DONE/CLOSED; five formal CLOSED / LOCKED groups remain unchanged.
+
+**Wave 2 source review — no duplicate implementation pushed**
+- Source at #532 already contains Knowledge chunking (1,200-character target with 160-character overlap and 2,000-chunk cap), embedding batch handling, guarded lexical FTS + semantic retrieval with rank fusion, and bounded/provenance-aware untrusted context injection. The signatures and current call paths were read before deciding whether a patch was needed. #532 passes the focused Knowledge JVM suites and the API 28 KnowledgeGlobalRevision instrumentation suite.
+- Source at #532 already contains ordered model fallback candidate resolution and Chat AgentLoop fallback gated to eligible transient errors before visible output/tool side effects, with candidate-specific provider/model and usage wrapping. #532 passes the focused fallback, AgentLoop, provider-error and usage tests.
+- No additional source patch was justified by the inspected acceptance gaps: R3 ingestion-to-embedding full-pipeline coverage and R6 non-chat/direct-callsite routing/embedding-usage attribution remain incomplete. The existing implementations were not duplicated or broadened into an unsafe global router. No Run #533 was triggered because no source/test change was made for it to validate.
+- APK classification: **TIDAK PERLU DIPASANG** for this evidence/documentation checkpoint; #532 has already been installed and exercised by CHIEF 😎. **TIDAK ADA APK YANG PERLU DIPASANG.**
