@@ -2621,3 +2621,12 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - Carried-forward scores: R1 **75%** | R2 **75%** | R3 **70%** | R4 **75%** | R5 **75%** | R6 **75%** | R7 **75%** | R8 **72.22%**. Overall index = (75 + 75 + 70 + 75 + 75 + 75 + 75 + 72.22) / 8 = **74.03%**, previously 73.40%. Only R7 is remeasured; other scores are carried forward.
 - Run #535 had completed unit tests, instrumentation and diagnostics upload at this checkpoint; the workflow overall/Release gate was still **IN PROGRESS**, so no full Release success is claimed here.
 - Five formal CLOSED / LOCKED groups remain unchanged. APK classification: **TIDAK PERLU DIPASANG** for this test-only R7 change; **TIDAK ADA APK YANG PERLU DIPASANG**.
+
+
+## 2026-12-18 — Checkpoint Run #536 / R6
+
+- Source HEAD: `f06ccba60e568a74b20b7f64a610cd415f72e575`; docs checkpoint follows as a separate `[skip ci]` commit.
+- Run [#536 / 50244527351](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50244527351) SUCCESS. Diagnostics artifact `17203928153`: 1,631 unit tests, 0 failure/error, 2 skipped; ChatFallbackRoutingTest 4/4, UsageRecorderTest 5/5, ModelFallbackTest 4/4. API 28 KVM instrumentation 75/75. Release artifact `17204575938`.
+- R6 remeasurement: four of five equal-weight units 75%, fallback/transient policy + ConversationMetaGenerator usage attribution unit 100%; R6 **80%**. Remaining boundaries: live provider interoperability, embedding usage attribution, and full direct-callsite coverage.
+- Current carried-forward index: **R1 75 | R2 75 | R3 70 | R4 75 | R5 75 | R6 80 | R7 75 | R8 72.22 = 74.65%**.
+- APK: **TIDAK PERLU DIPASANG**; TIDAK ADA APK YANG PERLU DIPASANG.

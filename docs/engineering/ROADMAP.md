@@ -855,3 +855,13 @@ ROADMAP mendefinisikan R8 sebagai Workflow Engine generik untuk kemampuan produk
 - Carried-forward scores: R1 **75%** | R2 **75%** | R3 **70%** | R4 **75%** | R5 **75%** | R6 **75%** | R7 **75%** | R8 **72.22%**. Overall index = (75 + 75 + 70 + 75 + 75 + 75 + 75 + 72.22) / 8 = **74.03%**, previously 73.40%. Only R7 is remeasured; other scores are carried forward.
 - Run #535 had completed unit tests, instrumentation and diagnostics upload at this checkpoint; the workflow overall/Release gate was still **IN PROGRESS**, so no full Release success is claimed here.
 - Five formal CLOSED / LOCKED groups remain unchanged. APK classification: **TIDAK PERLU DIPASANG** for this test-only R7 change; **TIDAK ADA APK YANG PERLU DIPASANG**.
+
+
+## 2026-12-18 — Run #536: R6 ConversationMetaGenerator fallback dan usage attribution
+
+- Source/test commit: `f06ccba60e568a74b20b7f64a610cd415f72e575`; workflow [#536 / 50244527351](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50244527351) completed **SUCCESS**. Job `build-armv7a` succeeded.
+- Diagnostics artifact `17203928153` (`armv7a-unit-test-diagnostics`) diunduh dan XML diperiksa: 241 XML suites, **1,631 tests, 0 failures, 0 errors, 2 skipped**. `ChatFallbackRoutingTest` **4/4**; kedua tes baru untuk urutan retry transient dan tidak fallback pada HTTP 401 lulus. `UsageRecorderTest` **5/5**, termasuk atribusi usage ke provider/model kandidat fallback yang sukses. `ModelFallbackTest` **4/4**.
+- API 28 KVM instrumentation XML: **75/75 passed**, 0 failures/errors/skips. Ini emulator API 28 x86 dengan ARMv7 translation, bukan native ARMv7 fisik/API 27. Release artifact `17204575938` tersedia; workflow SUCCESS mencakup Release gate.
+- R6 lima unit berbobot sama: provider/model resolution & capability 75%; routing/callsite coverage 75%; fallback chain & transient policy **100%** untuk cakupan terukur (resolver order, primary→candidate retry, HTTP 401 fail-fast, dan metadata generation usage attribution); usage accounting 75%; multimodal/control-plane integration 75%. R6 = **80%**, naik dari 75%. Batas: ini tidak membuktikan live provider interoperability atau usage dari embedding API, dan tidak menutup seluruh direct callsites.
+- Carried-forward scores: R1 **75%** | R2 **75%** | R3 **70%** | R4 **75%** | R5 **75%** | R6 **80%** | R7 **75%** | R8 **72.22%**. Overall = (75 + 75 + 70 + 75 + 75 + 80 + 75 + 72.22) / 8 = **74.65%**, dari **74.03%**. Hanya R6 diukur ulang; tujuh skor lain dibawa dari checkpoint #535.
+- Five formal CLOSED / LOCKED groups remain unchanged. APK classification: **TIDAK PERLU DIPASANG** untuk rekonsiliasi R6 ini; **TIDAK ADA APK YANG PERLU DIPASANG**.
