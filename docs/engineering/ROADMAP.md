@@ -172,7 +172,7 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 
 **Batas scope:** urutan awal dan conditional branching terbatas diterima; tidak ada parallel execution, loop tak terbatas, arbitrary code execution, atau penambahan workstream. Kelompok CLOSED/LOCKED tetap tertutup. Acceptance di atas adalah dasar R8; implementasi, integrasi, tes, dan penerimaan tetap harus dibuktikan terpisah.
 
-**Status:** IN PROGRESS — WorkflowGoalPlanner, WorkflowOrchestrator, WorkflowEngine, R5-scoped tool-handler integration, approval/recovery controls, persistence/event-history APIs, dan user-facing Result & History UX telah diimplementasikan. Build #507 memverifikasi UI melalui Compose instrumentation dan seluruh automated path; penerimaan runtime fisik API 27 serta integrasi eksternal lintas R3–R7 masih tersisa.
+**Status:** IN PROGRESS — WorkflowGoalPlanner, WorkflowOrchestrator, WorkflowEngine, R5-scoped tool-handler integration, approval/recovery controls, persistence/event-history APIs, dan user-facing Result & History UX telah diimplementasikan. Run #538 memverifikasi jalur production ProviderWorkflowGoalPlanGenerator + UsageRecorder, scoped R5 tool registry, approval persistence/resume, dan A2A adapter melalui mock HTTP server pada API 28 KVM. Integrasi provider/protokol live lintas layanan dan penerimaan runtime fisik API 27 masih tersisa.
 
 ## 2026-12-11 — Acceptance units R1–R8 dan pengukuran berbasis bukti
 
@@ -876,3 +876,58 @@ ROADMAP mendefinisikan R8 sebagai Workflow Engine generik untuk kemampuan produk
 - Carried-forward scores: R1 **75%** | R2 **75%** | R3 **75%** | R4 **75%** | R5 **75%** | R6 **80%** | R7 **75%** | R8 **72.22%**. Overall = (75 + 75 + 75 + 75 + 75 + 80 + 75 + 72.22) / 8 = **75.28%**, from **74.65%**. Only R3 was remeasured; other seven scores are carried forward.
 - Remaining R3 limits: physical document parser/FilesManager end-to-end, live embedding provider interoperability, and native physical ARMv7/API 27 validation. This does not close R3 or any other workstream.
 - Docs-only reconciliation; no source, tests, signing or release configuration changed. APK: **TIDAK PERLU DIPASANG**; TIDAK ADA APK YANG PERLU DIPASANG.
+
+## 2026-12-18 — R8 Micro-batch 4 ditutup: Run #538 dan indeks akhir R1–R8
+
+**Repository dan source evidence**
+- Repository: `mafadzanharitz-max/rikkahub`; branch `armv7/mainline`.
+- Source/test HEAD: `46679eeb8412aa01571e220bdbc00459bfaf026d`; workflow [#538 / 50326562395](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50326562395) selesai **SUCCESS** (14m23s). Branch HEAD sebelum dokumentasi: `46679eeb8412aa01571e220bdbc00459bfaf026d`; working tree lokal tidak tersedia melalui GitHub API (**BELUM DIKETAHUI**).
+- Keempat micro-batch CI terakhir terkonfirmasi: #535 R7, #536 R6, #537 R3, dan #538 R8 seluruhnya **SUCCESS**. Skor diperbarui hanya setelah diagnostics yang relevan diperiksa.
+
+**Diagnostics Run #538 — artifact `17239739850`**
+- ZIP diagnostics diunduh dan diperiksa: 241 file XML; **1.556 JVM unit tests, 0 failures, 0 errors, 2 skipped**.
+- API 28 KVM instrumentation XML: **77/77 tests, 0 failures, 0 errors, 0 skipped**. `WorkflowEngineE2ETest` **6/6**, termasuk `productionProviderPlanningUsageScopedApprovalAndA2aAdapterPersistEndToEnd`.
+- Test E2E menghubungkan production `ProviderWorkflowGoalPlanGenerator` + `UsageRecorder.wrap()`, `WorkflowOrchestrator` + `ScopedR5WorkflowStepHandlerRegistry.fromTools(tools, dao)`, production `A2aToolAdapter.createA2aTool()` dengan mock JSON-RPC HTTP server, approval gate, resume, dan persistensi Room. Seluruh instrumentation berjalan pada API 28 x86/KVM dengan ARMv7 translation; ini bukan native ARMv7 fisik/API 27.
+- Job Release juga **SUCCESS**: unit tests, API 28 instrumentation, Release APK creation, ARMv7 ELF validation, optimized APK validation, permanent signature/certificate verification, artifact upload, dan temporary signing cleanup seluruhnya berhasil. Release artifact `17241701245`, ukuran arsip 15,344,810 byte, digest `sha256:d08932e092a6bd9f428807e6f0e6a0f21817fd56092956ea4035cd6421deebfd`. Diagnostics digest `sha256:49294f6563e98b5c72c334d01bedfac100cb07532b16c0a671f8fb442fd1ea24`.
+
+**R8 remeasurement — sembilan unit berbobot sama**
+- Goal decomposition: **75%**; step orchestration: **75%**; input/output contract: **75%**; condition/evaluation: **75%**; approval and control: **75%**; persistence and recovery: **75%**; side-effect safety: **75%**; existing-workstream integration: **75%**; result and history: **75%**.
+- Unit 8 naik dari 50% ke 75% karena test menghubungkan provider planner/usage, registry tool R5 yang scoped, approval/resume, A2A adapter, dan persistensi melalui satu alur instrumentation. Nilai 75% tetap batas automated integration; mock provider dan mock HTTP A2A server bukan live interoperability.
+- R8 = `(9 × 75%) / 9` = **75%**, sebelumnya **72.22%**. R8 tetap **IN PROGRESS**, bukan DONE/CLOSED.
+
+**Perbandingan baseline sebelum Micro-batch #535–#538 dengan hasil akhir**
+Baseline diambil dari checkpoint #532 (sebelum empat micro-batch ini); skor selain yang diuji ulang adalah carried-forward, bukan audit ulang.
+
+| Workstream | Baseline #532 | Akhir setelah #538 | Perubahan |
+|---|---:|---:|---:|
+| R1 Android & ARMv7 | 75% | **75%** | 0 pp |
+| R2 Database | 75% | **75%** | 0 pp |
+| R3 Knowledge & RAG | 70% | **75%** | +5 pp |
+| R4 Search | 75% | **75%** | 0 pp |
+| R5 Agent Runtime | 75% | **75%** | 0 pp |
+| R6 AI Control Plane | 75% | **80%** | +5 pp |
+| R7 MCP & A2A | 70% | **75%** | +5 pp |
+| R8 Workflow Engine | 72.22% | **75%** | +2.78 pp |
+| **Indeks keseluruhan** | **73.40%** | **75.63%** | **+2.23 pp** |
+
+Indeks akhir adalah rata-rata sederhana delapan jalur: `(75 + 75 + 75 + 75 + 75 + 80 + 75 + 75) / 8 = 75.625%`, dibulatkan menjadi **75.63%**. Pengukuran memakai bobot unit sama per workstream dan bobot delapan workstream sama. R1, R2, R4, dan R5 dibawa dari bukti terakhir; bukan klaim audit ulang.
+
+**Batas acceptance yang masih terbuka**
+- **R1:** native ARMv7 runtime dan install-over/preservasi data yang eksplisit pada source terbaru; bukti fisik yang ada tidak membuktikan seluruh native extension dan perbandingan data sebelum/sesudah.
+- **R2:** cakupan migrasi, integritas, backup/restore dan portabilitas pada variasi database/perangkat yang lebih luas; API 28 translation bukan native API 27.
+- **R3:** parser file fisik/FilesManager end-to-end dan embedding provider live; test #537 memakai extracted text dan fake batch embedder.
+- **R4:** production FTS pada jalur local search, callback UI Compose aktual dan provenance provider live.
+- **R5:** runtime Phone Use pada perangkat/API yang didukung dan pembuktian lebih lengkap untuk seluruh execution surfaces.
+- **R6:** live provider interoperability, usage attribution untuk embedding, dan cakupan seluruh direct callsites.
+- **R7:** live MCP/A2A interoperability lintas server/provider, SSE/session interoperability dan cabang authorization non-OAuth yang lebih luas. MCP OAuth tetap CLOSED/LOCKED dan tidak dibuka kembali.
+- **R8:** integrasi live terhadap layanan/provider R3–R7 dan penerimaan workflow pada perangkat fisik API 27. Run #538 memakai provider fake dan mock A2A HTTP server; hasilnya membuktikan wiring produksi serta kontrak persistence/approval dalam test, bukan akses live.
+- Tidak ada jalur yang dinyatakan DONE/CLOSED; lima kelompok formal CLOSED/LOCKED tetap tidak berubah.
+
+**APK dan tindakan perangkat**
+- Run #538 menghasilkan Release artifact tervalidasi CI, tetapi checkpoint ini adalah penutupan bukti otomatis dan rekonsiliasi dokumentasi; tidak ada alasan teknis untuk meminta instalasi baru.
+- Klasifikasi: **TIDAK PERLU DIPASANG** — **TIDAK ADA APK YANG PERLU DIPASANG**. Tidak ada build/compile/tes berat atau tindakan Termux yang diminta dari HP Papah.
+
+**Status checkpoint**
+- Micro-batch 4 / R8 selesai pada tingkat automated integration yang dibuktikan Run #538.
+- Delapan workstream tetap IN PROGRESS sampai sisa acceptance di atas dipenuhi. Tidak ada scope baru dan tidak ada CLOSED/LOCKED yang dibuka.
+- Dokumentasi final dibuat terpisah dari source/test commit dengan pesan `docs: finalize R1-R8 acceptance checkpoint [skip ci]`.
