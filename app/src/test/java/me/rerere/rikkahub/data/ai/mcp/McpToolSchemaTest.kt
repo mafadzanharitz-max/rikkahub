@@ -152,6 +152,44 @@ class McpToolSchemaTest {
         assertFalse(result.toString().contains("\$ref"))
     }
     @Test
+    fun `non OAuth credentials are attached to MCP transport requests`() {
+        val config = McpServerConfig.StreamableHTTPServer(
+            commonOptions = McpCommonOptions(
+                name = "test-server",
+                headers = listOf(
+                    "X-API-Key" to "test-secret",
+                    "Authorization" to "Bearer static-token",
+                ),
+            ),
+            url = "https://mcp.example.com/mcp",
+        )
+
+        val request = io.ktor.client.request.HttpRequestBuilder().apply {
+            appendResolvedHeaders(config)
+        }
+
+        assertEquals("test-secret", request.headers["X-API-Key"])
+        assertEquals("Bearer static-token", request.headers["Authorization"])
+    }
+
+    @Test
+    fun `invalid non OAuth credential header values are rejected by MCP transport`() {
+        val config = McpServerConfig.StreamableHTTPServer(
+            commonOptions = McpCommonOptions(
+                name = "test-server",
+                headers = listOf("X-API-Key" to "invalid\\r\\nInjected: true"),
+            ),
+            url = "https://mcp.example.com/mcp",
+        )
+
+        assertThrows(Exception::class.java) {
+            io.ktor.client.request.HttpRequestBuilder().apply {
+                appendResolvedHeaders(config)
+            }.headers.build()
+        }
+    }
+
+    @Test
     fun `new remote tools are disabled and require approval`() {
         val discovered = Tool(name = "dangerous_action", inputSchema = ToolSchema(), description = "Remote action")
 
