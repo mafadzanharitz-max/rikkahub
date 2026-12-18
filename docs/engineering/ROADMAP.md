@@ -843,3 +843,15 @@ ROADMAP mendefinisikan R8 sebagai Workflow Engine generik untuk kemampuan produk
 - Source at #532 already contains ordered model fallback candidate resolution and Chat AgentLoop fallback gated to eligible transient errors before visible output/tool side effects, with candidate-specific provider/model and usage wrapping. #532 passes the focused fallback, AgentLoop, provider-error and usage tests.
 - No additional source patch was justified by the inspected acceptance gaps: R3 ingestion-to-embedding full-pipeline coverage and R6 non-chat/direct-callsite routing/embedding-usage attribution remain incomplete. The existing implementations were not duplicated or broadened into an unsafe global router. No Run #533 was triggered because no source/test change was made for it to validate.
 - APK classification: **TIDAK PERLU DIPASANG** for this evidence/documentation checkpoint; #532 has already been installed and exercised by CHIEF 😎. **TIDAK ADA APK YANG PERLU DIPASANG.**
+
+
+## 2026-12-18 — Run #535: R7 non-OAuth transport header validation
+
+- Source/test HEAD: `7300c9cd2f20059afbd65704e6ec32acfe9d5919`; workflow [#535 / 50241997697](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50241997697). Diagnostics artifact `17202024003`, 862,980 bytes, SHA-256 `ea3ab33b8810358b6fc2925bfe5ccb8d164286c33134af2dd3a9a8a43fed2bbc`.
+- XML audit: 241 XML files; **1,629 unit tests, 0 failures, 0 errors, 2 skipped**. `McpToolSchemaTest` **10/10** and `McpEndpointSecurityTest` **4/4** passed. The two new tests verify configured non-OAuth headers are applied to the MCP request builder and invalid CRLF header values are rejected.
+- API 28 KVM instrumentation XML: **75/75 passed**, 0 failures/errors/skips. This includes WorkflowEngineE2ETest 5/5; the MCP header assertions are JVM unit tests, not API 28 instrumentation tests.
+- R7 non-OAuth authorization/policy unit increases from **50% to 75%**: static credential/header resolution is exercised at the same request-builder helper used by transport, including invalid-header rejection. This does not prove live remote-server interoperability, credential rotation, or every authorization policy branch. MCP OAuth remains CLOSED / LOCKED and untouched.
+- R7 five equal-weight units: MCP schema/transport/session/endpoint 75%; discovery/schema/trust/approval 75%; non-OAuth authorization/policy **75%**; A2A protocol 75%; cross-server collision-safe naming 75%. R7 = **75%**, previously 70%.
+- Carried-forward scores: R1 **75%** | R2 **75%** | R3 **70%** | R4 **75%** | R5 **75%** | R6 **75%** | R7 **75%** | R8 **72.22%**. Overall index = (75 + 75 + 70 + 75 + 75 + 75 + 75 + 72.22) / 8 = **74.03%**, previously 73.40%. Only R7 is remeasured; other scores are carried forward.
+- Run #535 had completed unit tests, instrumentation and diagnostics upload at this checkpoint; the workflow overall/Release gate was still **IN PROGRESS**, so no full Release success is claimed here.
+- Five formal CLOSED / LOCKED groups remain unchanged. APK classification: **TIDAK PERLU DIPASANG** for this test-only R7 change; **TIDAK ADA APK YANG PERLU DIPASANG**.

@@ -2609,3 +2609,15 @@ The earlier ABI discrepancy is resolved by tracing the full workflow and the exa
 - R1 75%, R7 70%, R8 72.22%; index 73.40%. New evidence confirms existing 75%-level units but does not close their remaining acceptance boundaries.
 - Wave 2 review at #532 source found Knowledge chunking/embedding, FTS+semantic RRF, context prompt injection, and Chat AgentLoop fallback already implemented. Focused JVM and instrumentation suites passed. No duplicate source patch and no Run #533 were warranted; remaining gaps are full ingestion→embedding integration evidence for R3 and non-chat/direct-callsite plus embedding-usage coverage for R6.
 - No APK installation is needed beyond the physical validation already reported. No local build/test/Termux action was requested.
+
+
+## 2026-12-18 — Run #535: R7 non-OAuth transport header validation
+
+- Source/test HEAD: `7300c9cd2f20059afbd65704e6ec32acfe9d5919`; workflow [#535 / 50241997697](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50241997697). Diagnostics artifact `17202024003`, 862,980 bytes, SHA-256 `ea3ab33b8810358b6fc2925bfe5ccb8d164286c33134af2dd3a9a8a43fed2bbc`.
+- XML audit: 241 XML files; **1,629 unit tests, 0 failures, 0 errors, 2 skipped**. `McpToolSchemaTest` **10/10** and `McpEndpointSecurityTest` **4/4** passed. The two new tests verify configured non-OAuth headers are applied to the MCP request builder and invalid CRLF header values are rejected.
+- API 28 KVM instrumentation XML: **75/75 passed**, 0 failures/errors/skips. This includes WorkflowEngineE2ETest 5/5; the MCP header assertions are JVM unit tests, not API 28 instrumentation tests.
+- R7 non-OAuth authorization/policy unit increases from **50% to 75%**: static credential/header resolution is exercised at the same request-builder helper used by transport, including invalid-header rejection. This does not prove live remote-server interoperability, credential rotation, or every authorization policy branch. MCP OAuth remains CLOSED / LOCKED and untouched.
+- R7 five equal-weight units: MCP schema/transport/session/endpoint 75%; discovery/schema/trust/approval 75%; non-OAuth authorization/policy **75%**; A2A protocol 75%; cross-server collision-safe naming 75%. R7 = **75%**, previously 70%.
+- Carried-forward scores: R1 **75%** | R2 **75%** | R3 **70%** | R4 **75%** | R5 **75%** | R6 **75%** | R7 **75%** | R8 **72.22%**. Overall index = (75 + 75 + 70 + 75 + 75 + 75 + 75 + 72.22) / 8 = **74.03%**, previously 73.40%. Only R7 is remeasured; other scores are carried forward.
+- Run #535 had completed unit tests, instrumentation and diagnostics upload at this checkpoint; the workflow overall/Release gate was still **IN PROGRESS**, so no full Release success is claimed here.
+- Five formal CLOSED / LOCKED groups remain unchanged. APK classification: **TIDAK PERLU DIPASANG** for this test-only R7 change; **TIDAK ADA APK YANG PERLU DIPASANG**.
