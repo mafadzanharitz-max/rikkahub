@@ -177,7 +177,7 @@ class McpToolSchemaTest {
         val config = McpServerConfig.StreamableHTTPServer(
             commonOptions = McpCommonOptions(
                 name = "test-server",
-                headers = listOf("X-API-Key" to "invalid\\r\\nInjected: true"),
+                headers = listOf("X-API-Key" to "invalid\r\nInjected: true"),
             ),
             url = "https://mcp.example.com/mcp",
         )
