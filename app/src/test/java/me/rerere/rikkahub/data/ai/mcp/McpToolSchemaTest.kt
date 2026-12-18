@@ -8,6 +8,7 @@ import kotlinx.serialization.json.jsonObject
 import me.rerere.ai.core.InputSchema
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class McpToolSchemaTest {
