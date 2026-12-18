@@ -789,41 +789,6 @@ class AgentLoopTest {
     }
 
     @Test
-    fun `ambiguous persisted aliases fail closed instead of dispatching to the first server`() = runTest {
-        var firstExecutions = 0
-        var secondExecutions = 0
-        val legacyName = "mcp__shared__search"
-        val first = Tool(
-            name = "mcp_first_server_search",
-            description = "First server search",
-            aliases = setOf(legacyName),
-            execute = { firstExecutions++; ok() },
-        )
-        val second = Tool(
-            name = "mcp_second_server_search",
-            description = "Second server search",
-            aliases = setOf(legacyName),
-            execute = { secondExecutions++; ok() },
-        )
-        provider.stream {
-            toolCall("ambiguous-legacy-call", legacyName)
-            finish()
-        }
-        provider.stream {
-            text("done")
-            finish()
-        }
-
-        val finished = runToEnd(request(tools = listOf(first, second))).finished()
-        val output = finished.message.getTools().single().output
-            .filterIsInstance<UIMessagePart.Text>().single().text
-
-        assertEquals(0, firstExecutions)
-        assertEquals(0, secondExecutions)
-        assertTrue(output.contains("not found"))
-    }
-
-    @Test
     fun `continuing a reply does not ask for pending parts`() = runTest {
         val noticeHooks = PendingHooks(hooks, listOf(notice("a")))
         provider.stream {

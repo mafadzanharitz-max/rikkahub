@@ -151,7 +151,29 @@ class ExecutionSurfaceIntegrationTest {
             newPlanId = { "cross-surface-plan" },
         )
         val registryFactory = WorkflowStepHandlerRegistryFactory {
-            ScopedR5WorkflowStepHandlerRegistry.fromTools(listOf(tool), dao)
+            object : WorkflowStepHandlerRegistry {
+                override fun resolve(type: String): WorkflowStepHandler? {
+                    if (type != tool.name) return null
+                    return object : WorkflowStepHandler {
+                        override val type: String = tool.name
+                        override suspend fun execute(
+                            input: JsonObject,
+                            attemptId: String,
+                            approvalDigest: String,
+                        ): JsonObject {
+                            val arguments = input["arguments"] ?: JsonObject(emptyMap())
+                            val parts = executeWorkflowToolWithApproval(
+                                tool = tool,
+                                arguments = arguments,
+                                attemptId = attemptId,
+                                approvalDigest = approvalDigest,
+                                isAuthorized = dao::isAttemptApprovalAuthorized,
+                            )
+                            return WorkflowToolOutputAdapter.toStructuredOutput(parts)
+                        }
+                    }
+                }
+            }
         }
         val approvalCounter = AtomicInteger()
         val idCounter = AtomicInteger()

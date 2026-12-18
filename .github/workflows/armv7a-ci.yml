@@ -10,12 +10,6 @@ on:
       - armv7/mainline
   # Manual dispatch tetap tersedia untuk validasi ulang yang disengaja.
   workflow_dispatch:
-    inputs:
-      run_r2_instrumentation:
-        description: "Run app Android instrumentation tests on an API 28 x86 emulator with ARMv7 translation"
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -232,7 +226,7 @@ jobs:
       # One-shot marker on push plus an explicit manual option. The API 28 x86 image
       # provides the Android 9 ARM binary translation path for this ARMv7-only app.
       - name: Run app Android instrumentation tests (API 28 ARMv7 translation)
-        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_r2_instrumentation) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[r2-instrumentation]')) }}
+
         timeout-minutes: 45
         run: |
           set -euo pipefail
@@ -247,7 +241,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           "$EMULATOR" -accel-check
-          "$EMULATOR" -avd r2-api28 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel auto -no-snapshot -wipe-data > "$RUNNER_TEMP/r2-emulator.log" 2>&1 &
+          "$EMULATOR" -avd r2-api28 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel on -no-snapshot -wipe-data > "$RUNNER_TEMP/r2-emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/r2-emulator.pid"
           echo "Waiting for Android emulator ADB transport..."
           timeout 300 adb wait-for-device
@@ -274,6 +268,12 @@ jobs:
             cat "$RUNNER_TEMP/r2-emulator.log" || true
             exit 1
           fi
+          API_LEVEL="$(timeout 15 adb shell getprop ro.build.version.sdk | tr -d '\r')"
+          echo "Booted Android API level: $API_LEVEL"
+          if [ "$API_LEVEL" != "28" ]; then
+            echo "::error::Expected Android API 28 emulator, got API $API_LEVEL."
+            exit 1
+          fi
           echo "Reading emulator ABI list..."
           ABI_LIST="$(timeout 15 adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
           echo "Emulator supported ABIs: $ABI_LIST"
@@ -291,7 +291,32 @@ jobs:
           timeout 15 adb shell settings put global animator_duration_scale 0
           echo "Starting connected Android instrumentation tests..."
           ./gradlew :app:connectedGithubDebugAndroidTest \
-            --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
+            --info --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
+          echo "Checking that the RouteActivity first-frame instrumentation test actually executed..."
+          python3 - <<'PY'
+          import pathlib
+          import xml.etree.ElementTree as ET
+
+          root = pathlib.Path("app/build/outputs/androidTest-results/connected")
+          reports = list(root.rglob("*.xml")) if root.exists() else []
+          if not reports:
+              raise SystemExit("No connected Android instrumentation XML reports were produced")
+          cases = []
+          failures = 0
+          errors = 0
+          for report in reports:
+              tree = ET.parse(report)
+              for suite in tree.iter("testsuite"):
+                  failures += int(suite.attrib.get("failures", "0"))
+                  errors += int(suite.attrib.get("errors", "0"))
+              cases.extend(case.attrib.get("name", "") for case in tree.iter("testcase"))
+          expected = "routeActivityLaunchesAndDrawsFirstFrame"
+          if expected not in cases:
+              raise SystemExit(f"Required smoke test did not execute: {expected}; observed={cases}")
+          if failures or errors:
+              raise SystemExit(f"Instrumentation reports failures={failures}, errors={errors}")
+          print(f"INSTRUMENTATION_GATE_PASS: {expected}; testcases={len(cases)}; failures=0; errors=0")
+          PY
       - name: Upload unit test diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

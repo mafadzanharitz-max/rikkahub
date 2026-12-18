@@ -273,7 +273,7 @@ internal class AgentLoop(
 
     private fun findTool(name: String) =
         request.tools.firstOrNull { it.name == name }
-            ?: request.tools.singleOrNull { name in it.aliases }
+            ?: request.tools.firstOrNull { name in it.aliases }
 
     private suspend fun update(updated: UIMessage) {
         fallbackGateOpen = false

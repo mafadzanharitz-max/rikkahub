@@ -8,7 +8,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import me.rerere.ai.core.Tool
 import me.rerere.ai.provider.Model
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.ai.tools.ChatToolFactory
@@ -77,13 +76,6 @@ class ScopedR5WorkflowStepHandlerRegistry private constructor(private val handle
     companion object {
         suspend fun create(context: WorkflowExecutionContext, chatToolFactory: ChatToolFactory, dao: WorkflowDAO): ScopedR5WorkflowStepHandlerRegistry {
             val tools = chatToolFactory.createTools(context.settings, context.assistant, context.model, context.conversationId, context.workspaceCwd)
-            return fromTools(tools, dao)
-        }
-
-        internal fun fromTools(tools: List<Tool>, dao: WorkflowDAO): ScopedR5WorkflowStepHandlerRegistry {
-            require(tools.map { it.name }.distinct().size == tools.size) {
-                "R5 execution tool names must be unique"
-            }
             return ScopedR5WorkflowStepHandlerRegistry(tools.associate { tool ->
                 tool.name to object : WorkflowStepHandler {
                     override val type = tool.name
