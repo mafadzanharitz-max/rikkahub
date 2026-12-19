@@ -24,12 +24,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 private fun startA2aLoopbackServer(handler: (HttpExchange) -> Unit): HttpServer {
     val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    // Run blocking SSE handlers independently from the test's runBlocking thread.
+    server.executor = Executor { command ->
+        Thread(command, "a2a-loopback-http").apply { isDaemon = true }.start()
+    }
     server.createContext("/rpc") { exchange -> handler(exchange) }
     server.start()
     return server
