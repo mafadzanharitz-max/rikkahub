@@ -7,9 +7,10 @@ import android.database.MatrixCursor;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
+import android.util.Base64;
 
-import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.IOException;
 
 public final class KnowledgeSafTestDocumentProvider extends ContentProvider {
     @Override
@@ -25,15 +26,18 @@ public final class KnowledgeSafTestDocumentProvider extends ContentProvider {
             String[] selectionArgs,
             String sortOrder
     ) {
-        File file = fixtureFile(uri);
         String[] columns = projection == null
                 ? new String[] { OpenableColumns.DISPLAY_NAME }
                 : projection;
         MatrixCursor cursor = new MatrixCursor(columns);
         Object[] row = new Object[columns.length];
+        String displayName = uri.getQueryParameter("name");
+        if (displayName == null) {
+            displayName = "saf-source.txt";
+        }
         for (int index = 0; index < columns.length; index++) {
             if (OpenableColumns.DISPLAY_NAME.equals(columns[index])) {
-                row[index] = file.getName();
+                row[index] = displayName;
             }
         }
         cursor.addRow(row);
@@ -47,7 +51,38 @@ public final class KnowledgeSafTestDocumentProvider extends ContentProvider {
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-        return ParcelFileDescriptor.open(fixtureFile(uri), ParcelFileDescriptor.MODE_READ_ONLY);
+        String encoded = uri.getQueryParameter("data");
+        if (encoded == null) {
+            throw new FileNotFoundException("SAF fixture payload was not provided");
+        }
+        byte[] payload;
+        try {
+            payload = Base64.decode(encoded, Base64.DEFAULT);
+        } catch (IllegalArgumentException error) {
+            FileNotFoundException failure = new FileNotFoundException("SAF fixture payload is invalid");
+            failure.initCause(error);
+            throw failure;
+        }
+
+        final ParcelFileDescriptor[] pipe;
+        try {
+            pipe = ParcelFileDescriptor.createPipe();
+        } catch (IOException error) {
+            FileNotFoundException failure = new FileNotFoundException("Unable to create SAF fixture pipe");
+            failure.initCause(error);
+            throw failure;
+        }
+
+        Thread writer = new Thread(() -> {
+            try (ParcelFileDescriptor.AutoCloseOutputStream output =
+                         new ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])) {
+                output.write(payload);
+            } catch (IOException ignored) {
+                // The consumer may close the stream early; that is a valid cancellation path.
+            }
+        }, "knowledge-saf-fixture-writer");
+        writer.start();
+        return pipe[0];
     }
 
     @Override
@@ -63,17 +98,5 @@ public final class KnowledgeSafTestDocumentProvider extends ContentProvider {
     @Override
     public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
         return 0;
-    }
-
-    private static File fixtureFile(Uri uri) {
-        String path = uri.getQueryParameter("fixture");
-        if (path == null) {
-            throw new IllegalStateException("SAF fixture path query parameter was not provided");
-        }
-        File file = new File(path);
-        if (!file.isFile()) {
-            throw new IllegalStateException("SAF fixture file does not exist: " + path);
-        }
-        return file;
     }
 }
