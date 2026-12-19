@@ -3,6 +3,7 @@ package me.rerere.rikkahub.utils
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Configuration
+import android.os.LocaleList
 import java.util.Locale
 
 enum class AppLanguage(val preferenceValue: String, val localeTag: String?) {
@@ -29,8 +30,11 @@ object AppLocale {
 
     fun wrap(context: Context): Context {
         val tag = get(context).localeTag ?: return context
+        val locale = Locale.forLanguageTag(tag)
+        Locale.setDefault(locale)
         val configuration = Configuration(context.resources.configuration)
-        configuration.setLocale(Locale.forLanguageTag(tag))
+        configuration.setLocale(locale)
+        configuration.setLocales(LocaleList(locale))
         return ContextWrapper(context.createConfigurationContext(configuration))
     }
 }
