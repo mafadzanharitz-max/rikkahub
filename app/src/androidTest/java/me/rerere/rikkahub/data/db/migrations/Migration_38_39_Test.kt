@@ -110,6 +110,18 @@ class Migration_38_39_Test {
             "workflow_approval" to 1,
             "workflow_event" to 1,
         ), counts)
+
+        val integrity = db.query("PRAGMA integrity_check").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            cursor.getString(0)
+        }
+        assertEquals("ok", integrity)
+        val foreignKeyViolations = db.query("PRAGMA foreign_key_check").use { cursor ->
+            var count = 0
+            while (cursor.moveToNext()) count++
+            count
+        }
+        assertEquals(0, foreignKeyViolations)
         db.close()
     }
 }

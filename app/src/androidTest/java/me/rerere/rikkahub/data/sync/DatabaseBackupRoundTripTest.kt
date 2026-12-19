@@ -19,6 +19,50 @@ class DatabaseBackupRoundTripTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
+    fun corruptStagedDatabaseIsRejectedWithoutChangingTheActiveDatabase(): Unit = runBlocking {
+        val directory = Files.createTempDirectory(context.cacheDir.toPath(), "database-corrupt-stage-").toFile()
+        val activeFile = File(directory, "active.db")
+        val corruptStagedFile = File(directory, "staged.db").apply {
+            writeText("not a SQLite database")
+        }
+        val active = AppDatabaseFactory.create(context, activeFile.absolutePath)
+        try {
+            active.conversationDao().insert(
+                ConversationEntity(
+                    id = "active-conversation",
+                    assistantId = "active-assistant",
+                    title = "Active database remains intact",
+                    nodes = "[]",
+                    createAt = 100L,
+                    updateAt = 200L,
+                    chatSuggestions = "[]",
+                    isPinned = false,
+                )
+            )
+
+            var rejected = false
+            try {
+                DatabaseBackup.normalize(context, corruptStagedFile)
+            } catch (_: Exception) {
+                rejected = true
+            }
+            assertTrue("Corrupt staged database must be rejected", rejected)
+            assertEquals(
+                "Active database remains intact",
+                active.conversationDao().getConversationById("active-conversation")?.title,
+            )
+            val integrity = active.openHelper.readableDatabase.query("PRAGMA integrity_check").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                cursor.getString(0)
+            }
+            assertEquals("ok", integrity)
+        } finally {
+            active.close()
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun roomSnapshotRestoresRowsAndFtsAsStandaloneDatabase(): Unit = runBlocking {
         val directory = Files.createTempDirectory(context.cacheDir.toPath(), "database-round-trip-").toFile()
         val sourceFile = File(directory, "source.db")
