@@ -140,6 +140,7 @@ class A2aSseSessionInteropTest {
     @Test
     fun cancellingResubscriptionClosesActiveSseConnection(): Unit = runBlocking {
         val eventSent = CountDownLatch(1)
+        val allowDisconnectProbe = CountDownLatch(1)
         val disconnected = CountDownLatch(1)
         val server = startA2aLoopbackServer { exchange ->
             val rpc = readRpcRequest(exchange)
@@ -152,14 +153,14 @@ class A2aSseSessionInteropTest {
                     writer.write("\n\n")
                     writer.flush()
                     eventSent.countDown()
-                    while (true) {
-                        writer.write(": keepalive\n\n")
+                    allowDisconnectProbe.await(5, TimeUnit.SECONDS)
+                    try {
+                        writer.write(": after-cancellation-probe\n\n")
                         writer.flush()
-                        Thread.sleep(20)
+                    } catch (_: java.io.IOException) {
+                        disconnected.countDown()
                     }
                 }
-            } catch (_: Exception) {
-                disconnected.countDown()
             } finally {
                 exchange.close()
             }
@@ -171,8 +172,10 @@ class A2aSseSessionInteropTest {
             }
             assertTrue("server should send the first event", eventSent.await(3, TimeUnit.SECONDS))
             job.cancelAndJoin()
+            allowDisconnectProbe.countDown()
             assertTrue("client cancellation should close the HTTP stream", disconnected.await(3, TimeUnit.SECONDS))
         } finally {
+            allowDisconnectProbe.countDown()
             server.stop(0)
         }
     }
