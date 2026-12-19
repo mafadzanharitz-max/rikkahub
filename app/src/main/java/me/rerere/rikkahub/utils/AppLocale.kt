@@ -21,12 +21,11 @@ object AppLocale {
         return AppLanguage.entries.firstOrNull { it.preferenceValue == value } ?: AppLanguage.SYSTEM
     }
 
-    fun set(context: Context, language: AppLanguage) {
+    fun set(context: Context, language: AppLanguage): Boolean =
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_LANGUAGE, language.preferenceValue)
-            .apply()
-    }
+            .commit()
 
     fun wrap(context: Context): Context {
         val tag = get(context).localeTag ?: return context

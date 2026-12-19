@@ -1929,7 +1929,7 @@
   <string name="setting_page_app_language">App language</string>
   <string name="setting_page_app_language_desc">Choose the language used by the app interface.</string>
   <string name="setting_page_app_language_system">Follow system</string>
-  <string name="setting_page_app_language_indonesian">Bahasa Indonesia</string>
+  <string name="setting_page_app_language_indonesian">Indonesia</string>
   <string name="setting_page_app_language_english">English</string>
   <string name="debug_page_title">Debug Mode</string>
   <string name="debug_page_tab_main">Main</string>
@@ -1964,4 +1964,5 @@
   <string name="debug_page_no_assistants_to_recover">No assistants need recovery</string>
   <string name="debug_page_recovered_assistants">Recovered %1$d assistants</string>
   <string name="debug_page_recovery_failed">Recovery failed: %1$s</string>
+  <string name="setting_page_app_language_save_failed">Could not save the language preference. Please try again.</string>
 </resources>

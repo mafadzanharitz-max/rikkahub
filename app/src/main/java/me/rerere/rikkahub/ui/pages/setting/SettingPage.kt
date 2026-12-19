@@ -68,6 +68,7 @@ import me.rerere.hugeicons.stroke.Share04
 import me.rerere.hugeicons.stroke.SmartPhone01
 import me.rerere.hugeicons.stroke.Sun01
 import me.rerere.hugeicons.stroke.Tiktok
+import me.rerere.hugeicons.stroke.Translate
 import me.rerere.hugeicons.stroke.WavingHand01
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
@@ -215,7 +216,15 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
                             )
                         }
                     }
-                    formItem {
+                    formItem(
+                        leadingContent = {
+                            CardGroupIcon(
+                                HugeIcons.Translate,
+                                containerColor = containerColor,
+                                contentColor = contentColor,
+                            )
+                        },
+                    ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(stringResource(R.string.setting_page_app_language), style = MaterialTheme.typography.titleSmallEmphasized)
                             Text(stringResource(R.string.setting_page_app_language_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -223,9 +232,16 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
                                 options = AppLanguage.entries,
                                 selected = appLanguage,
                                 onSelect = { selected ->
-                                    AppLocale.set(context, selected)
-                                    appLanguage = selected
-                                    context.getActivity()?.recreate()
+                                    if (AppLocale.set(context, selected)) {
+                                        appLanguage = selected
+                                        context.getActivity()?.recreate()
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            R.string.setting_page_app_language_save_failed,
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
                                 },
                             ) { language, selected ->
                                 ConnectedChoiceLabel(

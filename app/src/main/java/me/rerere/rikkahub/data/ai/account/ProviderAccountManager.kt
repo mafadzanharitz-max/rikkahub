@@ -350,32 +350,15 @@ class ProviderAccountManager(
         context: Context,
     ): OAuthCredential {
         val previous = provider.credential
-        val registration = provider.registration ?: previous?.oauthClientId?.let { clientId ->
-            ChatGPTRegistration(
-                clientId = clientId,
-                issuer = previous.issuer,
-                subject = previous.subject,
-                email = previous.email,
-            )
-        }
-        val returningRegistration = registration != null
-        val clientId = registration?.clientId ?: ChatGPTAuth.DYNAMIC_CLIENT_ID
         val pkce = oauthClient.generatePkce()
         val state = oauthClient.generateState()
-        val nonce = oauthClient.generateNonce()
-        val hostId = ChatGPTAuth.getOrCreateHostId(context)
         val session = chatGPTCallbackServer.openSession(context, state)
         return try {
             val authorizationUrl = oauthClient.buildAuthorizationUrl(
                 ChatGPTAuth.authorizationRequest(
                     pkce = pkce,
                     state = state,
-                    nonce = nonce,
                     redirectUri = session.redirectUri,
-                    clientId = clientId,
-                    hostId = hostId,
-                    previous = previous,
-                    registration = registration,
                 )
             )
             withContext(Dispatchers.Main) {
@@ -389,40 +372,28 @@ class ProviderAccountManager(
             require(callback.issuer == null || callback.issuer == ChatGPTAuth.ISSUER) {
                 "Authorization callback issuer mismatch"
             }
-            val issuedClientId = if (returningRegistration) {
-                require(callback.clientId == null || callback.clientId == clientId) {
-                    "Authorization callback changed the saved SIWC client registration"
-                }
-                clientId
-            } else {
-                callback.clientId?.takeIf { it.isNotBlank() }
-                    ?: error("SIWC registration callback did not return an issued client ID")
+            require(callback.clientId == null || callback.clientId == ChatGPTAuth.CODEX_CLIENT_ID) {
+                "Authorization callback client ID mismatch"
             }
-            val issuedRegistration = ChatGPTRegistration(
-                clientId = issuedClientId,
-                issuer = callback.issuer ?: registration?.issuer,
-                subject = registration?.subject,
-                email = registration?.email,
-            )
-            // Persist the server-issued SIWC client ID before exchanging the one-time code.
-            // A failed/expired authorization code must not discard the dynamic registration.
-            persistChatGPTRegistration(provider, attempt, issuedRegistration)
-
             val code = callback.code ?: error("No authorization code returned")
             val token = oauthClient.exchangeAuthorizationCode(
                 OAuthHttpClient.AuthorizationCodeTokenRequest(
-                    tokenEndpoint = ChatGPTAuth.TOKEN_ENDPOINT,
-                    clientId = issuedClientId,
+                    tokenEndpoint = ChatGPTAuth.CODEX_TOKEN_ENDPOINT,
+                    clientId = ChatGPTAuth.CODEX_CLIENT_ID,
                     code = code,
                     codeVerifier = pkce.verifier,
                     redirectUri = session.redirectUri,
-                    resources = listOf(ChatGPTAuth.RESOURCE),
                     includeSafeErrorDetails = true,
                 )
             )
-            val idToken = token.idToken ?: error("SIWC token response did not include an ID token")
-            val identity = ChatGPTAuth.verifyIdToken(client, idToken, issuedClientId, nonce)
-            ChatGPTAuth.toCredential(token, identity, previous, issuedClientId, registration)
+            val idToken = token.idToken ?: error("ChatGPT token response did not include an ID token")
+            val identity = ChatGPTAuth.verifyIdToken(
+                client,
+                idToken,
+                ChatGPTAuth.CODEX_CLIENT_ID,
+                expectedNonce = null,
+            )
+            ChatGPTAuth.toCredential(token, identity, previous, ChatGPTAuth.CODEX_CLIENT_ID)
         } finally {
             withContext(NonCancellable) { session.close() }
         }
