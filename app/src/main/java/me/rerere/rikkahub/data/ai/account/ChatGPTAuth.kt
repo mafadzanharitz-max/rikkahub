@@ -120,7 +120,7 @@ internal object ChatGPTAuth {
         idToken: String,
         jwksDocument: String,
         expectedClientId: String,
-        expectedNonce: String,
+        expectedNonce: String?,
         nowSeconds: Long,
     ): VerifiedIdentity {
         val parts = idToken.split('.')
