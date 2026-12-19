@@ -138,11 +138,11 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 - Belum ada patch source. Sebelum filter endpoint dibuat, perlu memetakan ID model resmi yang tersedia di discovery API dan daftar Interactions API, termasuk perlakuan custom base URL dan Vertex AI. Hindari allowlist spekulatif yang memblokir model valid atau mengizinkan model yang tidak didukung.
 ### R7 — MCP dan A2A
 
-**Bukti selesai:** MCP memiliki session registry, lifecycle mutex, endpoint HTTPS/loopback policy, pemeriksaan ulang konfigurasi sebelum pemanggilan tool, batas ukuran image, schema reference expansion, serta pengujian keamanan. **MCP OAuth berstatus REOPENED sejak 2026-12-19 berdasarkan keputusan CHIEF 😎; pembukaan ini hanya governance dan belum mengesahkan rencana/eksekusi pengujian.**
+**Bukti selesai:** MCP memiliki session registry, lifecycle mutex, endpoint HTTPS/loopback policy, pemeriksaan ulang konfigurasi sebelum pemanggilan tool, batas ukuran image, schema reference expansion, serta pengujian keamanan. Kelompok MCP OAuth (#3) telah **TERVALIDASI & CLOSED / LOCKED** berdasarkan Run #542 (2026-12-19); validasi ini menutup kelompok audit OAuth, bukan seluruh acceptance R7.
 
-**Koreksi audit:** tes `McpToolSchemaTest` pada HEAD membuktikan tool remote yang baru ditemukan dibuat nonaktif dan memerlukan approval. Catatan lama yang menyebut default aktif tanpa approval sudah tidak berlaku.
+**Koreksi audit:** tes `McpToolSchemaTest` membuktikan tool remote yang baru ditemukan dibuat nonaktif dan memerlukan approval. Catatan lama yang menyebut default aktif tanpa approval sudah tidak berlaku.
 
-**Belum diterima:** A2A belum terverifikasi; pemeriksaan nama/path repository saja tidak cukup untuk membuktikan implementasi protokol. Validasi collision nama tool MCP pada gabungan server/tool juga belum memiliki bukti penerimaan lengkap. Untuk MCP OAuth, langkah berikutnya terbatas pada penyusunan rencana pengujian untuk persetujuan CHIEF 😎; belum ada otorisasi eksekusi atau perubahan produksi.
+**Belum diterima pada R7:** live MCP/A2A interoperability lintas server/provider, SSE/session interoperability, serta validasi integrasi multi-server yang lebih luas masih terbuka. MCP OAuth tidak termasuk backlog aktif dan tidak boleh dibuka kembali tanpa regresi material, bukti baru, atau keputusan CHIEF 😎.
 
 ### R8 — Workflow Engine
 
@@ -214,7 +214,7 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 | R6 | Request-mode/endpoint routing | 50% | Jalur request dan endpoint berbeda ditemukan; pemetaan generik menyeluruh belum terbukti. |
 | R6 | Fallback policy lintas provider | 25% | Kesenjangan dan risiko sudah diinvestigasi; fallback generik belum tersedia/diterima. |
 | R6 | Usage attribution untuk seluruh request type/callsite | 50% | UsageRecorder mencakup generateText/streamText; embedding dan seluruh direct callsite belum tercakup. |
-| R7 | MCP schema, transport, session lifecycle, endpoint policy | 75% | Implementasi dan regression suites tersedia; OAuth tidak dinilai ulang. |
+| R7 | MCP schema, transport, session lifecycle, endpoint policy | 75% | Implementasi dan regression suites tersedia; kelompok MCP OAuth (#3) divalidasi terpisah dan dikunci kembali melalui Run #542; skor R7 tidak berubah. |
 | R7 | MCP tool discovery, schema handling, trust/approval | 75% | McpToolSchemaTest membuktikan remote tools default nonaktif dan memerlukan approval; McpToolNamingTest dan AgentLoop legacy-alias regression membuktikan nama baru collision-safe serta nama tersimpan lama tetap dapat dicari. #515/#518 suites lulus. |
 | R7 | MCP authorization/policy selain kelompok OAuth yang terkunci | 50% | Endpoint/network policy tersedia; tidak membuka ulang MCP OAuth. |
 | R7 | A2A protocol presence/implementation | 75% | A2aClientTest 6/6 dan A2aToolAdapterTest 1/1 lulus pada #518; Agent Card, JSON-RPC task/result, timeout/cancellation, adapter output, dan deterministic tool naming teruji. SSE streaming/session interoperability dan acceptance lintas-agent belum terbukti. |
@@ -251,12 +251,12 @@ Pekerjaan berikut **selesai dan tidak boleh dimasukkan kembali** ke daftar aktif
 
 - ~~SIWC authentication dan inference~~ — **CLOSED / LOCKED**
 - ~~SIWC refresh dan revocation~~ — **CLOSED / LOCKED**
-- MCP OAuth — **REOPENED (governance only; 2026-12-19)**
+- ~~MCP OAuth (#3)~~ — **TERVALIDASI & CLOSED / LOCKED** melalui Run #542; tidak boleh dibuka kembali tanpa regresi material, bukti baru, atau keputusan CHIEF 😎.
 - ~~RootFS recovery~~ — **CLOSED / LOCKED**
 - ~~Security/integrity audit yang telah diterima~~ — **CLOSED / LOCKED**
 - ~~Multi-Search Engine device acceptance Build #287~~
 
-Keputusan pemilik proyek 2026-12-19 membuka kembali **hanya MCP OAuth (#3)** dari lima kelompok yang sebelumnya dikunci pada 2026-12-02. Empat kelompok lainnya tetap CLOSED / LOCKED. Status REOPENED hanya mengizinkan penyusunan rencana pengujian dan evaluasi bukti; **belum memberi izin menjalankan pengujian, mengubah source code produksi, signing, secrets, atau konfigurasi perangkat**. Rencana pengujian MCP OAuth wajib diajukan dan disetujui CHIEF 😎 sebelum eksekusi. Multi-Search Engine device acceptance dibuktikan di `docs/engineering/multi-search-engine-device-acceptance.md`; penerimaan komponen ini tidak berarti seluruh jalur induknya otomatis selesai.
+Kelima kelompok audit formal kembali berstatus **CLOSED / LOCKED**. Empat kelompok yang tidak dibuka tetap utuh; MCP OAuth (#3) ditutup kembali setelah validasi test-only pada Run #542. Kelompok-kelompok ini terpisah dari acceptance R1–R8: penutupan audit OAuth tidak menandakan seluruh R7 selesai. Multi-Search Engine device acceptance dibuktikan di `docs/engineering/multi-search-engine-device-acceptance.md`; penerimaan komponen ini tidak berarti seluruh jalur induknya otomatis selesai.
 
 ## Hasil hitung jalur
 
@@ -948,3 +948,15 @@ Indeks akhir adalah rata-rata sederhana delapan jalur: `(75 + 75 + 75 + 75 + 75 
 **Batas otorisasi:** sebelum CHIEF 😎 menyetujui rencana pengujian MCP OAuth, tidak boleh menjalankan pengujian, mengubah source code produksi, signing/keystore/secrets, workflow produksi, atau konfigurasi perangkat. Tidak ada kelompok lain yang dibuka, tidak ada scope workstream baru, dan status R1–R8 tidak berubah karena keputusan governance ini.
 
 **Langkah berikutnya:** susun proposal pengujian MCP OAuth yang memuat tujuan, endpoint/fixture, threat cases, data/credential safety, cakupan API 27/ARMv7, validasi otomatis yang aman, risiko, dan kriteria berhenti. Proposal tersebut harus diajukan untuk persetujuan CHIEF 😎 sebelum tindakan apa pun.
+
+## 2026-12-19 — Run #542: MCP OAuth (#3) tervalidasi dan dikunci kembali
+
+- Repository: `mafadzanharitz-max/rikkahub`; branch `armv7/mainline`; source/test HEAD `2a41fbb46cc44819094fc4358238c6ea283fb602`. Workflow [#542 / 50430888138](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50430888138) selesai **SUCCESS** (12m25s). Commit ini hanya memperbaiki isolasi konteks aplikasi Robolectric pada test; tidak mengubah production source.
+- Diagnostics artifact `17286377060`, 886,542 bytes, SHA-256 `66c1221f164919b5049e658c0d96ca499674c8cd4e7d3d335e4521272c7d0a29`; 246 XML files. Seluruh JVM XML berjumlah **1,572 tests, 0 failures, 0 errors, 2 skipped**.
+- Task `:oauth:testDebugUnitTest`: **19/19 passed**, 0 failures/errors/skips. Task `:app:testGithubDebugUnitTest`: **779 tests, 0 failures, 0 errors, 1 skipped**. Di dalam kedua task terdapat **44/44 focused OAuth/MCP OAuth tests** yang lulus: attempt tracker 3/3, discovery 6/6, network policy 7/7, issuer validation 5/5, refresh coordinator 3/3, OAuth settings persistence 1/1, MCP OAuth HTTP contract 4/4, OAuth HTTP client 12/12, callback contract 2/2, dan loopback callback server 1/1.
+- Task `:app:connectedGithubDebugAndroidTest`: **77/77 passed**, 0 failures/errors/skips pada emulator API 28 KVM (x86 dengan ARMv7 translation). Ini bukan native ARMv7 runtime atau perangkat fisik Android 8.1/API 27; validasi fisik API 27 tetap merupakan batas terpisah.
+- Release artifact `17287045417`, 15,344,934 bytes, SHA-256 `182e24fa4c1bd18f3faa1cba7d0a70916b124136686e70f99e811f04af93b64d`. Job sukses mencakup Release APK, validasi ELF ARMv7, optimized APK, signature/certificate permanen, upload artefak, dan cleanup material signing sementara.
+- **Keputusan audit:** MCP OAuth (#3) **TERVALIDASI & CLOSED / LOCKED**. SIWC authentication/inference, SIWC refresh/revocation, RootFS recovery, dan Security/integrity audit tetap CLOSED / LOCKED tanpa perubahan. Tidak ada dari lima kelompok formal yang terbuka.
+- Hasil ini adalah penerimaan kelompok audit MCP OAuth, bukan penutupan workstream R7. Skor R1–R8 dan indeks keseluruhan **75.63%** tetap dibawa dari baseline terakhir; tidak ada kenaikan skor karena batch ini test-only dan tidak mengubah unit acceptance workstream.
+- APK classification: **TIDAK PERLU DIPASANG** — **TIDAK ADA APK YANG PERLU DIPASANG**. Run menghasilkan Release artifact, tetapi tidak ada kebutuhan teknis instalasi untuk rekonsiliasi test-only ini.
+- Target terbuka berikutnya berada pada acceptance R7, bukan kelompok audit formal: audit dan uji integrasi A2A SSE/session interoperability serta interoperabilitas multi-server. Kelompok audit terkunci tidak disentuh. Rencana eksekusi: (1) audit source dan callsite A2A/SSE/session/cancellation pada HEAD terbaru; (2) petakan kontrak protokol dan gap terhadap acceptance R7; (3) tambah deterministic loopback/mock-server tests untuk event ordering, reconnect/cancellation, response/task correlation, dan multi-server tool naming; (4) jalankan satu CI batch dan audit XML/log/artifact; (5) naikkan skor hanya jika unit acceptance terkait memenuhi ambang bukti. Tidak ada live external credential atau perangkat Papah yang diperlukan untuk batch awal; physical/API 27 acceptance tetap terpisah.

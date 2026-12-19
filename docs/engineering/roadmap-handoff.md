@@ -2704,3 +2704,46 @@ Indeks akhir adalah rata-rata sederhana delapan jalur: `(75 + 75 + 75 + 75 + 75 
 - Micro-batch 4 / R8 selesai pada tingkat automated integration yang dibuktikan Run #538.
 - Delapan workstream tetap IN PROGRESS sampai sisa acceptance di atas dipenuhi. Tidak ada scope baru dan tidak ada CLOSED/LOCKED yang dibuka.
 - Dokumentasi final dibuat terpisah dari source/test commit dengan pesan `docs: finalize R1-R8 acceptance checkpoint [skip ci]`.
+
+
+## 2026-12-19 — Run #542: MCP OAuth (#3) tervalidasi & CLOSED / LOCKED
+
+**Repository dan workflow**
+- Repo `mafadzanharitz-max/rikkahub`; branch `armv7/mainline`; source/test HEAD `2a41fbb46cc44819094fc4358238c6ea283fb602`.
+- [Run #542 / 50430888138](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50430888138) berstatus **SUCCESS** (12m25s), satu job berhasil seluruhnya. Perubahan source commit adalah test-only: isolasi Application pada Robolectric untuk test MCP OAuth.
+
+**Diagnostics dan hasil tes**
+- Diagnostics artifact `17286377060`, 886,542 bytes; SHA-256 `66c1221f164919b5049e658c0d96ca499674c8cd4e7d3d335e4521272c7d0a29`; 246 XML files.
+- Semua JVM XML: **1,572 tests, 0 failures, 0 errors, 2 skipped**.
+- `:oauth:testDebugUnitTest`: **19/19 passed**, 0 failure/error/skip.
+- `:app:testGithubDebugUnitTest`: **779 tests**, 0 failure/error, 1 skipped.
+- Focused OAuth/MCP OAuth suites pada dua task tersebut: **44/44 passed** — AttemptTracker 3/3; DiscoveryClient 6/6; NetworkPolicy 7/7; IssuerValidation 5/5; RefreshCoordinator 3/3; SettingsPersistence 1/1; MCP OAuth HTTP contract 4/4; OAuth HTTP client 12/12; callback contract 2/2; loopback callback server 1/1.
+- `:app:connectedGithubDebugAndroidTest`: **77/77 passed**, 0 failure/error/skip pada API 28 KVM x86 dengan ARMv7 translation. Bukti ini tidak sama dengan native ARMv7/API 27 fisik. Pengujian fisik Samsung Android 8.1/API 27 tetap belum dilakukan sebagai bagian Run #542.
+
+**Release dan artefak**
+- Release artifact `17287045417`, ukuran 15,344,934 bytes, SHA-256 `182e24fa4c1bd18f3faa1cba7d0a70916b124136686e70f99e811f04af93b64d`.
+- Release creation, ARMv7 ELF validation, optimized APK validation, permanent signature/certificate verification, upload, dan cleanup signing sementara seluruhnya sukses.
+
+**Rekonsiliasi governance lima kelompok audit**
+| Kelompok | Status setelah Run #542 |
+|---|---|
+| SIWC authentication dan inference | **CLOSED / LOCKED** — tetap utuh |
+| SIWC refresh dan revocation | **CLOSED / LOCKED** — tetap utuh |
+| MCP OAuth (#3) | **TERVALIDASI & CLOSED / LOCKED** |
+| RootFS recovery | **CLOSED / LOCKED** — tetap utuh |
+| Security/integrity audit yang telah diterima | **CLOSED / LOCKED** — tetap utuh |
+
+Kelima kelompok audit formal sekarang tertutup. MCP OAuth ditutup kembali setelah validasi; pembukaan governance sebelumnya telah diselesaikan. Tidak ada perubahan production source, signing, secrets, package identity, atau konfigurasi perangkat.
+
+**Progress dan APK**
+- Skor R1 **75%** | R2 **75%** | R3 **75%** | R4 **75%** | R5 **75%** | R6 **80%** | R7 **75%** | R8 **75%**. Indeks keseluruhan tetap **75.63%**. Ini carried-forward dari checkpoint terakhir, bukan pengukuran ulang; test-only MCP OAuth tidak menambah unit acceptance R1–R8.
+- APK: **TIDAK PERLU DIPASANG** — **TIDAK ADA APK YANG PERLU DIPASANG**.
+
+**Target berikutnya — acceptance R7 yang masih terbuka (bukan kelompok audit formal)**
+1. Audit source/callsite A2A, SSE, session, reconnect, cancellation, dan multi-server tool dispatch pada HEAD terbaru.
+2. Petakan kontrak implementasi terhadap acceptance R7; jangan membuka kembali lima kelompok audit terkunci.
+3. Buat deterministic loopback/mock-server tests untuk event ordering, response/task correlation, reconnect/cancellation, dan collision-safe multi-server tool naming.
+4. Jalankan satu CI batch, periksa seluruh XML/log serta artefak, lalu ukur ulang hanya unit R7 yang benar-benar memenuhi kriteria.
+5. Pertahankan batas API 28 KVM vs native physical API 27; tidak meminta build/tes berat di HP Papah.
+
+Rencana ini adalah target berikut yang direkomendasikan; belum ada source change atau workflow baru yang dijalankan untuk R7.
