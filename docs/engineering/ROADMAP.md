@@ -1101,7 +1101,7 @@ Calculation: `(75 + 75 + 75 + 75 + 75 + 80 + 80 + 75) / 8 = 76.25%`. R1/R5/R6/R7
 
 | Workstream | Sebelum Gelombang 2 (#554) | Setelah Run #559 | Perubahan |
 |---|---:|---:|---:|
-| R1 Android & ARMv7 | 75% | **75%** | 0 pp |
+| R1 Android & ARMv7 | 75% | **90%** | **+15 pp** |
 | R2 Database | 75% | **75%** | 0 pp |
 | R3 Knowledge & RAG | 75% | **75%** | 0 pp |
 | R4 Search | 75% | **80%** | +5 pp |
@@ -1109,9 +1109,9 @@ Calculation: `(75 + 75 + 75 + 75 + 75 + 80 + 80 + 75) / 8 = 76.25%`. R1/R5/R6/R7
 | R6 AI Control Plane | 80% | **80%** | 0 pp |
 | R7 MCP & A2A | 80% | **80%** | 0 pp |
 | R8 Workflow Engine | 75% | **75%** | 0 pp |
-| **Indeks keseluruhan** | **76.25%** | **76.88%** | **+0.625 pp** |
+| **Indeks keseluruhan** | **76.25%** | **78.75%** | **+2.50 pp** |
 
-Perhitungan indeks: `(75 + 75 + 75 + 80 + 75 + 80 + 80 + 75) / 8 = 76.875%`, ditampilkan **76.88%**. Metode tetap bobot sama untuk lima unit dalam setiap workstream dan bobot sama untuk delapan workstream. R1/R5/R6/R7/R8 adalah carried-forward, bukan audit ulang. Tidak ada workstream yang dinyatakan DONE/CLOSED.
+Perhitungan indeks: `(90 + 75 + 75 + 80 + 75 + 80 + 80 + 75) / 8 = 78.75%`, ditampilkan **78.75%**. Metode tetap bobot sama untuk lima unit dalam setiap workstream dan bobot sama untuk delapan workstream. R5/R6/R7/R8 adalah carried-forward; R1 diukur ulang berdasarkan bukti fisik Run #559. Tidak ada workstream yang dinyatakan DONE/CLOSED.
 
 **Release artifact dan binary**
 - Release artifact `17300790151`, ukuran arsip 15.344.356 byte, SHA-256 `bf7b74ef9c2b13e1449ca853f3acb2d5c089ef02506c8a876a9dae68ab512f88`.
@@ -1127,3 +1127,31 @@ Perhitungan indeks: `(75 + 75 + 75 + 80 + 75 + 80 + 80 + 75) / 8 = 76.875%`, dit
 - R2–R4 automated CI gates untuk batch ini hijau. R1 native API 27 tetap ditahan sampai ada izin instalasi terpisah dari CHIEF 😎; API 28 KVM tidak menggantikan bukti perangkat fisik.
 - Klasifikasi APK: **TIDAK PERLU DIPASANG** — **TIDAK ADA APK YANG PERLU DIPASANG**. Tidak ada permintaan build/compile/tes berat/Termux atau tindakan pada HP Papah.
 - Pekerjaan tersisa tetap di dalam scope ROADMAP: R2 full archive staging corruption/compatibility lintas versi; R3 system document picker/persistable URI + orchestrator + live embedding provider; R4 full ChatMessage citation UI navigation, citation creation/export, dan live external-provider provenance/aggregation. Tidak ada workstream/backlog baru.
+
+
+## 2026-12-19 — R1 physical acceptance: Run #559 install-over on Samsung API 27
+
+**Repository and evidence**
+- Repository: `mafadzanharitz-max/rikkahub`; branch: `armv7/mainline`.
+- Source/test revision installed: `c969871e00ad1fa8b27fb5069853b39b417fc4fe`, Release Run [#559 / 50463749133](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50463749133).
+- Physical device result supplied directly by CHIEF 😎: Samsung Galaxy J7 Prime SM-G610F, Android 8.1 / API 27. The #559 Release APK `app-github-release.apk` (16,244,271 bytes) was installed over the existing app **without uninstall and without clear-data**; installation and app startup completed smoothly.
+- CI evidence for the same APK/source: application ID `me.rerere.rikkahub`, version 3.3.0 / code 199, minSdk 27, ABI `armeabi-v7a`; 13 native libraries passed ELF32/little-endian/EM_ARM/ARMv7 Tag_CPU_arch=10 validation; APK v2 signature and permanent Release certificate verification passed. Permanent certificate SHA-256: `e03d78eb2eaffe01a278f6d755698065bea6030d7f7ca937ec556345de1b3987`.
+- This is direct physical API 27 install-over and startup evidence for the current #559 source, superseding the prior statement that current-source physical API 27 validation was still pending.
+
+**R1 five equal-weight acceptance units**
+| Unit | Score | Evidence and remaining boundary |
+|---|---:|---|
+| Identity/configuration | **100%** | CI metadata confirms package/minSdk/ABI/version; the installed update was accepted by the existing app. |
+| Release/signing | **100%** | Release workflow, APK v2 and permanent certificate verification passed; install-over succeeded, confirming update-signature compatibility with the installed app. |
+| ARMv7 ELF validation | **75%** | All 13 packaged native libraries pass static ELF/ARMv7 validation. Runtime invocation of every native library/extension is not evidenced by this startup test. |
+| Physical Android 8.1 / API 27 runtime | **100%** | The current #559 Release installed and the app started normally on SM-G610F/API 27. This is startup/runtime evidence, not a complete feature regression matrix. |
+| Install-over, startup and data preservation | **75%** | Install-over without uninstall or clear-data and normal startup are confirmed. No before/after comparison of a pre-existing conversation/database record was supplied; explicit data preservation therefore remains unverified. |
+
+R1 = `(100 + 100 + 75 + 100 + 75) / 5 = 90%`. R1 remains **IN PROGRESS**, not DONE/CLOSED: the two 75% units retain their stated acceptance boundaries.
+
+**Updated R1–R8 index**
+- R1 **90%** | R2 **75%** | R3 **75%** | R4 **80%** | R5 **75%** | R6 **80%** | R7 **80%** | R8 **75%**.
+- Overall = `(90 + 75 + 75 + 80 + 75 + 80 + 80 + 75) / 8 = 78.75%`, up from **76.88%** immediately after Wave 2. Only R1 is remeasured here; R2–R8 are carried forward.
+- No workstream is DONE/CLOSED. The five formal audit groups remain **5/5 CLOSED / LOCKED**; `final-acceptance-lock.md` is unchanged.
+- APK classification after this physical check and documentation sync: **TIDAK PERLU DIPASANG** — **TIDAK ADA APK YANG PERLU DIPASANG**. No further install is requested.
+- Next R1 evidence gap is a safe, explicit before/after check of existing user data and broader runtime coverage of native extensions. No clear-data, uninstall, reset, local build, or heavy phone-side test is authorized or requested.

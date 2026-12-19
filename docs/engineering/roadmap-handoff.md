@@ -2780,8 +2780,36 @@ Rencana ini adalah target berikut yang direkomendasikan; belum ada source change
 - R2: migration integrity/foreign-key checks, BackupManager 12/12, DatabaseBackup 3/3, round-trip 2/2, and migration suites passed. Corrupt staged DB rejection preserved the active DB.
 - R3: actual ContentResolver `content://` fixture → FilesManager save → extraction/chunking → deterministic fake embedding → hybrid retrieval/provenance passed 1/1. This is not system document-picker/persistable-URI or live provider evidence.
 - R4: actual SearchPage Compose production FTS/ViewModel/result-click/navigation test 1/1; Markdown citation callback test 1/1; production FTS integration test 1/1. Only R4 local conversation search unit advances to 100%, so R4 = 80%.
-- R2 remains 75%; R3 remains 75%. R1 75%, R5 75%, R6 80%, R7 80%, R8 75% carried forward. Overall index = **76.88%** (76.25% before this checkpoint). No workstream is DONE/CLOSED.
+- R2 remains 75%; R3 remains 75%. R1 is remeasured at **90%** from physical Run #559 API 27 install-over/startup evidence; R5 75%, R6 80%, R7 80%, R8 75% are carried forward. Overall index = **78.75%** (76.88% before this physical R1 checkpoint). No workstream is DONE/CLOSED.
 - Release artifact `17300790151` (15,344,356 bytes; SHA-256 `bf7b74ef9c2b13e1449ca853f3acb2d5c089ef02506c8a876a9dae68ab512f88`); APK `app-github-release.apk` **16,244,271 bytes** menurut pemeriksaan artefak langsung CHIEF 😎, sama ukuran dengan Run #554. Log teks CI #559 tidak mencetak ukuran byte atau SHA-256 APK, sehingga checksum APK tidak diklaim. Package `me.rerere.rikkahub`, version 3.3.0/code 199, minSdk 27, ABI `armeabi-v7a`; 13 ELF32/ARMv7 native libraries; APK v2 signature and permanent certificate check passed.
 - All source/test commits in the batch and corrective fixture commits touched only `app/src/androidTest/**`. Run #555–#558 recorded test-harness failures and their root causes; the final provider streams fixture bytes through the content URI pipe without cross-process static state or shared-storage access. No force-push/rewrite was used.
-- Five formal audit groups remain **5/5 CLOSED / LOCKED**; `final-acceptance-lock.md` unchanged. R1 physical API 27 remains held pending CHIEF approval. APK classification: **TIDAK PERLU DIPASANG** — **TIDAK ADA APK YANG PERLU DIPASANG**.
+- Five formal audit groups remain **5/5 CLOSED / LOCKED**; `final-acceptance-lock.md` unchanged. R1 physical API 27 install-over/startup has since been confirmed by CHIEF 😎 on Run #559; explicit before/after user-data comparison and per-library runtime coverage remain unverified. APK classification: **TIDAK PERLU DIPASANG** — **TIDAK ADA APK YANG PERLU DIPASANG**.
 - Next gaps stay within existing ROADMAP: R2 full corrupt-archive restore staging and wider version compatibility; R3 system picker/persistable URI and KnowledgeIngestionService orchestration plus live embedding; R4 complete ChatMessage citation UI navigation and live external-provider provenance. No new backlog/workstream is added.
+
+
+## 2026-12-19 — R1 physical acceptance: Run #559 install-over on Samsung API 27
+
+**Repository and evidence**
+- Repository: `mafadzanharitz-max/rikkahub`; branch: `armv7/mainline`.
+- Source/test revision installed: `c969871e00ad1fa8b27fb5069853b39b417fc4fe`, Release Run [#559 / 50463749133](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50463749133).
+- Physical device result supplied directly by CHIEF 😎: Samsung Galaxy J7 Prime SM-G610F, Android 8.1 / API 27. The #559 Release APK `app-github-release.apk` (16,244,271 bytes) was installed over the existing app **without uninstall and without clear-data**; installation and app startup completed smoothly.
+- CI evidence for the same APK/source: application ID `me.rerere.rikkahub`, version 3.3.0 / code 199, minSdk 27, ABI `armeabi-v7a`; 13 native libraries passed ELF32/little-endian/EM_ARM/ARMv7 Tag_CPU_arch=10 validation; APK v2 signature and permanent Release certificate verification passed. Permanent certificate SHA-256: `e03d78eb2eaffe01a278f6d755698065bea6030d7f7ca937ec556345de1b3987`.
+- This is direct physical API 27 install-over and startup evidence for the current #559 source, superseding the prior statement that current-source physical API 27 validation was still pending.
+
+**R1 five equal-weight acceptance units**
+| Unit | Score | Evidence and remaining boundary |
+|---|---:|---|
+| Identity/configuration | **100%** | CI metadata confirms package/minSdk/ABI/version; the installed update was accepted by the existing app. |
+| Release/signing | **100%** | Release workflow, APK v2 and permanent certificate verification passed; install-over succeeded, confirming update-signature compatibility with the installed app. |
+| ARMv7 ELF validation | **75%** | All 13 packaged native libraries pass static ELF/ARMv7 validation. Runtime invocation of every native library/extension is not evidenced by this startup test. |
+| Physical Android 8.1 / API 27 runtime | **100%** | The current #559 Release installed and the app started normally on SM-G610F/API 27. This is startup/runtime evidence, not a complete feature regression matrix. |
+| Install-over, startup and data preservation | **75%** | Install-over without uninstall or clear-data and normal startup are confirmed. No before/after comparison of a pre-existing conversation/database record was supplied; explicit data preservation therefore remains unverified. |
+
+R1 = `(100 + 100 + 75 + 100 + 75) / 5 = 90%`. R1 remains **IN PROGRESS**, not DONE/CLOSED: the two 75% units retain their stated acceptance boundaries.
+
+**Updated R1–R8 index**
+- R1 **90%** | R2 **75%** | R3 **75%** | R4 **80%** | R5 **75%** | R6 **80%** | R7 **80%** | R8 **75%**.
+- Overall = `(90 + 75 + 75 + 80 + 75 + 80 + 80 + 75) / 8 = 78.75%`, up from **76.88%** immediately after Wave 2. Only R1 is remeasured here; R2–R8 are carried forward.
+- No workstream is DONE/CLOSED. The five formal audit groups remain **5/5 CLOSED / LOCKED**; `final-acceptance-lock.md` is unchanged.
+- APK classification after this physical check and documentation sync: **TIDAK PERLU DIPASANG** — **TIDAK ADA APK YANG PERLU DIPASANG**. No further install is requested.
+- Next R1 evidence gap is a safe, explicit before/after check of existing user data and broader runtime coverage of native extensions. No clear-data, uninstall, reset, local build, or heavy phone-side test is authorized or requested.
