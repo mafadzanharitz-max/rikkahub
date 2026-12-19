@@ -16,9 +16,10 @@ import org.robolectric.annotation.Config
 class AppLocaleTest {
     @Test
     fun `Indonesian selection persists synchronously and loads translated screen resources`(): Unit {
-        val context = RuntimeEnvironment.getApplication()
-        assertTrue(AppLocale.set(context, AppLanguage.INDONESIAN))
-        val localized = AppLocale.wrap(context)
+        val baseContext = RuntimeEnvironment.getApplication()
+        assertEquals("Settings", baseContext.getString(R.string.settings))
+        assertTrue(AppLocale.set(baseContext, AppLanguage.INDONESIAN))
+        val localized = AppLocale.wrap(baseContext)
         assertEquals(AppLanguage.INDONESIAN, AppLocale.get(localized))
         assertEquals("Pengaturan", localized.getString(R.string.settings))
         assertEquals("Pengaturan Umum", localized.getString(R.string.setting_page_general_settings))
