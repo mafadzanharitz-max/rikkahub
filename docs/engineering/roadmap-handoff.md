@@ -2813,3 +2813,39 @@ R1 = `(100 + 100 + 75 + 100 + 75) / 5 = 90%`. R1 remains **IN PROGRESS**, not DO
 - No workstream is DONE/CLOSED. The five formal audit groups remain **5/5 CLOSED / LOCKED**; `final-acceptance-lock.md` is unchanged.
 - APK classification after this physical check and documentation sync: **TIDAK PERLU DIPASANG** — **TIDAK ADA APK YANG PERLU DIPASANG**. No further install is requested.
 - Next R1 evidence gap is a safe, explicit before/after check of existing user data and broader runtime coverage of native extensions. No clear-data, uninstall, reset, local build, or heavy phone-side test is authorized or requested.
+
+
+## 2026-12-19 — R1 final physical reconciliation: Run #559 data preservation and native FTS Search
+
+**Repository and evidence provenance**
+- Repository: `mafadzanharitz-max/rikkahub`; branch: `armv7/mainline`; source/test HEAD yang dipasang: `c969871e00ad1fa8b27fb5069853b39b417fc4fe`; Release workflow [#559 / 50463749133](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50463749133) **SUCCESS**.
+- Perangkat: Samsung Galaxy J7 Prime SM-G610F, Android 8.1 / API 27. CHIEF 😎 melaporkan Release APK `app-github-release.apk` (16.244.271 byte) dipasang menimpa versi sebelumnya tanpa uninstall dan tanpa clear-data; instalasi dan startup lancar tanpa force close.
+- Bukti visual pascapembaruan yang dilaporkan CHIEF 😎 (19 Desember 2026, 16:34 WIB): Compose **Search Messages**, kata kunci `gak`, filter `Current Assistant`, menampilkan dua hasil dengan highlighted snippet:
+  1. 19 Desember 2026 16:29:31 — “Gak apa-apa kok, cuman kebiasaan aja pakai emot 😭”.
+  2. 18 Desember 2026 13:04:21 — “Yah gak bisa reverse image ternyata, yaudah aku kasih tahu nih, mau tahu atau tempe? Ehh”.
+- Hasil kedua berasal dari percakapan sebelum pemasangan Run #559 dan masih dapat ditemukan setelah install-over tanpa clear-data. Ini bukti pascapembaruan yang eksplisit bahwa record percakapan historis tetap tersedia; pencarian dengan snippet/highlight juga membuktikan jalur Search UI/FTS produksi berfungsi pada perangkat fisik ARMv7/API 27.
+- **Batas atribusi native:** hasil pencarian membuktikan perilaku FTS pada perangkat, tetapi bukan trace pemanggilan setiap native library. Validasi statis 13 ELF ARMv7 tetap terpisah; runtime invocation seluruh 13 library/extension belum terbukti. Penggunaan spesifik setiap binary tidak boleh disimpulkan hanya dari satu query.
+- Bukti screenshot dijelaskan dan disampaikan oleh pemilik proyek; rekonsiliasi ini tidak mengklaim pemeriksaan metadata file gambar mentah secara independen oleh CIPHER 🔐.
+
+**R1 — lima unit acceptance berbobot sama**
+| Unit | Sebelumnya | Revisi | Dasar bukti dan batas |
+|---|---:|---:|---|
+| Identity/configuration | 100% | **100%** | CI #559 memverifikasi application ID `me.rerere.rikkahub`, version 3.3.0/code 199, minSdk 27, ABI `armeabi-v7a`; install-over diterima aplikasi terpasang. |
+| Release/signing | 100% | **100%** | Release #559, APK v2, dan permanent certificate check lulus; install-over berhasil pada instalasi sebelumnya. |
+| ARMv7 ELF validation | 75% | **75%** | 13 native libraries lolos pemeriksaan ELF32/little-endian/EM_ARM/Tag_CPU_arch v7. Belum ada bukti runtime invocation seluruh library/extension. |
+| Physical Android 8.1/API 27 runtime | 100% | **100%** | APK #559 terpasang dan startup lancar pada SM-G610F/API 27; Search Messages/FTS juga menghasilkan record dan snippet. Ini bukan matriks regresi seluruh fitur. |
+| Install-over, startup, and data preservation | 75% | **100%** | Install-over tanpa uninstall/clear-data, startup tanpa force close, dan pesan historis 18 Desember ditemukan kembali setelah pembaruan melalui Search Messages. Ini memenuhi bukti preservasi record percakapan yang sebelumnya belum ada. |
+
+R1 = `(100 + 100 + 75 + 100 + 100) / 5 = 95%`. R1 tetap **IN PROGRESS**, bukan DONE/CLOSED, karena cakupan runtime semua native library/extension dan penerimaan platform yang lebih luas belum terpenuhi.
+
+**R1–R8 index and baseline**
+- R1 **95%** | R2 **75%** | R3 **75%** | R4 **80%** | R5 **75%** | R6 **80%** | R7 **80%** | R8 **75%**.
+- Indeks = `(95 + 75 + 75 + 80 + 75 + 80 + 80 + 75) / 8 = 79.375%`, ditampilkan **79.38%**.
+- Baseline tepat sebelumnya: R1 90%, indeks 78.75%; perubahan checkpoint ini **R1 +5 percentage points** dan indeks **+0.625 percentage points**. Hanya R1 diukur ulang. R2–R8 dibawa dari checkpoint sebelumnya; bukti Search/FTS fisik dicatat sebagai corroboration untuk R2/R4, bukan kenaikan skor R2/R4 tanpa penilaian seluruh unit acceptance masing-masing.
+- Semua delapan workstream tetap **IN PROGRESS**; tidak ada yang DONE/CLOSED. Metode tetap rata-rata lima unit setara per workstream dan rata-rata delapan workstream setara.
+
+**Governance, APK, and remaining boundary**
+- Lima kelompok formal tetap **5/5 CLOSED / LOCKED**: SIWC authentication/inference; SIWC refresh/revocation; MCP OAuth; RootFS recovery; security/integrity audit. `final-acceptance-lock.md` tidak diubah; blob SHA tetap `cf50ea38bf7c88b983d617812527dd6e22ae7f49`.
+- Source aplikasi, workflow, signing, secrets, package ID, dan file lock tidak diubah.
+- Klasifikasi APK: **TIDAK PERLU DIPASANG** — **TIDAK ADA APK YANG PERLU DIPASANG**. Tidak ada instalasi lanjutan, build lokal, Termux, clear-data, atau uninstall yang diminta.
+- Sisa R1: runtime coverage native libraries/extensions secara menyeluruh dan matriks kompatibilitas/perilaku perangkat di luar bukti install-over + FTS ini. Tidak ada backlog/workstream baru yang dibuat.
