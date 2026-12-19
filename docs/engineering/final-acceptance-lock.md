@@ -1,6 +1,7 @@
 # RikkaHub ARMv7 — Final Acceptance & Workstream Lock
 
-**Tanggal keputusan:** 2026-12-02  
+**Keputusan awal:** 2026-12-02  
+**Pembaruan governance:** 2026-12-19  
 **Repository:** `mafadzanharitz-max/rikkahub`  
 **Branch resmi jangka panjang:** `armv7/mainline`  
 **Baseline perangkat tervalidasi:** Build #285  
@@ -12,7 +13,7 @@ Pada 2026-12-02, pemilik proyek mengirim voting final untuk lima kelompok pekerj
 
 | No. | Kelompok pekerjaan | Keputusan |
 |---:|---|---|
-| 1 | SIWC — autentikasi dan inference | **DITERIMA / CLOSED / LOCKED** |
+| 1 | SIWC — autentikasi dan inference | **REOPENED — terbatas pada regresi token exchange HTTP 400** |
 | 2 | SIWC — refresh dan revocation | **DITERIMA / CLOSED / LOCKED** |
 | 3 | MCP OAuth | **DITERIMA / CLOSED / LOCKED** |
 | 4 | RootFS — recovery | **DITERIMA / CLOSED / LOCKED** |
@@ -22,7 +23,13 @@ Catatan eksplisit pemilik proyek:
 
 > Kunci seluruh pekerjaan yang sudah pernah diselesaikan dan diterima. Jangan mengulang tanpa temuan baru.
 
-**Keputusan keseluruhan: 5/5 kelompok diterima dan dikunci.**
+**Status saat ini: 1/5 kelompok REOPENED; 4/5 kelompok tetap CLOSED / LOCKED.**
+
+### Keputusan pemilik proyek — 2026-12-19
+
+CHIEF 😎 secara eksplisit membuka kembali **hanya Kelompok #1 (SIWC authentication dan inference)** berdasarkan reproduksi kegagalan HTTP 400 pada `auth.openai.com/api/accounts/oauth/token` di Samsung Galaxy J7 Prime (Android 8.1 / API 27). Pembukaan kembali dibatasi untuk diagnosis dan perbaikan regresi token exchange serta jalur inference terkait. Ini bukan pembatalan seluruh penerimaan historis SIWC.
+
+Kelompok #2 (SIWC refresh/revocation), #3 (MCP OAuth), #4 (RootFS recovery), dan #5 (Security/integrity audit) tetap **4/4 CLOSED / LOCKED** dan tidak termasuk izin ini. Tidak ada perubahan pada kelompok tersebut.
 
 ## 2. Makna penguncian
 
@@ -46,7 +53,8 @@ Tidak ada klaim bahwa voting menghasilkan pengujian live baru. Status penerimaan
 
 ## 4. Dampak operasional
 
-- Lima kelompok di atas dikeluarkan dari daftar backlog aktif.
+- Kelompok #1 kembali menjadi ruang kerja aktif secara terbatas sesuai keputusan 2026-12-19.
+- Kelompok #2–#5 tetap dikeluarkan dari daftar backlog aktif dan tidak boleh dibuka oleh pekerjaan ini.
 - Tidak ada build atau workflow CI yang perlu dijalankan hanya untuk mencatat keputusan ini.
 - Tidak ada perubahan source aplikasi, ABI, minSdk, application ID, signing, secrets, atau workflow.
 - Build #285 tetap menjadi baseline perangkat tervalidasi sampai ada perubahan source yang memang memerlukan Release gate baru.
@@ -59,4 +67,4 @@ Penguncian hanya ditinjau ulang bila ada:
 2. Bukti teknis baru yang secara nyata membatalkan penerimaan sebelumnya.
 3. Keputusan eksplisit pemilik proyek untuk membuka kembali ruang lingkup tertentu.
 
-Tanpa salah satu dasar tersebut, status kelima kelompok tetap **CLOSED / LOCKED**.
+Tanpa salah satu dasar tersebut, kelompok yang masih terkunci tetap **CLOSED / LOCKED**. Keputusan eksplisit 2026-12-19 merupakan dasar pembukaan terbatas Kelompok #1 saja; perubahan status kelompok lain memerlukan keputusan terpisah.
