@@ -169,20 +169,33 @@ class A2aSseSessionInteropTest {
                 serverSocket.accept().use { socket ->
                     acceptedSocket.set(socket)
                     val requestReader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
+                    var contentLength = 0
                     while (true) {
                         val line = requestReader.readLine() ?: break
                         if (line.isEmpty()) break
+                        if (line.startsWith("Content-Length:", ignoreCase = true)) {
+                            contentLength = line.substringAfter(':').trim().toInt()
+                        }
                     }
+                    val requestBody = CharArray(contentLength)
+                    var bodyOffset = 0
+                    while (bodyOffset < contentLength) {
+                        val count = requestReader.read(requestBody, bodyOffset, contentLength - bodyOffset)
+                        check(count >= 0) { "incomplete JSON-RPC request body" }
+                        bodyOffset += count
+                    }
+                    val rpcId = Json.parseToJsonElement(String(requestBody)).jsonObject
+                        .getValue("id").jsonPrimitive.content
                     val output = socket.getOutputStream()
                     output.write(
-                        "HTTP/1.1 200 OK\\r\\nContent-Type: text/event-stream\\r\\nCache-Control: no-cache\\r\\nConnection: keep-alive\\r\\n\\r\\n"
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\n\r\n"
                             .toByteArray(Charsets.US_ASCII),
                     )
                     output.flush()
                     output.write(
-                        """data: {"jsonrpc":"2.0","id":"1","result":{"taskId":"task-cancel","status":{"state":"working"}}}""".toByteArray(Charsets.UTF_8),
+                        """data: {"jsonrpc":"2.0","id":"$rpcId","result":{"taskId":"task-cancel","status":{"state":"working"}}}""".toByteArray(Charsets.UTF_8),
                     )
-                    output.write("\\n\\n".toByteArray(Charsets.US_ASCII))
+                    output.write("\n\n".toByteArray(Charsets.US_ASCII))
                     output.flush()
                     eventSent.countDown()
                     keepConnectionOpen.await(5, TimeUnit.SECONDS)
