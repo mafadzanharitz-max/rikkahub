@@ -365,7 +365,7 @@ class ProviderAccountManager(
         val nonce = oauthClient.generateNonce()
         val hostId = ChatGPTAuth.getOrCreateHostId(context)
         val session = chatGPTCallbackServer.openSession(context, state)
-        try {
+        return try {
             val authorizationUrl = oauthClient.buildAuthorizationUrl(
                 ChatGPTAuth.authorizationRequest(
                     pkce = pkce,
