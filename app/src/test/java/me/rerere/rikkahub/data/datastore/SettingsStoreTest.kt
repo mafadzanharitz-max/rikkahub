@@ -248,7 +248,7 @@ class SettingsStoreTest {
     }
 
     @Test
-    fun `deleted built in assistants stay deleted after normalization`() {
+    fun `deleted built in assistants stay deleted after normalization`(): Unit {
         val customAssistant = Assistant(name = "Custom")
         val normalized = Settings(assistants = listOf(customAssistant)).normalized()
 
@@ -256,7 +256,7 @@ class SettingsStoreTest {
     }
 
     @Test
-    fun `empty assistant settings keep one fallback assistant`() {
+    fun `empty assistant settings keep one fallback assistant`(): Unit {
         val normalized = Settings(assistants = emptyList()).normalized()
 
         assertEquals(listOf(DEFAULT_ASSISTANT_ID), normalized.assistants.map { it.id })
