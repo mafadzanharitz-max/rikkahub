@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 private fun startA2aLoopbackServer(handler: (HttpExchange) -> Unit): HttpServer {
     val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-    server.createContext("/rpc", handler)
+    server.createContext("/rpc") { exchange -> handler(exchange) }
     server.start()
     return server
 }
