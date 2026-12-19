@@ -13,9 +13,9 @@ The sole authoritative project scope, workstream ownership, status, exclusions, 
 
 CIPHER 🔐's mandatory operating behavior is defined in [`skill.md`](skill.md); repository entry-point instructions are in [`AGENTS.md`](../../AGENTS.md). Accepted CLOSED / LOCKED work is defined in [`final-acceptance-lock.md`](final-acceptance-lock.md).
 
-## Current governance decision — 2026-12-19 (after Run #542)
+## Current governance decision — 2026-12-19 (reconfirmed after Run #559)
 
-The current owner-accepted status is **5/5 formal audit groups CLOSED / LOCKED**, as recorded in `final-acceptance-lock.md` and reconfirmed in the Run #542 checkpoint below:
+The current owner-accepted status is **5/5 formal audit groups CLOSED / LOCKED**, as recorded in `final-acceptance-lock.md` and reconfirmed after Run #559:
 - SIWC authentication/inference — **CLOSED / LOCKED**.
 - SIWC refresh/revocation — **CLOSED / LOCKED**.
 - MCP OAuth (#3) — **VALIDATED & CLOSED / LOCKED**.
@@ -2771,3 +2771,17 @@ Rencana ini adalah target berikut yang direkomendasikan; belum ada source change
 - API 28 KVM with ARMv7 translation is not native Samsung ARMv7/API 27. Physical device validation remains pending and must be separately authorized. APK classification: **TIDAK PERLU DIPASANG** — **TIDAK ADA APK YANG PERLU DIPASANG**.
 - All five formal audit groups remain **5/5 CLOSED / LOCKED**; `final-acceptance-lock.md` is unchanged.
 - Wave 2 order within existing scope: (1) R4 actual Compose search/citation callbacks and provenance; (2) R3 physical file-picker/FilesManager ingestion and live embedding provider; (3) R2 broader migration/backup/restore compatibility and native API 27 evidence after owner authorization. No new backlog/workstream is added.
+
+
+## 2026-12-19 — Wave 2 integrated R2–R4 / Run #559
+
+- Live branch: `armv7/mainline`; validated source/test HEAD: `c969871e00ad1fa8b27fb5069853b39b417fc4fe`. Run [#559 / 50463749133](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50463749133) **SUCCESS**.
+- Diagnostics: artifact `17299769884`, 908,330 bytes, SHA-256 `06ee62a518865280f329cdc66e52e79bb418a6260ec1444f7382be4299a66605`; 1,578 JVM tests (0 failures/errors, 2 skipped), 84/84 API 28 KVM instrumentation tests, aggregate 1,662 tests (0 failures/errors, 2 skipped).
+- R2: migration integrity/foreign-key checks, BackupManager 12/12, DatabaseBackup 3/3, round-trip 2/2, and migration suites passed. Corrupt staged DB rejection preserved the active DB.
+- R3: actual ContentResolver `content://` fixture → FilesManager save → extraction/chunking → deterministic fake embedding → hybrid retrieval/provenance passed 1/1. This is not system document-picker/persistable-URI or live provider evidence.
+- R4: actual SearchPage Compose production FTS/ViewModel/result-click/navigation test 1/1; Markdown citation callback test 1/1; production FTS integration test 1/1. Only R4 local conversation search unit advances to 100%, so R4 = 80%.
+- R2 remains 75%; R3 remains 75%. R1 75%, R5 75%, R6 80%, R7 80%, R8 75% carried forward. Overall index = **76.88%** (76.25% before this checkpoint). No workstream is DONE/CLOSED.
+- Release artifact `17300790151` (15,344,356 bytes; SHA-256 `bf7b74ef9c2b13e1449ca853f3acb2d5c089ef02506c8a876a9dae68ab512f88`); APK SHA-256 `d83d6a867e19a64d3dcb160e4ad36d5b1223369b7d1a99ab358efcbd624abd0a`, 16,244,275 bytes. Package `me.rerere.rikkahub`, version 3.3.0/code 199, minSdk 27, ABI `armeabi-v7a`; 13 ELF32/ARMv7 native libraries; APK v2 signature and permanent certificate check passed.
+- All source/test commits in the batch and corrective fixture commits touched only `app/src/androidTest/**`. Run #555–#558 recorded test-harness failures and their root causes; the final provider streams fixture bytes through the content URI pipe without cross-process static state or shared-storage access. No force-push/rewrite was used.
+- Five formal audit groups remain **5/5 CLOSED / LOCKED**; `final-acceptance-lock.md` unchanged. R1 physical API 27 remains held pending CHIEF approval. APK classification: **TIDAK PERLU DIPASANG** — **TIDAK ADA APK YANG PERLU DIPASANG**.
+- Next gaps stay within existing ROADMAP: R2 full corrupt-archive restore staging and wider version compatibility; R3 system picker/persistable URI and KnowledgeIngestionService orchestration plus live embedding; R4 complete ChatMessage citation UI navigation and live external-provider provenance. No new backlog/workstream is added.

@@ -5,8 +5,8 @@
 **Target:** Android minimum API 27, ARMv7 `armeabi-v7a`  
 **Audit repository:** 2026-12-19  
 **Source revision audit historis (2026-12-09):** `50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334`  
-**Source/test revision terbaru yang divalidasi CI Release (Run #551, 2026-12-19):** `fd6a50d2e1b174db234a7e632d702b2844f4577b`  
-**HEAD branch live sebelum commit dokumentasi (2026-12-19):** `fd6a50d2e1b174db234a7e632d702b2844f4577b`
+**Source/test revision terbaru yang divalidasi CI Release (Run #559, 2026-12-19):** `c969871e00ad1fa8b27fb5069853b39b417fc4fe`  
+**HEAD branch live sebelum commit dokumentasi (2026-12-19):** `c969871e00ad1fa8b27fb5069853b39b417fc4fe`
 
 Dokumen ini adalah satu-satunya daftar ruang lingkup RikkaHub ARMv7. **Jumlah jalur resmi selalu tepat delapan.** Tidak ada sub-jalur, child task, pecahan milestone, atau backlog teknis paralel. Temuan teknis menjadi bukti untuk status jalur induknya, bukan pekerjaan baru yang ditambahkan ke daftar.
 
@@ -49,7 +49,7 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 
 ## Delapan jalur resmi
 
-| ID | Jalur dan pemilik tunggal | Status audit 2026-12-13 |
+| ID | Jalur dan pemilik tunggal | Status audit 2026-12-19 |
 |---|---|---|
 | R1 | Platform Android, ARMv7, packaging, signing, Release dan kompatibilitas instalasi | **IN PROGRESS** |
 | R2 | Database, migrasi Room/SQLite, percakapan, backup/restore dan portabilitas data | **IN PROGRESS** |
@@ -1056,3 +1056,74 @@ Calculation: `(75 + 75 + 75 + 75 + 75 + 80 + 80 + 75) / 8 = 76.25%`. R1/R5/R6/R7
 3. R2: extend migration/backup/restore compatibility evidence across supported database states and verify native API 27 behavior when the owner authorizes device validation.
 4. Keep API 28 KVM/ARMv7 translation and native physical ARMv7/API 27 evidence explicitly separate. Do not request heavy local build/test/Termux activity from the owner's phone.
 - No new workstream or scope is introduced. The five formal audit locks remain untouched.
+
+
+## 2026-12-19 — Gelombang 2 terpadu R2–R4 / Run #559
+
+**Repository, branch, dan riwayat perubahan**
+- Repository: `mafadzanharitz-max/rikkahub`; branch: `armv7/mainline`.
+- Source/test HEAD tervalidasi: `c969871e00ad1fa8b27fb5069853b39b417fc4fe`; parent dokumentasi checkpoint ini adalah source/test commit tersebut.
+- Batch logis pengujian dimulai pada commit `510a5b0a5e7fe6d1d5b6babb1a4f682a5bdeb979`. Koreksi fixture bertahap dibuat sebagai commit `156cf5dfc61237cc426f6c812d7746bf47100f84`, `d7ceac15d1c0a4fc465cd5eb5685ec3841c2ae62`, `320c8ef985c80d62be6174ffa297880a57be13d0`, dan final `c969871e00ad1fa8b27fb5069853b39b417fc4fe`. Seluruh lima commit hanya menyentuh `app/src/androidTest/**`; tidak ada production source, startup path, signing, secret, package ID, atau konfigurasi Release yang berubah.
+- Koreksi fixture tidak di-force-push atau di-rewrite karena riwayat branch sudah maju. Ini adalah satu batch kerja dengan corrective commits yang transparan, bukan satu commit tunggal seperti rencana awal.
+- Run #555–#558 gagal pada test harness sebelum keseluruhan suite selesai: unresolved `android.test.mock.MockContentResolver`; provider Kotlin tidak membawa Kotlin runtime pada proses Binder; static fixture path tidak dibagi antarproses; dan akses silang sandbox test/target ditolak. Semua akar masalah tersebut dikoreksi pada test-only fixture. Tidak ada kegagalan production source yang teridentifikasi.
+- Workflow [#559 / 50463749133](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50463749133) pada source/test HEAD di atas selesai **SUCCESS**. Unit test, Android instrumentation API 28, Release build, ELF validation, optimized APK validation, signature/certificate check, artifact upload, dan cleanup signing sementara berhasil.
+
+**Diagnostics dan hasil tes**
+- Diagnostics artifact `17299769884`, ukuran 908.330 byte, SHA-256 `06ee62a518865280f329cdc66e52e79bb418a6260ec1444f7382be4299a66605`.
+- XML JVM: **1.578 tests, 0 failures, 0 errors, 2 skipped**.
+- XML Android instrumentation: **84/84 passed, 0 failures, 0 errors, 0 skipped** pada emulator API 28 x86/KVM dengan ARMv7 translation.
+- Agregat: **1.662 tests, 0 failures, 0 errors, 2 skipped**. Ini bukan native ARMv7 hardware/API 27 acceptance.
+
+**R2 — Database dan portabilitas**
+- `Migration_11_12_Test` 7/7; `Migration_30_31_Test` 1/1; `Migration_32_33_Test` 2/2; `Migration_38_39_Test` 1/1. Tes 38→39 kini memeriksa `PRAGMA integrity_check` dan `PRAGMA foreign_key_check` setelah migrasi/fixture.
+- `MessageFtsManagerTest` 3/3; `BackupManagerTest` 12/12; `DatabaseBackupTest` 3/3; `DatabaseBackupRoundTripTest` 2/2.
+- `corruptStagedDatabaseIsRejectedWithoutChangingTheActiveDatabase` memvalidasi database staging korup ditolak, row database aktif tetap terbaca, dan database aktif tetap lulus `integrity_check`.
+- R2 tetap **75%**: kelima unit berbobot sama — migrasi/preservasi data; integritas conversation/node; database runtime/index/DAO; konsistensi backup snapshot; restore staging/rollback/credential protection — tetap pada 75%. Bukti baru memperluas coverage, tetapi pengujian corruption di atas menguji normalizer staged database, bukan seluruh jalur archive→BackupManager.stageRestore→publishing pada setiap variasi database/versi. Portabilitas lintas versi yang lebih luas masih belum ditutup.
+
+**R3 — Knowledge dan RAG**
+- `KnowledgeGlobalRevisionTest` 10/10; `KnowledgeRepositoryReconcileTest` 4/4; `KnowledgeLoopbackEmbeddingE2ETest` 1/1; `KnowledgeSafIngestionE2ETest` 1/1. JVM `KnowledgeDocumentExtractionTest` 1/1.
+- Tes SAF menggunakan URI `content://` melalui test-only Java ContentProvider dan stream pipe; memanggil `FilesManager.saveManagedFromUri`, extraction TXT produksi, indexing/chunking, deterministic fake embedder, persistensi, hybrid search, dan verifikasi `sourceUri` provenance.
+- Fixture tersebut deterministik dan tidak memakai network credential. Ia membuktikan jalur ContentResolver/FilesManager dan helper indexing produksi, tetapi bukan UI system document picker/persistable URI permission, bukan seluruh orchestrator `KnowledgeIngestionService.importDocument`, dan bukan live external embedding provider.
+- R3 tetap **75%**: ingestion/chunking/embedding; scope isolation; revision/reconciliation/lifecycle; production lexical FTS; semantic/hybrid retrieval — lima unit tetap pada 75%. Coverage URI/FilesManager bertambah, tetapi batas orchestrator picker dan live provider masih belum terpenuhi.
+
+**R4 — Search dan citation**
+- `SearchProductionFtsInteropTest` 1/1; `SearchPageComposeTest` 1/1; `MarkdownCitationUiTest` 1/1. `MessageFtsManagerTest` 3/3 juga memverifikasi isolasi hasil FTS antar-conversation.
+- `SearchPageComposeTest` menghubungkan database/production FTS → `SearchVM` → layar Compose `SearchPage` aktual → klik hasil → navigasi ke conversation dan node yang tepat. Tes memeriksa conversation ID, node ID, message ID, dan snippet/provenance sebelum klik.
+- `MarkdownCitationUiTest` memverifikasi citation Markdown yang dirender meneruskan ID persis ke callback Compose. Jalur production `ChatMessage` menghubungkan callback tersebut ke `openSearchCitation`; helper citation yang ada tetap memvalidasi target URL. Tes baru belum menjalankan seluruh `ChatMessage` tool-output/citation navigation sebagai satu UI end-to-end test, dan tidak membuktikan provenance live provider.
+- R4 lima unit berbobot sama: local conversation search **100%**; external provider search/failure isolation 75%; multi-provider aggregation/dedupe/ranking 75%; citation creation/export 75%; citation tap/navigation/provenance 75%. R4 = `(100 + 75 + 75 + 75 + 75) / 5 = 80%`, naik dari **75%** (+5 percentage points). Hanya unit local conversation search yang dinaikkan karena jalur production FTS→ViewModel→Compose→navigation kini terbukti pada instrumentation.
+
+**R1–R8 remeasurement dan baseline**
+- R1 **75%** (carried-forward; tidak diuji ulang).
+- R2 **75%** (diukur ulang; tidak berubah).
+- R3 **75%** (diukur ulang; tidak berubah).
+- R4 **80%** (diukur ulang; +5 pp).
+- R5 **75%**, R6 **80%**, R7 **80%**, R8 **75%** (carried-forward; tidak diuji ulang).
+
+| Workstream | Sebelum Gelombang 2 (#554) | Setelah Run #559 | Perubahan |
+|---|---:|---:|---:|
+| R1 Android & ARMv7 | 75% | **75%** | 0 pp |
+| R2 Database | 75% | **75%** | 0 pp |
+| R3 Knowledge & RAG | 75% | **75%** | 0 pp |
+| R4 Search | 75% | **80%** | +5 pp |
+| R5 Agent Runtime | 75% | **75%** | 0 pp |
+| R6 AI Control Plane | 80% | **80%** | 0 pp |
+| R7 MCP & A2A | 80% | **80%** | 0 pp |
+| R8 Workflow Engine | 75% | **75%** | 0 pp |
+| **Indeks keseluruhan** | **76.25%** | **76.88%** | **+0.625 pp** |
+
+Perhitungan indeks: `(75 + 75 + 75 + 80 + 75 + 80 + 80 + 75) / 8 = 76.875%`, ditampilkan **76.88%**. Metode tetap bobot sama untuk lima unit dalam setiap workstream dan bobot sama untuk delapan workstream. R1/R5/R6/R7/R8 adalah carried-forward, bukan audit ulang. Tidak ada workstream yang dinyatakan DONE/CLOSED.
+
+**Release artifact dan binary**
+- Release artifact `17300790151`, ukuran arsip 15.344.356 byte, SHA-256 `bf7b74ef9c2b13e1449ca853f3acb2d5c089ef02506c8a876a9dae68ab512f88`.
+- APK `app-github-release.apk`, ukuran 16.244.275 byte, SHA-256 `d83d6a867e19a64d3dcb160e4ad36d5b1223369b7d1a99ab358efcbd624abd0a`.
+- Release config: applicationId `me.rerere.rikkahub`; versionName `3.3.0`; versionCode `199`; minSdk `27`; ABI filter `armeabi-v7a`.
+- APK berisi 13 native libraries di `lib/armeabi-v7a/`. Pemeriksaan header menunjukkan ELF32, little-endian, EM_ARM; seluruh 13 library memiliki `Tag_CPU_arch: v7`. Dua belas adalah ET_DYN (termasuk PIE `libproot_exec.so`), `libproot_loader.so` adalah ET_EXEC.
+- APK Signature Scheme v2 dan permanent Release certificate check sukses. Certificate SHA-256 `e03d78eb2eaffe01a278f6d755698065bea6030d7f7ca937ec556345de1b3987`, sama dengan fingerprint Release permanen yang sudah diterima sebelumnya. Ini memverifikasi identitas signer APK, bukan mengungkap private signing secrets.
+- Artifact Release kedaluwarsa 2026-12-22; diagnostics kedaluwarsa 2026-12-26. API 28 KVM/ARMv7 translation bukan native physical ARMv7/API 27.
+
+**Governance, APK, dan langkah berikut**
+- Lima kelompok formal tetap **5/5 CLOSED / LOCKED**: SIWC authentication/inference; SIWC refresh/revocation; MCP OAuth; RootFS recovery; security/integrity audit. `final-acceptance-lock.md` tidak berubah (blob SHA `cf50ea38bf7c88b983d617812527dd6e22ae7f49`). Tidak ada kelompok terkunci yang dibuka.
+- Tidak ada production source, SafeModeActivity/startup path API 27, signing, secrets, atau package ID yang diubah.
+- R2–R4 automated CI gates untuk batch ini hijau. R1 native API 27 tetap ditahan sampai ada izin instalasi terpisah dari CHIEF 😎; API 28 KVM tidak menggantikan bukti perangkat fisik.
+- Klasifikasi APK: **TIDAK PERLU DIPASANG** — **TIDAK ADA APK YANG PERLU DIPASANG**. Tidak ada permintaan build/compile/tes berat/Termux atau tindakan pada HP Papah.
+- Pekerjaan tersisa tetap di dalam scope ROADMAP: R2 full archive staging corruption/compatibility lintas versi; R3 system document picker/persistable URI + orchestrator + live embedding provider; R4 full ChatMessage citation UI navigation, citation creation/export, dan live external-provider provenance/aggregation. Tidak ada workstream/backlog baru.
