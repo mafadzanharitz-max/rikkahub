@@ -14,6 +14,10 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody
+import okio.BufferedSource
+import okio.ForwardingSource
+import okio.buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -140,8 +144,8 @@ class A2aSseSessionInteropTest {
     @Test
     fun cancellingResubscriptionClosesActiveSseConnection(): Unit = runBlocking {
         val eventSent = CountDownLatch(1)
-        val allowDisconnectProbe = CountDownLatch(1)
-        val disconnected = CountDownLatch(1)
+        val eventReceived = CountDownLatch(1)
+        val responseBodyClosed = CountDownLatch(1)
         val server = startA2aLoopbackServer { exchange ->
             val rpc = readRpcRequest(exchange)
             val rpcId = rpc.getValue("id").jsonPrimitive.content
@@ -153,13 +157,7 @@ class A2aSseSessionInteropTest {
                     writer.write("\n\n")
                     writer.flush()
                     eventSent.countDown()
-                    allowDisconnectProbe.await(5, TimeUnit.SECONDS)
-                    try {
-                        writer.write(": after-cancellation-probe\n\n")
-                        writer.flush()
-                    } catch (_: java.io.IOException) {
-                        disconnected.countDown()
-                    }
+                    CountDownLatch(1).await(5, TimeUnit.SECONDS)
                 }
             } finally {
                 exchange.close()
@@ -167,15 +165,41 @@ class A2aSseSessionInteropTest {
         }
         try {
             val card = streamingCard("http://127.0.0.1:${server.address.port}/rpc")
+            val client = OkHttpClient.Builder()
+                .addNetworkInterceptor { chain ->
+                    val response = chain.proceed(chain.request())
+                    val body = response.body ?: return@addNetworkInterceptor response
+                    val trackedSource = object : ForwardingSource(body.source()) {
+                        override fun close() {
+                            try {
+                                super.close()
+                            } finally {
+                                responseBodyClosed.countDown()
+                            }
+                        }
+                    }
+                    val bufferedSource: BufferedSource = trackedSource.buffer()
+                    val trackedBody = object : ResponseBody() {
+                        override fun contentType() = body.contentType()
+                        override fun contentLength() = body.contentLength()
+                        override fun source(): BufferedSource = bufferedSource
+                    }
+                    response.newBuilder().body(trackedBody).build()
+                }
+                .build()
             val job = launch {
-                A2aClient(OkHttpClient()).resubscribeTask(card, "task-cancel").collect { }
+                A2aClient(client).resubscribeTask(card, "task-cancel").collect {
+                    eventReceived.countDown()
+                }
             }
             assertTrue("server should send the first event", eventSent.await(3, TimeUnit.SECONDS))
+            assertTrue("client should receive the first SSE event", eventReceived.await(3, TimeUnit.SECONDS))
             job.cancelAndJoin()
-            allowDisconnectProbe.countDown()
-            assertTrue("client cancellation should close the HTTP stream", disconnected.await(3, TimeUnit.SECONDS))
+            assertTrue(
+                "coroutine cancellation should close the OkHttp response body",
+                responseBodyClosed.await(3, TimeUnit.SECONDS),
+            )
         } finally {
-            allowDisconnectProbe.countDown()
             server.stop(0)
         }
     }
