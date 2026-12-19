@@ -1,15 +1,9 @@
 package me.rerere.rikkahub.data.repository
 
-import android.content.ContentProvider
 import android.content.ContentResolver
-import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
-import android.database.Cursor
-import android.database.MatrixCursor
 import android.net.Uri
-import android.os.ParcelFileDescriptor
-import android.provider.OpenableColumns
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.cancel
@@ -48,7 +42,7 @@ class KnowledgeSafIngestionE2ETest {
             parentFile!!.mkdirs()
             writeText("SAFNEEDLE is preserved from the selected document URI. " + "retrieval context ".repeat(100))
         }
-        KnowledgeSafTestDocumentProvider.fixtureFilePath = providerFile.absolutePath
+        KnowledgeSafTestDocumentProvider.setFixtureFilePath(providerFile.absolutePath)
         val resolver = InstrumentationRegistry.getInstrumentation().context.contentResolver
         context = object : ContextWrapper(baseContext) {
             override fun getFilesDir(): File = File(root, "files").apply { mkdirs() }
@@ -145,49 +139,5 @@ class KnowledgeSafIngestionE2ETest {
 
     private companion object {
         const val DOCUMENT_AUTHORITY = "rikkahub.knowledge.test"
-    }
-}
-
-class KnowledgeSafTestDocumentProvider : ContentProvider() {
-    override fun onCreate(): Boolean = true
-
-    override fun query(
-        uri: Uri,
-        projection: Array<out String>?,
-        selection: String?,
-        selectionArgs: Array<out String>?,
-        sortOrder: String?,
-    ): Cursor {
-        val file = fixtureFile()
-        val columns = projection?.toList()?.toTypedArray() ?: arrayOf(OpenableColumns.DISPLAY_NAME)
-        return MatrixCursor(columns).apply {
-            addRow(columns.map { column ->
-                if (column == OpenableColumns.DISPLAY_NAME) file.name else null
-            }.toTypedArray())
-        }
-    }
-
-    override fun getType(uri: Uri): String = "text/plain"
-
-    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor =
-        ParcelFileDescriptor.open(fixtureFile(), ParcelFileDescriptor.MODE_READ_ONLY)
-
-    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
-
-    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
-
-    override fun update(
-        uri: Uri,
-        values: ContentValues?,
-        selection: String?,
-        selectionArgs: Array<out String>?,
-    ): Int = 0
-
-    private fun fixtureFile(): File =
-        File(requireNotNull(fixtureFilePath) { "SAF fixture file path was not configured" })
-
-    companion object {
-        @Volatile
-        var fixtureFilePath: String? = null
     }
 }
