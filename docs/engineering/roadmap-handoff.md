@@ -2849,3 +2849,59 @@ R1 = `(100 + 100 + 75 + 100 + 100) / 5 = 95%`. R1 tetap **IN PROGRESS**, bukan D
 - Source aplikasi, workflow, signing, secrets, package ID, dan file lock tidak diubah.
 - Klasifikasi APK: **TIDAK PERLU DIPASANG** — **TIDAK ADA APK YANG PERLU DIPASANG**. Tidak ada instalasi lanjutan, build lokal, Termux, clear-data, atau uninstall yang diminta.
 - Sisa R1: runtime coverage native libraries/extensions secara menyeluruh dan matriks kompatibilitas/perilaku perangkat di luar bukti install-over + FTS ini. Tidak ada backlog/workstream baru yang dibuat.
+
+
+---
+
+## Checkpoint 2026-12-19 — Batch1 + SIWC Batch2 / Run #565
+
+**Repository:** `mafadzanharitz-max/rikkahub`  
+**Branch:** `armv7/mainline`  
+**Source HEAD:** `dc5ae112e5c82c269beb7cc6c5e6f7fd5793fe66`  
+**Run #565:** [50506286908](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50506286908) — **SUCCESS**  
+**Working tree:** BELUM DIKETAHUI; checkpoint diambil melalui GitHub API.
+
+### Governance and scope
+
+- Kelompok #1 SIWC authentication/inference tetap **REOPENED secara terbatas** untuk regresi token exchange HTTP 400.
+- Kelompok #2 SIWC refresh/revocation, #3 MCP OAuth, #4 RootFS recovery, dan #5 security/integrity tetap **4/4 CLOSED / LOCKED**.
+- `final-acceptance-lock.md` tidak diubah pada Batch1/Batch2. Blob SHA pada checkpoint ini: `a104de77371033c2c41293382f66281113eb5119`.
+- Source diff Batch2 dari baseline `d4490e56df716dd165b582bca6116d65b22381b5`: enam file saja — ChatGPTAuth, ProviderAccountManager, OAuthHttpClient, dan tiga test files. Tidak ada file governance, signing, secrets, package ID, atau workflow yang diubah.
+
+### Batch2 implementation
+
+- SIWC authorization memakai endpoint `/api/accounts/authorize`; token exchange memakai `/api/accounts/oauth/token`.
+- Token exchange menggunakan issued `client_id`, authorization code, PKCE verifier, redirect URI yang sama, dan `resource=https://api.openai.com/v1`. Scope tetap pada authorization request; tidak ditambahkan ke token body.
+- Form body tetap `application/x-www-form-urlencoded`; `Accept: application/json`; Content-Type disediakan FormBody; User-Agent diwarisi dari OkHttp client aplikasi.
+- Callback loopback tidak memotong/mengubah code; tes round-trip mencakup karakter `+`, `/`, dan `=`.
+- Error JSON token exchange menampilkan hanya kode OAuth yang lolos allowlist dan deskripsi yang disanitasi maksimal 100 karakter. URL, email, pola token/verifier/code, Bearer value, dan opaque secret-like strings dibuang dari deskripsi.
+- Diagnostik bersifat opt-in pada SIWC. `McpOAuthCoordinator` tetap menggunakan default body-free; kontrak error MCP tidak diubah.
+- `invalid_grant` membuang one-time code dan mengulang authorization satu kali dengan state, nonce, PKCE, dan callback baru sambil mempertahankan issued client ID. `invalid_client` tidak otomatis menghapus registrasi atau menggantinya dengan `dynamic_agent_client`; penyebab harus terlihat dahulu sebelum reset yang dapat mengubah ikatan workspace.
+- OpenAI SIWC docs: https://developers.openai.com/siwc/token-sharing-open-source/sign-in
+
+### CI history and final evidence
+
+| Run | Commit | Result | Diagnosis |
+|---|---|---|---|
+| #562 | `0355a8d` | FAILED | Test fixture berupa 140 karakter identik secara benar ditolak sanitizer sebagai opaque secret-like string; ekspektasi fixture diperbaiki. |
+| #563 | `c9e8f27` | FAILED | Nullable `Throwable?` di test default-off; diperbaiki dengan checked IOException local. |
+| #564 | `af0a13a` | FAILED | `loginChatGPTAttempt` block-body tidak mengembalikan hasil `try/finally`; ditambahkan `return`. |
+| #565 | `dc5ae11` | **SUCCESS** | Seluruh 37/37 langkah workflow sukses. |
+
+Run #565:
+- JVM unit tests: **1,585 tests; 0 failures; 0 errors; 2 skipped**, dari 13 modul.
+- API 28 instrumentation: **84/84 lulus**, termasuk `routeActivityLaunchesAndDrawsFirstFrame`.
+- Release APK: `app-github-release.apk`, **16,263,447 bytes** (15.51 MiB).
+- ELF: **13 native libraries** lolos ELF32, little-endian, EM_ARM, Tag_CPU_arch=10; ET_DYN kecuali `libproot_loader.so` ET_EXEC.
+- Signing: APK Signature Scheme v2 dan permanent certificate cocok. Certificate SHA-256: `e03d78eb2eaffe01a278f6d755698065bea6030d7f7ca937ec556345de1b3987`.
+- Release artifact: `RikkaHub-3.3.0-ARMv7a-release`, artifact ID `17317323157`; diagnostics artifact ID `17317597212`.
+- APK SHA-256: `e37861a5c5e7878d8dbaef3aa6b4875b46b9dcbe1fc00ed3e8cc44ecfe22ccdd`.
+
+### R1–R8 progress and physical boundary
+
+Baseline remains unchanged pending full acceptance-unit reassessment:
+- R1 95%, R2 75%, R3 75%, R4 80%, R5 75%, R6 80%, R7 80%, R8 75%.
+- Overall: **79.375% (79.38%)**. No score increase is claimed from compile/test success alone.
+- Physical SIWC HTTP 400 reproduction and successful SIWC inference after this fix remain **BELUM DIKETAHUI** until the owner performs one install-over and login test on Samsung Galaxy J7 Prime / Android 8.1 / API 27.
+- APK classification: **WAJIB DIPASANG** once for combined Batch1 UI/localization and Batch2 SIWC physical validation. Install-over only; do not clear app data or uninstall.
+- No local Termux build/test is required. No additional workstream/backlog is created.
