@@ -208,8 +208,11 @@ class A2aClient(
                         return
                     }
                     readerJob.set(launch(Dispatchers.IO) {
+                        // Transfer ownership atomically: either this reader closes via use{},
+                        // or awaitClose closes the response if cancellation wins the race.
+                        val ownedResponse = activeResponse.getAndSet(null) ?: return@launch
                         try {
-                            response.use {
+                            ownedResponse.use {
                                 if (it.code !in 200..299) {
                                     throw A2aProtocolException("A2A HTTP request failed (HTTP ${it.code})")
                                 }
@@ -243,16 +246,14 @@ class A2aClient(
                             close(e)
                         } catch (_: Exception) {
                             close(A2aProtocolException("A2A streaming request failed"))
-                        } finally {
-                            activeResponse.compareAndSet(response, null)
                         }
                     })
                 }
             })
             awaitClose {
                 call.cancel()
-                activeResponse.getAndSet(null)?.close()
                 readerJob.get()?.cancel()
+                runCatching { activeResponse.getAndSet(null)?.body?.close() }
             }
         }
     }

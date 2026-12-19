@@ -147,6 +147,7 @@ class A2aSseSessionInteropTest {
         val eventReceived = CountDownLatch(1)
         val responseBodyClosed = CountDownLatch(1)
         val serverHandlerThread = AtomicReference<Thread?>()
+        val serverHandlerFinished = CountDownLatch(1)
         val server = startA2aLoopbackServer { exchange ->
             serverHandlerThread.set(Thread.currentThread())
             val rpc = readRpcRequest(exchange)
@@ -167,11 +168,15 @@ class A2aSseSessionInteropTest {
                 }
             } finally {
                 exchange.close()
+                serverHandlerFinished.countDown()
             }
         }
         try {
             val card = streamingCard("http://127.0.0.1:${server.address.port}/rpc")
             val client = OkHttpClient.Builder()
+                .callTimeout(10, TimeUnit.SECONDS)
+                .connectTimeout(3, TimeUnit.SECONDS)
+                .readTimeout(5, TimeUnit.SECONDS)
                 .addNetworkInterceptor { chain ->
                     val response = chain.proceed(chain.request())
                     val body = response.body ?: return@addNetworkInterceptor response
@@ -189,6 +194,13 @@ class A2aSseSessionInteropTest {
                         override fun contentType() = body.contentType()
                         override fun contentLength() = body.contentLength()
                         override fun source(): BufferedSource = bufferedSource
+                        override fun close() {
+                            try {
+                                super.close()
+                            } finally {
+                                responseBodyClosed.countDown()
+                            }
+                        }
                     }
                     response.newBuilder().body(trackedBody).build()
                 }
@@ -208,6 +220,7 @@ class A2aSseSessionInteropTest {
         } finally {
             serverHandlerThread.get()?.interrupt()
             server.stop(0)
+            serverHandlerFinished.await(3, TimeUnit.SECONDS)
         }
     }
 }
