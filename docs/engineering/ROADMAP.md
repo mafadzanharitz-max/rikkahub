@@ -1007,3 +1007,52 @@ Indeks akhir adalah rata-rata sederhana delapan jalur: `(75 + 75 + 75 + 75 + 75 
 **Target prioritas berikutnya dalam scope ROADMAP**
 - R7 tetap memiliki gap live MCP/A2A interoperability lintas server/provider; ini adalah target terdekat bila pekerjaan dilanjutkan pada R7. Gunakan endpoint/credential eksternal hanya dengan otorisasi dan fixture/data aman; jangan menyamakan loopback dengan live interoperability.
 - Acceptance workstream lain tetap sebagaimana ROADMAP: R1 native runtime dan install-over/data preservation source terbaru pada perangkat API 27; R2 cakupan migrasi/backup/restore lebih luas; R3 parser file fisik dan embedding provider live; R4 production FTS dan callback/provenance UI; R5 Phone Use runtime pada perangkat/API yang didukung; R6 live provider dan embedding usage/direct callsites; R8 live integration lintas R3–R7 dan penerimaan fisik API 27. Tidak ada prioritas baru yang ditambahkan di luar delapan workstream resmi.
+
+## 2026-12-19 — Run #554: R2–R4 Wave 1 final CI reconciliation
+
+**Repository and workflow evidence**
+- Repository: `mafadzanharitz-max/rikkahub`; branch: `armv7/mainline`; source/test HEAD: `a3d6a1f6e0c0ba6eab0ac6649b7cd16ffb893989`.
+- Workflow [#554 / 50458186695](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50458186695) completed **SUCCESS** in 13m42s. Job `build-armv7a` completed all steps successfully, including unit tests, API 28 instrumentation, Release APK creation, ELF validation, optimized APK validation, permanent certificate verification, artifact upload, and temporary signing cleanup.
+- Diagnostics artifact `17298105818` (914,789 bytes; SHA-256 `62491cf9ca2fa48905f4663f30f068824dca465b3726e17ebecfaac1ed015390`): 249 XML files; **1,578 JVM tests, 0 failures, 0 errors, 2 skipped**; **80 API 28 KVM instrumentation tests, 0 failures, 0 errors, 0 skipped**. Aggregate: **1,658 tests, 0 failures, 0 errors, 2 skipped**.
+- Focused R2 instrumentation: MessageFtsManagerTest 3/3; BackupManagerTest 12/12; DatabaseBackupTest 2/2; DatabaseBackupRoundTripTest 1/1; migration/DAO suites also passed in the same 80-test instrumentation task. JVM/Robolectric database and Knowledge tests also passed.
+- Focused R3 instrumentation: KnowledgeGlobalRevisionTest 10/10, KnowledgeRepositoryReconcileTest 4/4, KnowledgeLoopbackEmbeddingE2ETest 1/1. JVM KnowledgeDocumentExtractionTest 1/1 passed, including synthetic TXT/Markdown/PDF production extraction and chunking. This is synthetic fixture coverage, not physical document-picker/FilesManager acceptance or live external embedding-provider interoperability.
+- Focused R4 instrumentation: SearchProductionFtsInteropTest 1/1. It exercises production FTS ranking, message provenance, and navigation in one integration test. MessageFtsManagerTest also verifies deleting one conversation retains other conversations' FTS results. This does not yet prove actual Compose UI callback behavior or live external-provider provenance.
+
+**Release artifact and binary validation**
+- Release artifact `17297932154` (`RikkaHub-3.3.0-ARMv7a-release`, 15,344,502 bytes; artifact SHA-256 `744c0b124eef18bcf06a6bd25fb7fd5a48831038c220c85c2962ecd8fd94b604`). APK file: `app-github-release.apk`, 16,244,271 bytes; SHA-256 `ec8ba28dc867c1d73eed6cf2bf858c933b2da9c4438a4be04bf4381d20458863`.
+- Release configuration at source HEAD: applicationId `me.rerere.rikkahub`; versionName `3.3.0`; versionCode `199`; minSdk `27`; ABI filter `armeabi-v7a`. CI manifest inspection confirms minSdk 27.
+- APK contains exactly 13 native libraries under `lib/armeabi-v7a/`. All inspected headers are ELF32/little-endian/EM_ARM; 12 are ET_DYN and `libproot_loader.so` is ET_EXEC. The CI validator independently confirms all 13 native libraries with `Tag_CPU_arch=10` (ARMv7), and its 27 validator unit tests passed.
+- APK Signature Scheme v2 verification succeeded. Permanent Release certificate SHA-256: `e03d78eb2eaffe01a278f6d755698065bea6030d7f7ca937ec556345de1b3987`; this matches the permanent certificate fingerprint already recorded in the preceding accepted release checkpoint. This verifies the APK signer identity, not access to or inspection of private signing secrets.
+- API 28 instrumentation ran on x86/KVM with ARMv7 translation. It is not native ARMv7 hardware/API 27 acceptance.
+
+**R2, R3, R4 acceptance reconciliation**
+- R2 remains **75%**: all five existing equal-weight measurement units remain at 75% — schema migration/data preservation; conversation/node integrity; database runtime/index/DAO; consistent backup snapshot; restore staging/rollback/credential protection. Run #554 adds current-source confirmation for FTS manager behavior, backup archive round-trip, migration and DAO instrumentation, but does not establish the remaining broader database/portability and native API 27 acceptance needed for 100%.
+- R3 remains **75%**: all five existing equal-weight units remain at 75% — ingestion/chunking/embedding; scope isolation; revision/reconciliation/lifecycle; production lexical FTS; semantic/hybrid retrieval. Run #554 confirms extraction/chunking fixtures and ingestion-to-retrieval loopback integration. Fake/loopback embedding and synthetic files do not prove live provider interoperability or physical FilesManager/document-picker ingestion, so no unit advances to 100%.
+- R4 remains **75%**: all five existing equal-weight units remain at 75% — local conversation search; external provider search/failure isolation; multi-provider aggregation/dedupe/ranking; citation creation/export; citation tap/navigation/provenance. Run #554 newly confirms production FTS ranking and message provenance/navigation, closing a previous evidence gap inside the existing local-search unit. The Compose UI callback path and live provider provenance remain unverified; the unit therefore stays at the 75% automated-integration level rather than 100%.
+- No R2/R3/R4 score increase is claimed: their measured units were already at 75%, and the new evidence strengthens current-source coverage without fulfilling every remaining acceptance condition. This is a deliberate no-inflation reconciliation.
+
+**R1–R8 index at this checkpoint**
+| Workstream | Before Run #554 | After Run #554 | Change |
+|---|---:|---:|---:|
+| R1 Android & ARMv7 | 75% | **75%** | 0 pp |
+| R2 Database | 75% | **75%** | 0 pp |
+| R3 Knowledge & RAG | 75% | **75%** | 0 pp |
+| R4 Search | 75% | **75%** | 0 pp |
+| R5 Agent Runtime | 75% | **75%** | 0 pp |
+| R6 AI Control Plane | 80% | **80%** | 0 pp |
+| R7 MCP & A2A | 80% | **80%** | 0 pp |
+| R8 Workflow Engine | 75% | **75%** | 0 pp |
+| **Overall index** | **76.25%** | **76.25%** | **0 pp** |
+
+Calculation: `(75 + 75 + 75 + 75 + 75 + 80 + 80 + 75) / 8 = 76.25%`. R1/R5/R6/R7/R8 are carried forward, not re-audited in this batch. R2/R3/R4 are rechecked against Run #554 evidence and remain at 75% under the existing equal-weight unit model. No workstream is declared DONE/CLOSED.
+
+**Governance and APK decision**
+- All five formal audit groups remain **5/5 CLOSED / LOCKED**: SIWC authentication/inference; SIWC refresh/revocation; MCP OAuth; RootFS recovery; security/integrity audit. `final-acceptance-lock.md` is unchanged. No locked group, signing configuration, secret, package identity, or production application source was changed by this reconciliation.
+- Release artifact is CI-validated, but no installation is authorized or required by this documentation checkpoint. APK classification: **TIDAK PERLU DIPASANG** — **TIDAK ADA APK YANG PERLU DIPASANG**. Physical Samsung Galaxy J7 Prime/API 27 validation remains a separate acceptance boundary and must wait for CHIEF approval.
+
+**Wave 2 priorities — existing ROADMAP scope only**
+1. R4: complete the actual Compose UI search/citation callback and provenance path using production FTS, then validate the real UI navigation surface. This is the nearest gap exposed by the successful production-FTS integration test.
+2. R3: validate physical file-picker/FilesManager ingestion through extraction, chunking, embedding, persistence, and retrieval; distinguish local loopback/fake embedding from a real provider.
+3. R2: extend migration/backup/restore compatibility evidence across supported database states and verify native API 27 behavior when the owner authorizes device validation.
+4. Keep API 28 KVM/ARMv7 translation and native physical ARMv7/API 27 evidence explicitly separate. Do not request heavy local build/test/Termux activity from the owner's phone.
+- No new workstream or scope is introduced. The five formal audit locks remain untouched.
