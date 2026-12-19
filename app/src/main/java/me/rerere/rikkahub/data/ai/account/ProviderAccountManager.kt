@@ -23,8 +23,8 @@ import me.rerere.ai.provider.ProviderSetting
 import me.rerere.common.http.await
 import me.rerere.oauth.CustomTabsOAuthAuthorizationLauncher
 import me.rerere.oauth.OAuthHttpClient
-import me.rerere.oauth.OAuthTokenExchangeException
 import me.rerere.oauth.OAuthLoopbackCallbackServer
+import me.rerere.oauth.OAuthTokenExchangeException
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.utils.JsonInstant

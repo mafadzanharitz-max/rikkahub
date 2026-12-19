@@ -527,10 +527,10 @@ class OAuthHttpClientTest {
             )
         }.exceptionOrNull()
 
-        assertTrue(error is java.io.IOException)
-        assertFalse(error is OAuthTokenExchangeException)
-        assertFalse(error.message.orEmpty().contains("invalid_client"))
-        assertFalse(error.message.orEmpty().contains("Do not expose"))
+        val ioError = error as java.io.IOException
+        assertFalse(ioError is OAuthTokenExchangeException)
+        assertFalse(ioError.message.orEmpty().contains("invalid_client"))
+        assertFalse(ioError.message.orEmpty().contains("Do not expose"))
     }
 
 
