@@ -4,25 +4,27 @@ import androidx.datastore.preferences.core.mutablePreferencesOf
 import me.rerere.rikkahub.data.ai.mcp.McpCommonOptions
 import me.rerere.rikkahub.data.ai.mcp.McpOAuthState
 import me.rerere.rikkahub.data.ai.mcp.McpServerConfig
+import me.rerere.rikkahub.utils.SecretCipher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.Base64
 import kotlin.uuid.Uuid
 
 class McpOAuthSettingsPersistenceTest {
     @Before
     fun useJvmTestCipher() {
-        SettingsSecretCodec.encrypt = { "test-encrypted:" + it }
-        SettingsSecretCodec.decrypt = { it.removePrefix("test-encrypted:") }
+        SettingsSecretCodec.encrypt = { Base64.getEncoder().encodeToString(it.toByteArray(Charsets.UTF_8)) }
+        SettingsSecretCodec.decrypt = { Base64.getDecoder().decode(it).toString(Charsets.UTF_8) }
     }
 
     @After
     fun restoreProductionCipher() {
-        SettingsSecretCodec.encrypt = me.rerere.rikkahub.utils.SecretCipher::encrypt
-        SettingsSecretCodec.decrypt = me.rerere.rikkahub.utils.SecretCipher::decrypt
+        SettingsSecretCodec.encrypt = SecretCipher::encrypt
+        SettingsSecretCodec.decrypt = SecretCipher::decrypt
     }
 
     @Test

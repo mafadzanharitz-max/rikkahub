@@ -15,25 +15,42 @@ import me.rerere.oauth.OAuthHttpClient
 import me.rerere.oauth.OAuthLoopbackCallbackServer
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.datastore.Settings
+import me.rerere.rikkahub.data.datastore.SettingsSecretCodec
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.putSettings
+import me.rerere.rikkahub.utils.SecretCipher
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
+import java.util.Base64
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.uuid.Uuid
 
 class McpOAuthRefreshCoordinatorTest {
+    @Before
+    fun useJvmTestCipher() {
+        SettingsSecretCodec.encrypt = { Base64.getEncoder().encodeToString(it.toByteArray(Charsets.UTF_8)) }
+        SettingsSecretCodec.decrypt = { Base64.getDecoder().decode(it).toString(Charsets.UTF_8) }
+    }
+
+    @After
+    fun restoreProductionCipher() {
+        SettingsSecretCodec.encrypt = SecretCipher::encrypt
+        SettingsSecretCodec.decrypt = SecretCipher::decrypt
+    }
+
     private data class Fixture(
         val config: McpServerConfig,
         val store: SettingsStore,
