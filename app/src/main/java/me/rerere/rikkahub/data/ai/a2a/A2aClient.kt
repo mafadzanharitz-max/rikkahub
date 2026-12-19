@@ -6,6 +6,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
@@ -16,6 +17,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
@@ -130,23 +132,61 @@ class A2aClient(
             throw A2aProtocolException("A2A agent does not advertise streaming support")
         }
         require(message.isNotBlank()) { "A2A message is required" }
-        val endpoint = requireSafeEndpoint(card.url)
+        val params = buildJsonObject {
+            put("message", buildJsonObject {
+                put("role", "user")
+                put("parts", kotlinx.serialization.json.buildJsonArray {
+                    add(buildJsonObject { put("kind", "text"); put("text", message) })
+                })
+            })
+        }
+        return streamRpc(card.url, "message/stream", params)
+    }
+
+    /** Resume updates after an SSE connection is interrupted; the caller owns reconnect policy. */
+    fun resubscribeTask(card: A2aAgentCard, taskId: String): Flow<String> {
+        card.validate()
+        if (!card.capabilities.streaming) {
+            throw A2aProtocolException("A2A agent does not advertise streaming support")
+        }
+        require(taskId.isNotBlank()) { "A2A task id is required" }
+        return streamRpc(
+            card.url,
+            "tasks/resubscribe",
+            buildJsonObject { put("id", taskId) },
+        ).map { result ->
+            validateResubscribedTask(result, taskId)
+            result
+        }
+    }
+
+    private fun validateResubscribedTask(result: String, expectedTaskId: String) {
+        val payload = try {
+            json.parseToJsonElement(result).jsonObject
+        } catch (_: Exception) {
+            throw A2aProtocolException("A2A resubscription event is malformed")
+        }
+        val actualTaskId = payload["id"]?.let {
+            (it as? JsonPrimitive)?.contentOrNull
+        } ?: payload["taskId"]?.let {
+            (it as? JsonPrimitive)?.contentOrNull
+        }
+        if (actualTaskId != expectedTaskId) {
+            throw A2aProtocolException("A2A resubscription event task id does not match the requested task")
+        }
+    }
+
+    private fun streamRpc(endpoint: String, method: String, params: JsonObject): Flow<String> {
+        val safeEndpoint = requireSafeEndpoint(endpoint)
         val id = UUID.randomUUID().toString()
         val payload = buildJsonObject {
             put("jsonrpc", "2.0")
             put("id", id)
-            put("method", "message/stream")
-            put("params", buildJsonObject {
-                put("message", buildJsonObject {
-                    put("role", "user")
-                    put("parts", kotlinx.serialization.json.buildJsonArray {
-                        add(buildJsonObject { put("kind", "text"); put("text", message) })
-                    })
-                })
-            })
+            put("method", method)
+            put("params", params)
         }
         val request = Request.Builder()
-            .url(endpoint)
+            .url(safeEndpoint)
             .post(json.encodeToString(JsonObject.serializer(), payload).toRequestBody(JSON))
             .build()
 
