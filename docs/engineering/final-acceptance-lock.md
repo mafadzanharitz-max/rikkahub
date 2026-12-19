@@ -13,7 +13,7 @@ Pada 2026-12-02, pemilik proyek mengirim voting final untuk lima kelompok pekerj
 
 | No. | Kelompok pekerjaan | Keputusan |
 |---:|---|---|
-| 1 | SIWC — autentikasi dan inference | **REOPENED — terbatas pada regresi token exchange HTTP 400** |
+| 1 | SIWC — autentikasi dan inference | **DITERIMA / CLOSED / LOCKED** |
 | 2 | SIWC — refresh dan revocation | **DITERIMA / CLOSED / LOCKED** |
 | 3 | MCP OAuth | **DITERIMA / CLOSED / LOCKED** |
 | 4 | RootFS — recovery | **DITERIMA / CLOSED / LOCKED** |
@@ -23,7 +23,7 @@ Catatan eksplisit pemilik proyek:
 
 > Kunci seluruh pekerjaan yang sudah pernah diselesaikan dan diterima. Jangan mengulang tanpa temuan baru.
 
-**Status saat ini: 1/5 kelompok REOPENED; 4/5 kelompok tetap CLOSED / LOCKED.**
+**Status saat ini: 5/5 kelompok CLOSED / LOCKED.**
 
 ### Keputusan pemilik proyek — 2026-12-19
 
@@ -68,3 +68,16 @@ Penguncian hanya ditinjau ulang bila ada:
 3. Keputusan eksplisit pemilik proyek untuk membuka kembali ruang lingkup tertentu.
 
 Tanpa salah satu dasar tersebut, kelompok yang masih terkunci tetap **CLOSED / LOCKED**. Keputusan eksplisit 2026-12-19 merupakan dasar pembukaan terbatas Kelompok #1 saja; perubahan status kelompok lain memerlukan keputusan terpisah.
+
+
+### Penutupan kembali Kelompok #1 — 2026-12-20
+
+CHIEF 😎 melaporkan penerimaan fisik Release Run #571 pada Samsung Galaxy J7 Prime (SM-G610F, Android 8.1 / API 27), source commit `f836b41fabc25aa02a98d00fd34573347e82e4ff`. Laporan pemilik perangkat menyatakan:
+- Login ChatGPT Free melalui Codex OAuth berhasil tanpa HTTP 400 atau pemblokiran workspace/plan.
+- Daftar model `GPT-5.6-Luna` dan `GPT-6-Luna` termuat.
+- Live chat inference berjalan; throughput yang dilaporkan 77,4 tok/s.
+- Bahasa aplikasi Indonesia, pembedaan nama Asisten Default/Asisten Coding, dan Preview Prompts Bahasa Indonesia tampil aktif.
+
+Workflow Release Run [#571 / 50519378854](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50519378854) pada source commit yang sama berstatus **SUCCESS**. Dengan keputusan penerimaan eksplisit CHIEF 😎 dan laporan uji fisik tersebut, ruang lingkup pembukaan terbatas Kelompok #1 dinyatakan selesai dan statusnya dikembalikan menjadi **CLOSED / LOCKED**.
+
+**Status governance setelah checkpoint ini: 5/5 kelompok formal CLOSED / LOCKED.** Kelompok #2 SIWC refresh/revocation, #3 MCP OAuth, #4 RootFS recovery, dan #5 security/integrity tetap terkunci tanpa perubahan. Penutupan ini tidak mengubah kontrak login/token, tidak membuka kembali kelompok lain, dan tidak menyatakan seluruh matriks fitur aplikasi telah diuji pada perangkat.

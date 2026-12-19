@@ -1191,3 +1191,36 @@ R1 = `(100 + 100 + 75 + 100 + 100) / 5 = 95%`. R1 tetap **IN PROGRESS**, bukan D
 - Source aplikasi, workflow, signing, secrets, package ID, dan file lock tidak diubah.
 - Klasifikasi APK: **TIDAK PERLU DIPASANG** — **TIDAK ADA APK YANG PERLU DIPASANG**. Tidak ada instalasi lanjutan, build lokal, Termux, clear-data, atau uninstall yang diminta.
 - Sisa R1: runtime coverage native libraries/extensions secara menyeluruh dan matriks kompatibilitas/perilaku perangkat di luar bukti install-over + FTS ini. Tidak ada backlog/workstream baru yang dibuat.
+
+
+---
+
+## Checkpoint 2026-12-20 — SIWC kembali CLOSED / LOCKED setelah Run #571
+
+**Repository:** `mafadzanharitz-max/rikkahub`  
+**Branch:** `armv7/mainline`  
+**Source HEAD yang diuji:** `f836b41fabc25aa02a98d00fd34573347e82e4ff`  
+**Release workflow:** [Run #571 / 50519378854](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50519378854) — **SUCCESS**, source SHA cocok dengan HEAD yang diuji.  
+**Working tree:** BELUM DIKETAHUI; pemeriksaan dilakukan melalui GitHub API.
+
+### Bukti Run #571 dan keputusan governance
+
+- CHIEF 😎 melaporkan uji fisik Release pada Samsung Galaxy J7 Prime SM-G610F / Android 8.1 / API 27.
+- Login ChatGPT Free melalui Codex OAuth berhasil tanpa HTTP 400 dan tanpa blokir workspace/plan; model `GPT-5.6-Luna` dan `GPT-6-Luna` termuat; live inference dilaporkan berjalan pada 77,4 tok/s.
+- CHIEF 😎 juga melaporkan Bahasa aplikasi Indonesia, label Asisten Default/Asisten Coding, dan Preview Prompts Bahasa Indonesia sudah aktif.
+- Dengan bukti workflow Release SUCCESS dan laporan penerimaan perangkat dari pemilik proyek, Kelompok #1 SIWC authentication/inference dikembalikan menjadi **CLOSED / LOCKED**.
+- Kelompok #2 SIWC refresh/revocation, #3 MCP OAuth, #4 RootFS recovery, dan #5 security/integrity tetap **CLOSED / LOCKED**. Total formal: **5/5 CLOSED / LOCKED**.
+- Bukti fisik merupakan laporan langsung CHIEF 😎; tidak diklaim sebagai pemeriksaan perangkat/screenshot independen oleh CIPHER 🔐.
+
+### R1–R8 progress dan baseline
+
+- R1 **95%** | R2 **75%** | R3 **75%** | R4 **80%** | R5 **75%** | R6 **80%** | R7 **80%** | R8 **75%**.
+- Indeks keseluruhan **79.38%** (79.375% sebelum pembulatan), tidak berubah dari baseline checkpoint sebelumnya.
+- Tidak ada kenaikan skor hanya karena workflow sukses atau uji fisik SIWC; penerimaan SIWC dicatat pada governance, bukan digunakan untuk menggelembungkan indeks delapan workstream.
+- Semua workstream tetap **IN PROGRESS**; status lima kelompok formal adalah keputusan penerimaan terpisah dari status R1–R8.
+
+### Batas perubahan dan APK
+
+- Checkpoint ini hanya menyinkronkan dokumentasi governance dan bukti Run #571. Tidak mengubah source aplikasi, workflow, signing/secrets, package ID, atau kontrak OAuth/token.
+- Klasifikasi APK: **TIDAK PERLU DIPASANG** — **TIDAK ADA APK YANG PERLU DIPASANG**. Uji fisik Run #571 sudah dilaporkan selesai.
+- Audit read-only atas delapan kebutuhan produk akan dicatat terpisah setelah commit dokumentasi ini; belum ada kode produksi yang diubah.

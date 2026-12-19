@@ -2905,3 +2905,17 @@ Baseline remains unchanged pending full acceptance-unit reassessment:
 - Physical SIWC HTTP 400 reproduction and successful SIWC inference after this fix remain **BELUM DIKETAHUI** until the owner performs one install-over and login test on Samsung Galaxy J7 Prime / Android 8.1 / API 27.
 - APK classification: **WAJIB DIPASANG** once for combined Batch1 UI/localization and Batch2 SIWC physical validation. Install-over only; do not clear app data or uninstall.
 - No local Termux build/test is required. No additional workstream/backlog is created.
+
+
+---
+
+## 2026-12-20 — Governance closeout SIWC / Run #571
+
+- Repository `mafadzanharitz-max/rikkahub`, branch `armv7/mainline`; tested source `f836b41fabc25aa02a98d00fd34573347e82e4ff`.
+- Release workflow [#571 / 50519378854](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50519378854) **SUCCESS** on the same source SHA.
+- CHIEF 😎 reported physical acceptance on Samsung Galaxy J7 Prime / Android 8.1 / API 27: ChatGPT Free Codex OAuth login succeeds without HTTP 400 or workspace/plan blocking; GPT-5.6-Luna and GPT-6-Luna load; live inference reported at 77.4 tok/s. Indonesian app language, assistant-name distinction, and Indonesian prompt preview were also reported active.
+- Kelompok #1 SIWC authentication/inference kembali **CLOSED / LOCKED** berdasarkan workflow dan penerimaan fisik yang dilaporkan pemilik proyek. Kelompok #2–#5 tetap CLOSED / LOCKED. Total **5/5 CLOSED / LOCKED**.
+- R1–R8 unchanged: **95 / 75 / 75 / 80 / 75 / 80 / 80 / 75**, overall **79.38%**. Governance closeout is not a workstream-score increase.
+- Working tree tidak dapat disimpulkan dari GitHub API: **BELUM DIKETAHUI**.
+- APK classification: **TIDAK PERLU DIPASANG** — **TIDAK ADA APK YANG PERLU DIPASANG**.
+- This is a documentation-only checkpoint; no production source, OAuth/token contract, workflow, signing, secrets, or package identity was changed.
