@@ -92,6 +92,10 @@ class SearchProductionFtsInteropTest {
         assertFalse(repository.searchMessages("revised", assistantId = assistantId).isEmpty())
 
         repository.deleteConversation(revised)
+        assertEquals(olderId.toString(), repository.searchMessages("needle", assistantId = assistantId).single().conversationId)
+        assertTrue(repository.searchMessages("revised", assistantId = assistantId).isEmpty())
+
+        repository.deleteConversation(older)
         assertTrue(repository.searchMessages("needle", assistantId = assistantId).isEmpty())
         assertTrue(repository.searchMessages("revised", assistantId = assistantId).isEmpty())
     }
