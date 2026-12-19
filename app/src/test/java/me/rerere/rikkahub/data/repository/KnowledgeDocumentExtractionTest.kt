@@ -11,7 +11,7 @@ class KnowledgeDocumentExtractionTest {
         val directory = Files.createTempDirectory("knowledge-document-fixtures-").toFile()
         try {
             listOf(
-                "notes.txt" to "TXT fixture: production extraction preserves this exact phrase.",
+                "notes.txt" to "TXT fixture: Production extraction preserves this exact phrase.",
                 "notes.md" to "# Markdown fixture\n\nProduction extraction preserves this paragraph.",
             ).forEach { (name, content) ->
                 val file = File(directory, name).apply { writeText(content, Charsets.UTF_8) }
