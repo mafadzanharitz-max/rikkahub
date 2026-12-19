@@ -13,13 +13,16 @@ The sole authoritative project scope, workstream ownership, status, exclusions, 
 
 CIPHER 🔐's mandatory operating behavior is defined in [`skill.md`](skill.md); repository entry-point instructions are in [`AGENTS.md`](../../AGENTS.md). Accepted CLOSED / LOCKED work is defined in [`final-acceptance-lock.md`](final-acceptance-lock.md).
 
-## Current governance decision — 2026-12-19
+## Current governance decision — 2026-12-19 (after Run #542)
 
-The authoritative status is maintained in `ROADMAP.md`. CHIEF 😎 selected Option B: **only MCP OAuth (#3) is REOPENED**. SIWC authentication/inference, SIWC refresh/revocation, RootFS recovery, and the accepted security/integrity audit remain **CLOSED / LOCKED**.
+The current owner-accepted status is **5/5 formal audit groups CLOSED / LOCKED**, as recorded in `final-acceptance-lock.md` and reconfirmed in the Run #542 checkpoint below:
+- SIWC authentication/inference — **CLOSED / LOCKED**.
+- SIWC refresh/revocation — **CLOSED / LOCKED**.
+- MCP OAuth (#3) — **VALIDATED & CLOSED / LOCKED**.
+- RootFS recovery — **CLOSED / LOCKED**.
+- Accepted security/integrity audit — **CLOSED / LOCKED**.
 
-This reopening is governance/documentation only. It authorizes preparation of a test-plan proposal, **not execution of tests or production changes**. No production source, signing/keystore/secrets, production workflow, or device configuration may be changed before CHIEF 😎 approves the MCP OAuth test plan. The test plan itself must be presented for approval before execution.
-
-Historical entries below retain the status and decisions that applied when they were written; this current governance decision supersedes older statements that MCP OAuth remains locked.
+The earlier 2026-12-19 governance note records a temporary reopening decision at that point in time; it was superseded when Run #542 revalidated and closed MCP OAuth. No formal audit group is currently open. Run #551 concerns R7 A2A SSE/session and multi-server acceptance only; it does not modify or reopen any of the five locked groups.
 
 ## Handoff usage
 
@@ -2747,3 +2750,14 @@ Kelima kelompok audit formal sekarang tertutup. MCP OAuth ditutup kembali setela
 5. Pertahankan batas API 28 KVM vs native physical API 27; tidak meminta build/tes berat di HP Papah.
 
 Rencana ini adalah target berikut yang direkomendasikan; belum ada source change atau workflow baru yang dijalankan untuk R7.
+
+
+## 2026-12-19 — Run #551: R7 A2A SSE/session & multi-server checkpoint
+
+- Source/test HEAD `fd6a50d2e1b174db234a7e632d702b2844f4577b`; workflow [#551 / 50449944605](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50449944605) **SUCCESS**, job `build-armv7a` all 33 steps successful.
+- Diagnostics `17294736197`, 882,845 bytes, SHA-256 `937edab852fcd282be5a8ecfd04e13567b8530c595a80606131a8e0af0adfb33`; 247 XML files, 1,577 JVM tests, 0 failures/errors, 2 skipped (1,575 passed). `:app:testGithubDebugUnitTest` = 784 tests (783 passed, 1 skipped); `:oauth:testDebugUnitTest` = 19/19. API 28 KVM instrumentation = 77/77, 0 failures/errors/skips; not physical API 27.
+- Focused A2A suites: A2aClientTest 8/8; A2aSseSessionInteropTest 4/4; A2aMultiServerInteropTest 1/1; A2aToolAdapterTest 1/1 — 14/14. Tests prove ordered/correlated SSE resubscription, mismatch rejection, cancellation cleanup, and two-server same-skill collision-safe naming/dispatch using local loopback fixtures. Live external A2A interoperability remains unproven.
+- Release artifact `17294930937`, 15,344,802 bytes, SHA-256 `0070f342017c2fbb90a6adfe009f8b8e63a7eac35b719eba5a25f80c2768de20`; APK 16,244,655 bytes, SHA-256 `fd819baa6a43b359bcacb80ed08f9dcdc70b6a63ee8d5ba1860b9ed33f781244`. CI validated 13 ARMv7 ELF libraries and APK v2 signature/permanent certificate SHA-256 `e03d78eb2eaffe01a278f6d755698065bea6030d7f7ca937ec556345de1b3987`.
+- R7 five equal-weight units: 75%, 75%, 75%, 75%, 100%; R7 = **80%** (from 75%). Other scores carried forward: R1 75%, R2 75%, R3 75%, R4 75%, R5 75%, R6 80%, R8 75%. Overall = **76.25%** (from 75.63%); only R7 was remeasured.
+- All five formal audit groups remain **5/5 CLOSED / LOCKED**. APK classification: **TIDAK PERLU DIPASANG** — **TIDAK ADA APK YANG PERLU DIPASANG**. API 27 physical-device validation remains a separate boundary.
+- Next R7 acceptance gap is live MCP/A2A interoperability across actual servers/providers; do not treat local loopback fixtures as live-service evidence. Other remaining work remains exactly as listed in ROADMAP.md; this handoff adds no backlog.

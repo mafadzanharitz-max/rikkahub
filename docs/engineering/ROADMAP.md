@@ -3,10 +3,10 @@
 **Repository:** `mafadzanharitz-max/rikkahub`  
 **Branch resmi jangka panjang:** `armv7/mainline`  
 **Target:** Android minimum API 27, ARMv7 `armeabi-v7a`  
-**Audit repository:** 2026-12-15  
+**Audit repository:** 2026-12-19  
 **Source revision audit historis (2026-12-09):** `50b39c7dc87d33b3ab574dcf8ba6d48b3c5dc334`  
-**Source/test revision terbaru yang divalidasi CI Release (Build #521, 2026-12-15):** `e31cd1d5712b7ddb56b8f6088323f45a6718ef4f`  
-**HEAD branch live sebelum commit dokumentasi (2026-12-15):** `e31cd1d5712b7ddb56b8f6088323f45a6718ef4f`
+**Source/test revision terbaru yang divalidasi CI Release (Run #551, 2026-12-19):** `fd6a50d2e1b174db234a7e632d702b2844f4577b`  
+**HEAD branch live sebelum commit dokumentasi (2026-12-19):** `fd6a50d2e1b174db234a7e632d702b2844f4577b`
 
 Dokumen ini adalah satu-satunya daftar ruang lingkup RikkaHub ARMv7. **Jumlah jalur resmi selalu tepat delapan.** Tidak ada sub-jalur, child task, pecahan milestone, atau backlog teknis paralel. Temuan teknis menjadi bukti untuk status jalur induknya, bukan pekerjaan baru yang ditambahkan ke daftar.
 
@@ -142,7 +142,7 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 
 **Koreksi audit:** tes `McpToolSchemaTest` membuktikan tool remote yang baru ditemukan dibuat nonaktif dan memerlukan approval. Catatan lama yang menyebut default aktif tanpa approval sudah tidak berlaku.
 
-**Belum diterima pada R7:** live MCP/A2A interoperability lintas server/provider, SSE/session interoperability, serta validasi integrasi multi-server yang lebih luas masih terbuka. MCP OAuth tidak termasuk backlog aktif dan tidak boleh dibuka kembali tanpa regresi material, bukti baru, atau keputusan CHIEF 😎.
+**Batas acceptance R7 yang masih terbuka:** Run #551 membuktikan SSE resubscription/session behavior dan multi-server collision-safe dispatch melalui deterministic loopback fixtures. Live MCP/A2A interoperability lintas server/provider dan validasi terhadap layanan eksternal nyata tetap belum dibuktikan. MCP OAuth tidak termasuk backlog aktif dan tidak boleh dibuka kembali tanpa regresi material, bukti baru, atau keputusan CHIEF 😎.
 
 ### R8 — Workflow Engine
 
@@ -217,8 +217,8 @@ Build baru tidak otomatis wajib dipasang. Jika wajib, laporan harus menyebut bui
 | R7 | MCP schema, transport, session lifecycle, endpoint policy | 75% | Implementasi dan regression suites tersedia; kelompok MCP OAuth (#3) divalidasi terpisah dan dikunci kembali melalui Run #542; skor R7 tidak berubah. |
 | R7 | MCP tool discovery, schema handling, trust/approval | 75% | McpToolSchemaTest membuktikan remote tools default nonaktif dan memerlukan approval; McpToolNamingTest dan AgentLoop legacy-alias regression membuktikan nama baru collision-safe serta nama tersimpan lama tetap dapat dicari. #515/#518 suites lulus. |
 | R7 | MCP authorization/policy selain kelompok OAuth yang terkunci | 50% | Endpoint/network policy tersedia; tidak membuka ulang MCP OAuth. |
-| R7 | A2A protocol presence/implementation | 75% | A2aClientTest 6/6 dan A2aToolAdapterTest 1/1 lulus pada #518; Agent Card, JSON-RPC task/result, timeout/cancellation, adapter output, dan deterministic tool naming teruji. SSE streaming/session interoperability dan acceptance lintas-agent belum terbukti. |
-| R7 | Collision resolution untuk nama tool lintas-server | 75% | Nama tool mengandung UUID server penuh dan hash remote-name deterministik; collision/dispatch/legacy alias tests lulus pada #515/#518. Integrasi runtime multi-server terhadap seluruh provider model belum dibuktikan end-to-end. |
+| R7 | A2A protocol presence/implementation | 75% | A2aClientTest 8/8, A2aSseSessionInteropTest 4/4, dan A2aToolAdapterTest 1/1 lulus pada #551; Agent Card, JSON-RPC correlation, `message/stream`, `tasks/resubscribe`, ordered task events, cancellation/response cleanup teruji melalui loopback fixture. Live external cross-agent interoperability tetap belum dibuktikan. |
+| R7 | Collision resolution untuk nama tool lintas-server | 100% | `A2aMultiServerInteropTest.sameSkillOnTwoAgentsGetsDistinctNamesAndCorrectDispatch` lulus 1/1 pada #551: dua Agent Card dengan skill ID sama menghasilkan nama stabil yang berbeda dan pemanggilan masing-masing diarahkan ke server pemilik yang benar. Unit collision-safe naming/dispatch terpenuhi; integrasi live ke seluruh provider/model tetap berada di batas acceptance R7 yang lebih luas. |
 | R8 | Goal decomposition | 25% | Kontrak dan acceptance telah disetujui; implementasi perencana belum tersedia. |
 | R8 | Step orchestration | 25% | Batas Orchestrator terpisah dari AgentLoop telah dirancang; eksekusi workflow belum tersedia. |
 | R8 | Input/output contract | 25% | Persistensi record dasar tersedia; validasi kontrak langkah belum diimplementasikan. |
@@ -960,3 +960,50 @@ Indeks akhir adalah rata-rata sederhana delapan jalur: `(75 + 75 + 75 + 75 + 75 
 - Hasil ini adalah penerimaan kelompok audit MCP OAuth, bukan penutupan workstream R7. Skor R1–R8 dan indeks keseluruhan **75.63%** tetap dibawa dari baseline terakhir; tidak ada kenaikan skor karena batch ini test-only dan tidak mengubah unit acceptance workstream.
 - APK classification: **TIDAK PERLU DIPASANG** — **TIDAK ADA APK YANG PERLU DIPASANG**. Run menghasilkan Release artifact, tetapi tidak ada kebutuhan teknis instalasi untuk rekonsiliasi test-only ini.
 - Target terbuka berikutnya berada pada acceptance R7, bukan kelompok audit formal: audit dan uji integrasi A2A SSE/session interoperability serta interoperabilitas multi-server. Kelompok audit terkunci tidak disentuh. Rencana eksekusi: (1) audit source dan callsite A2A/SSE/session/cancellation pada HEAD terbaru; (2) petakan kontrak protokol dan gap terhadap acceptance R7; (3) tambah deterministic loopback/mock-server tests untuk event ordering, reconnect/cancellation, response/task correlation, dan multi-server tool naming; (4) jalankan satu CI batch dan audit XML/log/artifact; (5) naikkan skor hanya jika unit acceptance terkait memenuhi ambang bukti. Tidak ada live external credential atau perangkat Papah yang diperlukan untuk batch awal; physical/API 27 acceptance tetap terpisah.
+
+
+## 2026-12-19 — Run #551: R7 A2A SSE/session & multi-server acceptance
+
+**Repository dan workflow**
+- Repository: `mafadzanharitz-max/rikkahub`; branch resmi `armv7/mainline`.
+- Source/test HEAD: `fd6a50d2e1b174db234a7e632d702b2844f4577b`. Run [#551 / 50449944605](https://github.com/mafadzanharitz-max/rikkahub/actions/runs/50449944605) selesai **SUCCESS**; job `build-armv7a` seluruh 33 langkah selesai sukses.
+- Diagnostics artifact `17294736197`, 882,845 bytes, SHA-256 `937edab852fcd282be5a8ecfd04e13567b8530c595a80606131a8e0af0adfb33`; ZIP diperiksa: 247 XML files, **1,577 JVM tests, 0 failures, 0 errors, 2 skipped** (1,575 passed, 2 skipped). Perincian task: `:app:testGithubDebugUnitTest` 784 tests (783 passed, 1 skipped); `:oauth:testDebugUnitTest` 19/19 passed. Angka 1,577 adalah agregat seluruh modul/task JVM pada workflow, bukan jumlah test milik modul `:app` saja.
+- Fokus A2A pada XML: `A2aClientTest` 8/8; `A2aSseSessionInteropTest` 4/4; `A2aMultiServerInteropTest` 1/1; `A2aToolAdapterTest` 1/1. Total suite A2A terfokus **14/14**, tanpa failure/error/skip. `McpToolNamingTest` juga 2/2.
+- `:app:connectedGithubDebugAndroidTest`: **77/77 passed**, 0 failures/errors/skips pada emulator API 28 KVM x86 dengan ARMv7 translation. Ini bukan native ARMv7 fisik dan bukan perangkat Android 8.1/API 27; acceptance fisik API 27 tetap terpisah.
+
+**A2A SSE/session evidence**
+- `resubscribeReconnectsAfterStreamEndsAndPreservesOrderedCorrelatedEvents`: server loopback menerima `message/stream`, kemudian `tasks/resubscribe` dengan task ID yang benar; event working/completed diterima berurutan.
+- `resubscribeRejectsEventsForAnotherTask` dan `resubscribeRejectsMismatchedJsonRpcResponseId`: mismatch task maupun JSON-RPC response ID ditolak fail-closed.
+- `cancellingResubscriptionClosesActiveSseConnection`: cancellation menutup response body/connection; raw `ServerSocket` fixture memakai request JSON-RPC ID aktual dan menjalankan client pada `Dispatchers.IO`.
+- Semua empat tes di atas lulus pada Run #551. Fixture bersifat deterministic loopback/local, bukan live external A2A provider.
+
+**Multi-server collision-safe dispatch**
+- `A2aMultiServerInteropTest.sameSkillOnTwoAgentsGetsDistinctNamesAndCorrectDispatch` lulus 1/1.
+- Dua Agent Card berbeda yang mengiklankan skill ID sama menghasilkan tool name yang berbeda dan stabil; eksekusi tool pertama mencapai endpoint/server pertama, tool kedua mencapai endpoint/server kedua, dengan output yang sesuai.
+- Unit collision resolution untuk nama tool lintas-server dinaikkan dari **75% ke 100%** karena acceptance unit spesifik ini sekarang memiliki bukti integrasi dan dispatch otomatis yang lengkap. Ini tidak berarti live interoperability lintas semua provider/model telah diterima.
+
+**R7 remeasurement — lima unit berbobot sama**
+1. MCP schema, transport, session lifecycle, endpoint policy: **75%** (dibawa; Run #551 bukan perubahan baru pada unit ini).
+2. MCP tool discovery, schema handling, trust/approval: **75%** (dibawa).
+3. MCP authorization/policy selain kelompok OAuth terkunci: **75%** (dibawa dari #535).
+4. A2A protocol presence/implementation: **75%** — SSE resubscribe, ordered events, correlation dan cancellation terintegrasi serta lulus pada loopback fixture; tetap 75% karena live external cross-agent/provider interoperability belum dibuktikan.
+5. Collision resolution untuk nama tool lintas-server: **100%** — dua server dengan skill ID sama menghasilkan nama berbeda dan dispatch ke pemilik yang benar, diuji 1/1 pada #551.
+
+- R7 = `(75 + 75 + 75 + 75 + 100) / 5 = 80%`, naik dari **75%** (+5 percentage points).
+- Skor carried-forward lainnya: R1 **75%** | R2 **75%** | R3 **75%** | R4 **75%** | R5 **75%** | R6 **80%** | R8 **75%**.
+- Indeks keseluruhan = `(75 + 75 + 75 + 75 + 75 + 80 + 80 + 75) / 8 = 76.25%`, naik dari **75.63%** (nilai tak dibulatkan sebelumnya 75.625%; kenaikan tepat 0.625 pp). R1/R2/R3/R4/R5/R6/R8 adalah carried-forward, bukan audit ulang.
+- R7 tetap **IN PROGRESS**, bukan DONE/CLOSED. Batas tersisa: live MCP/A2A interoperability lintas server/provider, termasuk validasi terhadap layanan eksternal nyata. Tidak ada scope atau workstream baru.
+
+**Release artifact dan integritas**
+- Release artifact `17294930937`, nama `RikkaHub-3.3.0-ARMv7a-release`, ukuran arsip 15,344,802 bytes, SHA-256 `0070f342017c2fbb90a6adfe009f8b8e63a7eac35b719eba5a25f80c2768de20`.
+- APK di dalam arsip: 16,244,655 bytes, SHA-256 `fd819baa6a43b359bcacb80ed08f9dcdc70b6a63ee8d5ba1860b9ed33f781244`.
+- CI log memverifikasi **13 native libraries**: ELF32, little-endian, EM_ARM, Tag_CPU_arch=10 (ARMv7); ET_DYN kecuali `libproot_loader.so` yang ET_EXEC. Seluruh 13 library berada di `lib/armeabi-v7a/`.
+- Release APK creation, optimized APK validation, APK Signature Scheme v2 dan permanent release certificate check berhasil. Certificate SHA-256: `e03d78eb2eaffe01a278f6d755698065bea6030d7f7ca937ec556345de1b3987`. Artifact tersedia; verifikasi ini tidak membuktikan pemasangan/runtime fisik API 27.
+
+**Lima kelompok audit formal dan APK**
+- Kelima kelompok tetap **5/5 CLOSED / LOCKED**: SIWC authentication/inference; SIWC refresh/revocation; MCP OAuth; RootFS recovery; security/integrity audit. Run #551 hanya menguji acceptance R7 A2A; tidak mengubah atau membuka kelompok audit mana pun.
+- Klasifikasi APK: **TIDAK PERLU DIPASANG** untuk validasi otomatis A2A dan rekonsiliasi dokumentasi ini. **TIDAK ADA APK YANG PERLU DIPASANG.** Tidak ada permintaan build/compile/tes berat/Termux atau tindakan pada HP Papah.
+
+**Target prioritas berikutnya dalam scope ROADMAP**
+- R7 tetap memiliki gap live MCP/A2A interoperability lintas server/provider; ini adalah target terdekat bila pekerjaan dilanjutkan pada R7. Gunakan endpoint/credential eksternal hanya dengan otorisasi dan fixture/data aman; jangan menyamakan loopback dengan live interoperability.
+- Acceptance workstream lain tetap sebagaimana ROADMAP: R1 native runtime dan install-over/data preservation source terbaru pada perangkat API 27; R2 cakupan migrasi/backup/restore lebih luas; R3 parser file fisik dan embedding provider live; R4 production FTS dan callback/provenance UI; R5 Phone Use runtime pada perangkat/API yang didukung; R6 live provider dan embedding usage/direct callsites; R8 live integration lintas R3–R7 dan penerimaan fisik API 27. Tidak ada prioritas baru yang ditambahkan di luar delapan workstream resmi.
