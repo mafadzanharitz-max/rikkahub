@@ -86,6 +86,9 @@ import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.hooks.rememberColorMode
 import me.rerere.rikkahub.ui.theme.ColorMode
 import me.rerere.rikkahub.ui.theme.CustomColors
+import me.rerere.rikkahub.utils.AppLanguage
+import me.rerere.rikkahub.utils.AppLocale
+import me.rerere.rikkahub.utils.getActivity
 import me.rerere.rikkahub.utils.joinQQGroup
 import me.rerere.rikkahub.utils.openUrl
 import me.rerere.rikkahub.utils.plus
@@ -174,6 +177,8 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
 
             item("generalSettings") {
                 var colorMode by rememberColorMode()
+                val context = LocalContext.current
+                var appLanguage by remember { mutableStateOf(AppLocale.get(context)) }
                 val containerColor = MaterialTheme.colorScheme.primaryContainer
                 val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 CardGroup(
@@ -208,6 +213,30 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
                                 selected = selected,
                                 icon = mode.icon(),
                             )
+                        }
+                    }
+                    formItem {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(stringResource(R.string.setting_page_app_language), style = MaterialTheme.typography.titleSmallEmphasized)
+                            Text(stringResource(R.string.setting_page_app_language_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            ConnectedChoiceButtons(
+                                options = AppLanguage.entries,
+                                selected = appLanguage,
+                                onSelect = { selected ->
+                                    AppLocale.set(context, selected)
+                                    appLanguage = selected
+                                    context.getActivity()?.recreate()
+                                },
+                            ) { language, selected ->
+                                ConnectedChoiceLabel(
+                                    text = when (language) {
+                                        AppLanguage.SYSTEM -> stringResource(R.string.setting_page_app_language_system)
+                                        AppLanguage.INDONESIAN -> stringResource(R.string.setting_page_app_language_indonesian)
+                                        AppLanguage.ENGLISH -> stringResource(R.string.setting_page_app_language_english)
+                                    },
+                                    selected = selected,
+                                )
+                            }
                         }
                     }
                     item(

@@ -19,6 +19,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Lorebook
 import org.junit.After
 import org.junit.Before
@@ -245,6 +246,22 @@ class SettingsStoreTest {
 
         assertEquals("kept", reopened().titlePrompt)
     }
+
+    @Test
+    fun `deleted built in assistants stay deleted after normalization`() {
+        val customAssistant = Assistant(name = "Custom")
+        val normalized = Settings(assistants = listOf(customAssistant)).normalized()
+
+        assertEquals(listOf(customAssistant.id), normalized.assistants.map { it.id })
+    }
+
+    @Test
+    fun `empty assistant settings keep one fallback assistant`() {
+        val normalized = Settings(assistants = emptyList()).normalized()
+
+        assertEquals(listOf(DEFAULT_ASSISTANT_ID), normalized.assistants.map { it.id })
+    }
+
 }
 
 private class OpenedStore(file: File, loadGate: CompletableDeferred<Unit>?) {

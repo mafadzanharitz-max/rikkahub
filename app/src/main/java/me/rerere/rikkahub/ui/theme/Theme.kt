@@ -16,6 +16,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -66,14 +67,16 @@ fun RikkahubTheme(
         }
     }
     val colorSchemeConverted = remember(darkTheme, amoledDarkMode, colorScheme) {
-        if (darkTheme && amoledDarkMode) {
-            colorScheme.copy(
-                background = AMOLED_DARK_BACKGROUND,
-                surface = AMOLED_DARK_BACKGROUND,
-            )
-        } else {
-            colorScheme
-        }
+        val baseSurface = if (darkTheme && amoledDarkMode) AMOLED_DARK_BACKGROUND else colorScheme.surface
+        colorScheme.copy(
+            background = if (darkTheme && amoledDarkMode) AMOLED_DARK_BACKGROUND else colorScheme.background,
+            surface = baseSurface,
+            surfaceContainerLowest = lerp(baseSurface, colorScheme.primary, 0.015f),
+            surfaceContainerLow = lerp(baseSurface, colorScheme.primary, 0.035f),
+            surfaceContainer = lerp(baseSurface, colorScheme.primary, 0.055f),
+            surfaceContainerHigh = lerp(baseSurface, colorScheme.primary, 0.08f),
+            surfaceContainerHighest = lerp(baseSurface, colorScheme.primary, 0.11f),
+        )
     }
     val extendColors = if (darkTheme) ExtendDarkColors else ExtendLightColors
 

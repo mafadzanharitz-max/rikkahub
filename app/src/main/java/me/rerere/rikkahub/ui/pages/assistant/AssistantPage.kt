@@ -64,6 +64,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.datastore.DEFAULT_ASSISTANTS_IDS
+import me.rerere.rikkahub.data.datastore.DEFAULT_ASSISTANT_ID
+import me.rerere.rikkahub.data.datastore.SECONDARY_DEFAULT_ASSISTANT_ID
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.MemoryFile
@@ -129,7 +131,7 @@ fun AssistantPage(vm: AssistantVM = koinViewModel()) {
                 actions = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (DEFAULT_ASSISTANTS_IDS.any { id -> settings.assistants.none { it.id == id } }) {
-                            TextButton(onClick = vm::restoreMissingDefaultAssistants) { Text("Restore default") }
+                            TextButton(onClick = vm::restoreMissingDefaultAssistants) { Text(stringResource(R.string.assistant_page_restore_defaults)) }
                         }
                         IconButton(
                         onClick = {
@@ -430,6 +432,11 @@ private fun AssistantItem(
     onDelete: () -> Unit,
     onReset: () -> Unit,
 ) {
+    val displayName = when (assistant.id) {
+        DEFAULT_ASSISTANT_ID -> stringResource(R.string.assistant_page_default_assistant)
+        SECONDARY_DEFAULT_ASSISTANT_ID -> stringResource(R.string.assistant_page_secondary_default_assistant)
+        else -> assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }
+    }
     Card(
         modifier = modifier.fillMaxWidth(),
         onClick = onEdit,
@@ -446,7 +453,7 @@ private fun AssistantItem(
             verticalAlignment = Alignment.CenterVertically
         ) {
             UIAvatar(
-                name = assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) },
+                name = displayName,
                 value = assistant.avatar,
                 modifier = Modifier
                     .size(48.dp)
@@ -459,7 +466,7 @@ private fun AssistantItem(
             ) {
 
                 Text(
-                    text = assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) },
+                    text = displayName,
                     style = MaterialTheme.typography.titleMediumEmphasized,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -504,7 +511,7 @@ private fun AssistantItem(
             ItemActionMenu(
                 actions = listOfNotNull(
                     if (assistant.id in DEFAULT_ASSISTANTS_IDS) ItemAction(
-                        text = "Reset default",
+                        text = stringResource(R.string.assistant_page_reset_default),
                         icon = HugeIcons.RefreshCw,
                         onClick = onReset,
                     ) else null,
@@ -517,7 +524,7 @@ private fun AssistantItem(
                         text = stringResource(R.string.assistant_page_delete),
                         icon = HugeIcons.Delete01,
                         destructive = true,
-                        enabled = assistant.id !in DEFAULT_ASSISTANTS_IDS,
+                        enabled = settings.assistants.size > 1,
                         onClick = onDelete,
                     ),
                 )
