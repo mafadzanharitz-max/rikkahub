@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.TimeoutCancellationException
@@ -194,12 +195,18 @@ class A2aClient(
             val call = callFactory.newCall(request)
             call.timeout().timeout(timeoutMillis, TimeUnit.MILLISECONDS)
             val readerJob = AtomicReference<Job?>()
+            val activeResponse = AtomicReference<Response?>()
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
                     close(A2aProtocolException("A2A streaming request failed"))
                 }
 
                 override fun onResponse(call: Call, response: Response) {
+                    activeResponse.set(response)
+                    if (!this@callbackFlow.isActive) {
+                        activeResponse.getAndSet(null)?.close()
+                        return
+                    }
                     readerJob.set(launch(Dispatchers.IO) {
                         try {
                             response.use {
@@ -236,12 +243,15 @@ class A2aClient(
                             close(e)
                         } catch (_: Exception) {
                             close(A2aProtocolException("A2A streaming request failed"))
+                        } finally {
+                            activeResponse.compareAndSet(response, null)
                         }
                     })
                 }
             })
             awaitClose {
                 call.cancel()
+                activeResponse.getAndSet(null)?.close()
                 readerJob.get()?.cancel()
             }
         }

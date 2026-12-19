@@ -146,7 +146,9 @@ class A2aSseSessionInteropTest {
         val eventSent = CountDownLatch(1)
         val eventReceived = CountDownLatch(1)
         val responseBodyClosed = CountDownLatch(1)
+        val serverHandlerThread = AtomicReference<Thread?>()
         val server = startA2aLoopbackServer { exchange ->
+            serverHandlerThread.set(Thread.currentThread())
             val rpc = readRpcRequest(exchange)
             val rpcId = rpc.getValue("id").jsonPrimitive.content
             exchange.responseHeaders.set("Content-Type", "text/event-stream")
@@ -157,7 +159,11 @@ class A2aSseSessionInteropTest {
                     writer.write("\n\n")
                     writer.flush()
                     eventSent.countDown()
-                    CountDownLatch(1).await(5, TimeUnit.SECONDS)
+                    try {
+                        CountDownLatch(1).await(5, TimeUnit.SECONDS)
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    }
                 }
             } finally {
                 exchange.close()
@@ -200,6 +206,7 @@ class A2aSseSessionInteropTest {
                 responseBodyClosed.await(3, TimeUnit.SECONDS),
             )
         } finally {
+            serverHandlerThread.get()?.interrupt()
             server.stop(0)
         }
     }
