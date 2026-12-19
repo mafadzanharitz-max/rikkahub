@@ -1,5 +1,7 @@
 package me.rerere.rikkahub.utils
 
+import android.app.Application
+
 import me.rerere.rikkahub.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -10,7 +12,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [27])
+@Config(sdk = [27], application = Application::class)
 class AppLocaleTest {
     @Test
     fun `Indonesian selection persists synchronously and loads translated screen resources`(): Unit {

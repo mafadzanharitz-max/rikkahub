@@ -106,9 +106,6 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
-            // Keep the forked test worker separate from the Gradle daemon heap. The
-            // app's Robolectric suite is large and must retain headroom through teardown.
-            it.maxHeapSize = "2048m"
             // Robolectric fetches instrumented Android SDK jars at test runtime,
             // outside Gradle's repository resolution and Maven mirror routing.
             it.systemProperty(
