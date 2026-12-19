@@ -12,12 +12,6 @@ import java.io.File;
 import java.io.FileNotFoundException;
 
 public final class KnowledgeSafTestDocumentProvider extends ContentProvider {
-    private static volatile String fixtureFilePath;
-
-    public static void setFixtureFilePath(String path) {
-        fixtureFilePath = path;
-    }
-
     @Override
     public boolean onCreate() {
         return true;
@@ -31,7 +25,7 @@ public final class KnowledgeSafTestDocumentProvider extends ContentProvider {
             String[] selectionArgs,
             String sortOrder
     ) {
-        File file = fixtureFile();
+        File file = fixtureFile(uri);
         String[] columns = projection == null
                 ? new String[] { OpenableColumns.DISPLAY_NAME }
                 : projection;
@@ -53,7 +47,7 @@ public final class KnowledgeSafTestDocumentProvider extends ContentProvider {
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-        return ParcelFileDescriptor.open(fixtureFile(), ParcelFileDescriptor.MODE_READ_ONLY);
+        return ParcelFileDescriptor.open(fixtureFile(uri), ParcelFileDescriptor.MODE_READ_ONLY);
     }
 
     @Override
@@ -71,11 +65,15 @@ public final class KnowledgeSafTestDocumentProvider extends ContentProvider {
         return 0;
     }
 
-    private static File fixtureFile() {
-        String path = fixtureFilePath;
+    private static File fixtureFile(Uri uri) {
+        String path = uri.getQueryParameter("fixture");
         if (path == null) {
-            throw new IllegalStateException("SAF fixture file path was not configured");
+            throw new IllegalStateException("SAF fixture path query parameter was not provided");
         }
-        return new File(path);
+        File file = new File(path);
+        if (!file.isFile()) {
+            throw new IllegalStateException("SAF fixture file does not exist: " + path);
+        }
+        return file;
     }
 }

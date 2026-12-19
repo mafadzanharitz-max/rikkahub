@@ -27,8 +27,11 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class KnowledgeSafIngestionE2ETest {
+    private val instrumentationContext = InstrumentationRegistry.getInstrumentation().context
     private val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
     private lateinit var root: File
+    private lateinit var providerDirectory: File
+    private lateinit var providerFile: File
     private lateinit var context: Context
     private lateinit var database: AppDatabase
     private lateinit var appScope: AppScope
@@ -38,12 +41,14 @@ class KnowledgeSafIngestionE2ETest {
     @Before
     fun setUp() {
         root = Files.createTempDirectory(baseContext.cacheDir.toPath(), "knowledge-saf-").toFile()
-        val providerFile = File(root, "provider/saf-source.txt").apply {
-            parentFile!!.mkdirs()
+        providerDirectory = Files.createTempDirectory(
+            instrumentationContext.cacheDir.toPath(),
+            "knowledge-saf-provider-",
+        ).toFile()
+        providerFile = File(providerDirectory, "saf-source.txt").apply {
             writeText("SAFNEEDLE is preserved from the selected document URI. " + "retrieval context ".repeat(100))
         }
-        KnowledgeSafTestDocumentProvider.setFixtureFilePath(providerFile.absolutePath)
-        val resolver = InstrumentationRegistry.getInstrumentation().context.contentResolver
+        val resolver = instrumentationContext.contentResolver
         context = object : ContextWrapper(baseContext) {
             override fun getFilesDir(): File = File(root, "files").apply { mkdirs() }
             override fun getCacheDir(): File = File(root, "cache").apply { mkdirs() }
@@ -74,11 +79,15 @@ class KnowledgeSafIngestionE2ETest {
         if (::appScope.isInitialized) appScope.cancel()
         if (::database.isInitialized) database.close()
         if (::root.isInitialized) root.deleteRecursively()
+        if (::providerDirectory.isInitialized) providerDirectory.deleteRecursively()
     }
 
     @Test
     fun safUriFlowsThroughManagedFileExtractionChunkingHybridIndexAndRetrieval(): Unit = runBlocking {
         val uri = Uri.parse("content://$DOCUMENT_AUTHORITY/document/1")
+            .buildUpon()
+            .appendQueryParameter("fixture", providerFile.absolutePath)
+            .build()
         val managed = filesManager.saveManagedFromUri(
             folder = FileFolders.UPLOAD,
             uri = uri,
