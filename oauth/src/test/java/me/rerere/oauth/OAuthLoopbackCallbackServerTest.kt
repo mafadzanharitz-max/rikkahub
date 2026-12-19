@@ -4,9 +4,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -17,7 +17,7 @@ class OAuthLoopbackCallbackServerTest {
     private val httpClient = OkHttpClient()
 
     @Test
-    fun `callback is delivered only to matching state`() = runBlocking {
+    fun `callback is delivered only to matching state`(): Unit = runBlocking {
         val server = OAuthLoopbackCallbackServer()
         val session = server.openSession("expected-state")
         try {

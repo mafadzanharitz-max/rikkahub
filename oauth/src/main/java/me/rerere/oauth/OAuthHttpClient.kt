@@ -182,6 +182,8 @@ class OAuthHttpClient(
         val redirectUri: String,
         val resources: List<String> = emptyList(),
         val additionalParameters: Map<String, String> = emptyMap(),
+        /** Only SIWC opts in; shared MCP OAuth exchanges keep the body-free error contract. */
+        val includeSafeErrorDetails: Boolean = false,
     )
 
     data class RefreshTokenRequest(
@@ -263,7 +265,7 @@ class OAuthHttpClient(
                 request.additionalParameters.forEach { (name, value) -> add(name, value) }
             }
             .build()
-        postToken(request.tokenEndpoint, form, exposeOAuthError = true)
+        postToken(request.tokenEndpoint, form, exposeOAuthError = request.includeSafeErrorDetails)
     }
 
     suspend fun refreshToken(request: RefreshTokenRequest): TokenResponse =
@@ -384,12 +386,16 @@ class OAuthHttpClient(
                 // existing body-free error contract.
                 if (exposeOAuthError) {
                     val fields = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
-                    val error = fields?.get("error")?.jsonPrimitive?.contentOrNull
-                        ?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,64}")) }
+                    val rawError = runCatching {
+                        fields?.get("error")?.jsonPrimitive?.contentOrNull
+                    }.getOrNull()
+                    val error = rawError
+                        ?.takeIf { it.matches(Regex("[a-z][a-z0-9]*_[a-z0-9_]{1,46}")) }
                         ?: "oauth_error"
-                    val description = sanitizeOAuthErrorDescription(
+                    val rawDescription = runCatching {
                         fields?.get("error_description")?.jsonPrimitive?.contentOrNull
-                    )
+                    }.getOrNull()
+                    val description = sanitizeOAuthErrorDescription(rawDescription)
                     throw OAuthTokenExchangeException(response.code, error, description)
                 }
                 // OAuth error bodies are untrusted and may echo authorization codes,
@@ -410,6 +416,8 @@ class OAuthHttpClient(
             Regex("""(?i)\b(?:access|refresh|id)[_ -]?token\b\s*[:=]"""),
             Regex("""(?i)\b(?:authorization[_ -]?)?code(?:[_ -]?verifier)?\b\s*[:=]"""),
             Regex("""(?i)\bverifier\b\s*[:=]"""),
+            Regex("""(?i)\btoken\b\s*[:=]"""),
+            Regex("""(?i)\bbearer\s+\S+"""),
             Regex("""\b[A-Za-z0-9_-]{32,}\b"""),
         )
         if (sensitivePatterns.any { it.containsMatchIn(candidate) }) return null

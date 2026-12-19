@@ -28,6 +28,8 @@ class ChatGPTAuthTest {
         assertTrue(url.contains("agent_name_hint=RikkaHub%20ARMv7"))
         assertTrue(url.contains("ext_agent_host_id=urn%3Auuid%3A"))
         assertTrue(url.contains("nonce=nonce"))
+        assertTrue(url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fauth%2Fcallback"))
+        assertTrue(url.contains("resource=https%3A%2F%2Fapi.openai.com%2Fv1"))
         assertTrue(url.contains("chatgpt.tokens.use.direct"))
         assertFalse(url.contains("codex_cli"))
     }

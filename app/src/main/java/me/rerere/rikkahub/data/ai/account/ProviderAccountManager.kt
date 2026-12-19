@@ -417,6 +417,7 @@ class ProviderAccountManager(
                     codeVerifier = pkce.verifier,
                     redirectUri = session.redirectUri,
                     resources = listOf(ChatGPTAuth.RESOURCE),
+                    includeSafeErrorDetails = true,
                 )
             )
             val idToken = token.idToken ?: error("SIWC token response did not include an ID token")
