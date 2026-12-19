@@ -23,6 +23,7 @@ import me.rerere.ai.provider.ProviderSetting
 import me.rerere.common.http.await
 import me.rerere.oauth.CustomTabsOAuthAuthorizationLauncher
 import me.rerere.oauth.OAuthHttpClient
+import me.rerere.oauth.OAuthTokenExchangeException
 import me.rerere.oauth.OAuthLoopbackCallbackServer
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.datastore.SettingsStore
@@ -327,6 +328,27 @@ class ProviderAccountManager(
         attempt: Long,
         context: Context,
     ): OAuthCredential = withContext(Dispatchers.IO) {
+        try {
+            loginChatGPTAttempt(provider, attempt, context)
+        } catch (error: OAuthTokenExchangeException) {
+            if (!ChatGPTAuth.shouldRetryAuthorizationCodeExchange(error.oauthError, alreadyRetried = false)) {
+                throw error
+            }
+            // The first attempt persists the issued client ID before exchanging its one-time code.
+            // Reload it and start a fresh browser authorization; never retry the same code/verifier.
+            val registeredProvider = settingsStore.settingsFlow.value.providers
+                .filterIsInstance<ProviderSetting.ChatGPT>()
+                .firstOrNull { it.id == provider.id }
+                ?: throw error
+            loginChatGPTAttempt(registeredProvider, attempt, context)
+        }
+    }
+
+    private suspend fun loginChatGPTAttempt(
+        provider: ProviderSetting.ChatGPT,
+        attempt: Long,
+        context: Context,
+    ): OAuthCredential {
         val previous = provider.credential
         val registration = provider.registration ?: previous?.oauthClientId?.let { clientId ->
             ChatGPTRegistration(

@@ -42,6 +42,10 @@ internal object ChatGPTAuth {
     const val REQUIRED_SCOPE = "chatgpt.tokens.use.direct"
     const val SCOPES = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"
 
+    /** SIWC requires discarding a one-time invalid_grant code and reauthorizing once with the same issued client ID. */
+    internal fun shouldRetryAuthorizationCodeExchange(error: String?, alreadyRetried: Boolean): Boolean =
+        error == "invalid_grant" && !alreadyRetried
+
     data class VerifiedIdentity(val subject: String, val email: String?, val idToken: String)
 
     private val hostIdLock = Any()

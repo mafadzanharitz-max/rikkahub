@@ -247,4 +247,14 @@ class ChatGPTAuthTest {
         }
     }
 
+
+    @Test
+    fun `only invalid grant is retried once with the issued registration retained`() {
+        assertTrue(ChatGPTAuth.shouldRetryAuthorizationCodeExchange("invalid_grant", alreadyRetried = false))
+        assertFalse(ChatGPTAuth.shouldRetryAuthorizationCodeExchange("invalid_grant", alreadyRetried = true))
+        assertFalse(ChatGPTAuth.shouldRetryAuthorizationCodeExchange("invalid_client", alreadyRetried = false))
+        assertFalse(ChatGPTAuth.shouldRetryAuthorizationCodeExchange("invalid_request", alreadyRetried = false))
+    }
+
+
 }
