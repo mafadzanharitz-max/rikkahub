@@ -46,7 +46,7 @@ class McpOAuthDiscoveryClientTest {
     }
 
     @Test
-    fun protectedResourceMetadataRejectsResourceIdentifierMismatch() = runBlocking {
+    fun protectedResourceMetadataRejectsResourceIdentifierMismatch(): Unit = runBlocking {
         val (discovery, _) = client { url ->
             if (url == resource) 404 to "" else 200 to
                 """{"resource":"http://localhost:43127/other","authorization_servers":["$issuer"]}"""
@@ -57,7 +57,7 @@ class McpOAuthDiscoveryClientTest {
     }
 
     @Test
-    fun authorizationMetadataRejectsIssuerMismatch() = runBlocking {
+    fun authorizationMetadataRejectsIssuerMismatch(): Unit = runBlocking {
         val (discovery, _) = client {
             200 to """{"issuer":"http://localhost:43127/attacker","authorization_endpoint":"$issuer/authorize","token_endpoint":"$issuer/token"}"""
         }

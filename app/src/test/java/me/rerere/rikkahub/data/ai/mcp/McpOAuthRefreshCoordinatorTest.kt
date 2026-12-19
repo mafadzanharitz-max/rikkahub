@@ -30,6 +30,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.file.Files
 import java.util.Base64
@@ -38,6 +41,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.uuid.Uuid
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class McpOAuthRefreshCoordinatorTest {
     @Before
     fun useJvmTestCipher() {
