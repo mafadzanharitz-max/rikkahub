@@ -147,6 +147,38 @@ private val KNOWLEDGE_SUPPORTED_EXTENSIONS = setOf(
     "toml", "properties",
 )
 
+
+private val KNOWLEDGE_TEXT_EXTENSIONS = KNOWLEDGE_SUPPORTED_EXTENSIONS - setOf("pdf", "docx", "pptx", "epub")
+private const val MAX_KNOWLEDGE_TEXT_FILE_BYTES = 2L * 1024 * 1024
+
+internal fun extractKnowledgeText(file: File, extension: String): String {
+    val extracted = when (extension) {
+        "pdf" -> PdfParser.parserPdf(file)
+        "docx" -> DocxParser.parse(file)
+        "pptx" -> PptxParser.parse(file)
+        "epub" -> EpubParser.parse(file)
+        in KNOWLEDGE_TEXT_EXTENSIONS -> {
+            require(file.length() <= MAX_KNOWLEDGE_TEXT_FILE_BYTES) { "Text document exceeds the 2 MiB extraction limit" }
+            file.readText(Charsets.UTF_8)
+        }
+        else -> error("Unsupported knowledge document type: .$extension")
+    }
+    require('\u0000' !in extracted) { "The file does not contain valid UTF-8 text" }
+    val cleaned = extracted.lineSequence()
+        .filterNot { it.contains("[Failed to extract text from this page:") }
+        .joinToString("\n")
+        .replace(Regex("(?m)^---Page \\d+:\\s*$"), "")
+        .replace(Regex("(?m)^## Slide \\d+\\s*$"), "")
+        .trim()
+    require(cleaned.isNotBlank()) { "No readable text was found in the document" }
+    val errorPrefixes = listOf("Error parsing", "Unable to find ", "Unable to read ", "No slides found ", "No readable content found ")
+    require(errorPrefixes.none { cleaned.contains(it, ignoreCase = true) }) {
+        "The document parser could not extract readable content"
+    }
+    return cleaned
+}
+
+
 data class KnowledgeReembeddingProgress(
     val totalChunks: Int,
     val completedChunks: Int,
@@ -421,7 +453,7 @@ class KnowledgeIngestionService(
                 updatedAt = now,
             )
             try {
-                val text = extractText(temporaryFile, extension)
+                val text = extractKnowledgeText(temporaryFile, extension)
                 publishGlobalKnowledgeText(source, text, existing, knowledgeRepository, chunkEmbedder)
             } catch (error: CancellationException) {
                 throw error
@@ -476,7 +508,7 @@ class KnowledgeIngestionService(
                     updatedAt = now,
                 )
                 try {
-                    val text = extractText(temporaryFile, extension)
+                    val text = extractKnowledgeText(temporaryFile, extension)
                     val chunks = chunkEmbedder.embed(chunkKnowledgeText(source.id, text))
                     currentCoroutineContext().ensureActive()
                     check(knowledgeRepository.replaceWorkspaceIndexedContent(source, chunks, existing)) {
@@ -591,7 +623,7 @@ class KnowledgeIngestionService(
                     ?: error("Unsupported Chat source disappeared before it could be verified")
             }
             try {
-                val text = extractText(temporaryFile, extension)
+                val text = extractKnowledgeText(temporaryFile, extension)
                 val chunks = chunkEmbedder.embed(chunkKnowledgeText(source.id, text))
                 currentCoroutineContext().ensureActive()
                 check(
@@ -641,32 +673,6 @@ class KnowledgeIngestionService(
         )
     }
 
-    private fun extractText(file: File, extension: String): String {
-        val extracted = when (extension) {
-            "pdf" -> PdfParser.parserPdf(file)
-            "docx" -> DocxParser.parse(file)
-            "pptx" -> PptxParser.parse(file)
-            "epub" -> EpubParser.parse(file)
-            in TEXT_EXTENSIONS -> {
-                require(file.length() <= MAX_TEXT_FILE_BYTES) { "Text document exceeds the 2 MiB extraction limit" }
-                file.readText(Charsets.UTF_8)
-            }
-            else -> error("Unsupported knowledge document type: .$extension")
-        }
-        require('\u0000' !in extracted) { "The file does not contain valid UTF-8 text" }
-        val cleaned = extracted.lineSequence()
-            .filterNot { it.contains("[Failed to extract text from this page:") }
-            .joinToString("\n")
-            .replace(Regex("(?m)^---Page \\d+:\\s*$"), "")
-            .replace(Regex("(?m)^## Slide \\d+\\s*$"), "")
-            .trim()
-        require(cleaned.isNotBlank()) { "No readable text was found in the document" }
-        val errorPrefixes = listOf("Error parsing", "Unable to find ", "Unable to read ", "No slides found ", "No readable content found ")
-        require(errorPrefixes.none { cleaned.contains(it, ignoreCase = true) }) {
-            "The document parser could not extract readable content"
-        }
-        return cleaned
-    }
 
     private fun workspaceSourceUri(workspaceId: String, area: WorkspaceStorageArea, path: String): String =
         "workspace://${workspaceId}/${area.name}/${path.trimStart('/')}"
@@ -690,6 +696,5 @@ class KnowledgeIngestionService(
         private const val MAX_TEXT_FILE_BYTES = 2L * 1024 * 1024
         private const val MAX_REMOTE_TEXT_BYTES = 2 * 1024 * 1024
         private const val REEMBED_BATCH_SIZE = 16
-        private val TEXT_EXTENSIONS = KNOWLEDGE_SUPPORTED_EXTENSIONS - setOf("pdf", "docx", "pptx", "epub")
     }
 }
