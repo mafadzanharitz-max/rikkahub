@@ -3,6 +3,8 @@ package me.rerere.rikkahub.data.ai.a2a
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -22,7 +24,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicInteger
@@ -151,33 +158,44 @@ class A2aSseSessionInteropTest {
         val eventSent = CountDownLatch(1)
         val eventReceived = CountDownLatch(1)
         val responseBodyClosed = CountDownLatch(1)
-        val serverHandlerThread = AtomicReference<Thread?>()
-        val serverHandlerFinished = CountDownLatch(1)
-        val server = startA2aLoopbackServer { exchange ->
-            serverHandlerThread.set(Thread.currentThread())
-            val rpc = readRpcRequest(exchange)
-            val rpcId = rpc.getValue("id").jsonPrimitive.content
-            exchange.responseHeaders.set("Content-Type", "text/event-stream")
-            exchange.sendResponseHeaders(200, 0)
+        val serverFinished = CountDownLatch(1)
+        val keepConnectionOpen = CountDownLatch(1)
+        val clientFailure = AtomicReference<Throwable?>()
+        val serverFailure = AtomicReference<Throwable?>()
+        val serverSocket = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
+        val acceptedSocket = AtomicReference<Socket?>()
+        val serverThread = Thread({
             try {
-                exchange.responseBody.bufferedWriter(Charsets.UTF_8).use { writer ->
-                    writer.write("""data: {"jsonrpc":"2.0","id":"$rpcId","result":{"taskId":"task-cancel","status":{"state":"working"}}}""")
-                    writer.write("\n\n")
-                    writer.flush()
-                    eventSent.countDown()
-                    try {
-                        CountDownLatch(1).await(5, TimeUnit.SECONDS)
-                    } catch (_: InterruptedException) {
-                        Thread.currentThread().interrupt()
+                serverSocket.accept().use { socket ->
+                    acceptedSocket.set(socket)
+                    val requestReader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
+                    while (true) {
+                        val line = requestReader.readLine() ?: break
+                        if (line.isEmpty()) break
                     }
+                    val output = socket.getOutputStream()
+                    output.write(
+                        "HTTP/1.1 200 OK\\r\\nContent-Type: text/event-stream\\r\\nCache-Control: no-cache\\r\\nConnection: keep-alive\\r\\n\\r\\n"
+                            .toByteArray(Charsets.US_ASCII),
+                    )
+                    output.flush()
+                    output.write(
+                        """data: {"jsonrpc":"2.0","id":"1","result":{"taskId":"task-cancel","status":{"state":"working"}}}""".toByteArray(Charsets.UTF_8),
+                    )
+                    output.write("\\n\\n".toByteArray(Charsets.US_ASCII))
+                    output.flush()
+                    eventSent.countDown()
+                    keepConnectionOpen.await(5, TimeUnit.SECONDS)
                 }
+            } catch (failure: Throwable) {
+                serverFailure.set(failure)
             } finally {
-                exchange.close()
-                serverHandlerFinished.countDown()
+                serverFinished.countDown()
             }
-        }
+        }, "a2a-raw-sse-server").apply { isDaemon = true }
+        serverThread.start()
         try {
-            val card = streamingCard("http://127.0.0.1:${server.address.port}/rpc")
+            val card = streamingCard("http://127.0.0.1:${serverSocket.localPort}/rpc")
             val client = OkHttpClient.Builder()
                 .callTimeout(10, TimeUnit.SECONDS)
                 .connectTimeout(3, TimeUnit.SECONDS)
@@ -210,23 +228,36 @@ class A2aSseSessionInteropTest {
                     response.newBuilder().body(trackedBody).build()
                 }
                 .build()
-            val job = launch {
-                A2aClient(client).resubscribeTask(card, "task-cancel").collect {
-                    eventReceived.countDown()
+            val job = launch(Dispatchers.IO) {
+                try {
+                    A2aClient(client).resubscribeTask(card, "task-cancel").collect {
+                        eventReceived.countDown()
+                    }
+                } catch (failure: Throwable) {
+                    if (failure is CancellationException) throw failure
+                    clientFailure.set(failure)
                 }
             }
-            assertTrue("server should send the first event", eventSent.await(3, TimeUnit.SECONDS))
-            assertTrue("client should receive the first SSE event", eventReceived.await(3, TimeUnit.SECONDS))
+            assertTrue(
+                "server should send the first event; clientFailure=${clientFailure.get()?.stackTraceToString()}",
+                eventSent.await(3, TimeUnit.SECONDS),
+            )
+            assertTrue(
+                "client should receive the first SSE event; clientFailure=${clientFailure.get()?.stackTraceToString()}",
+                eventReceived.await(3, TimeUnit.SECONDS),
+            )
             job.cancelAndJoin()
             assertTrue(
                 "coroutine cancellation should close the OkHttp response body",
                 responseBodyClosed.await(3, TimeUnit.SECONDS),
             )
         } finally {
-            serverHandlerThread.get()?.interrupt()
-            server.stop(0)
-            serverHandlerFinished.await(3, TimeUnit.SECONDS)
+            keepConnectionOpen.countDown()
+            runCatching { acceptedSocket.get()?.close() }
+            runCatching { serverSocket.close() }
+            serverFinished.await(3, TimeUnit.SECONDS)
         }
+        assertEquals(null, serverFailure.get())
     }
 }
 
