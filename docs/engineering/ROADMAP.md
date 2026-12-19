@@ -1115,7 +1115,7 @@ Perhitungan indeks: `(75 + 75 + 75 + 80 + 75 + 80 + 80 + 75) / 8 = 76.875%`, dit
 
 **Release artifact dan binary**
 - Release artifact `17300790151`, ukuran arsip 15.344.356 byte, SHA-256 `bf7b74ef9c2b13e1449ca853f3acb2d5c089ef02506c8a876a9dae68ab512f88`.
-- APK `app-github-release.apk`, ukuran 16.244.275 byte, SHA-256 `d83d6a867e19a64d3dcb160e4ad36d5b1223369b7d1a99ab358efcbd624abd0a`.
+- APK `app-github-release.apk`, ukuran **16.244.271 byte** menurut pemeriksaan artefak langsung CHIEF 😎 (sama dengan ukuran APK Run #554). Log teks CI #559 tidak mencetak ukuran byte atau SHA-256 APK; checksum biner karena itu tidak dicantumkan di sini.
 - Release config: applicationId `me.rerere.rikkahub`; versionName `3.3.0`; versionCode `199`; minSdk `27`; ABI filter `armeabi-v7a`.
 - APK berisi 13 native libraries di `lib/armeabi-v7a/`. Pemeriksaan header menunjukkan ELF32, little-endian, EM_ARM; seluruh 13 library memiliki `Tag_CPU_arch: v7`. Dua belas adalah ET_DYN (termasuk PIE `libproot_exec.so`), `libproot_loader.so` adalah ET_EXEC.
 - APK Signature Scheme v2 dan permanent Release certificate check sukses. Certificate SHA-256 `e03d78eb2eaffe01a278f6d755698065bea6030d7f7ca937ec556345de1b3987`, sama dengan fingerprint Release permanen yang sudah diterima sebelumnya. Ini memverifikasi identitas signer APK, bukan mengungkap private signing secrets.
