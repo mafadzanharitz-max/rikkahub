@@ -16,7 +16,7 @@ jobs:
   translate:
     if: github.ref == 'refs/heads/armv7/mainline' && github.actor != 'github-actions[bot]'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - name: Checkout official ARMv7 branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
