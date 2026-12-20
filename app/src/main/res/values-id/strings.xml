@@ -1979,4 +1979,18 @@
   <string name="history_page_select_chats">Pilih chat</string>
   <string name="setting_mcp_page_presets">Preset</string>
   <string name="setting_mcp_page_builtin_presets">Preset MCP Bawaan</string>
+  <string name="setting_a2a_page_title">Agen A2A</string>
+  <string name="setting_a2a_page_description">Kelola agen jarak jauh dan temukan keterampilannya</string>
+  <string name="setting_a2a_page_add">Tambah agen</string>
+  <string name="setting_a2a_page_agent_card_url">URL Agent Card (HTTPS)</string>
+  <string name="setting_a2a_page_bearer_token">Bearer token (opsional)</string>
+  <string name="setting_a2a_page_discover">Temukan Agent Card</string>
+  <string name="setting_a2a_page_refresh">Segarkan Agent Card</string>
+  <string name="setting_a2a_page_no_agents">Belum ada agen A2A</string>
+  <string name="setting_a2a_page_skills">%1$d keterampilan</string>
+  <string name="setting_a2a_page_save">Simpan agen</string>
+  <string name="setting_a2a_page_enabled">Aktif</string>
+  <string name="setting_a2a_page_discover_error">Agent Card tidak valid atau gagal ditemukan.</string>
+  <string name="extension_selector_tab_a2a">A2A</string>
+  <string name="extension_selector_a2a_empty">Tidak ada keterampilan agen A2A aktif</string>
 </resources>

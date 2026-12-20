@@ -1981,4 +1981,18 @@
   <string name="history_page_select_chats">Select chats</string>
   <string name="setting_mcp_page_presets">Presets</string>
   <string name="setting_mcp_page_builtin_presets">Built-in MCP presets</string>
+  <string name="setting_a2a_page_title">A2A Agents</string>
+  <string name="setting_a2a_page_description">Manage remote agents and discover their skills</string>
+  <string name="setting_a2a_page_add">Add agent</string>
+  <string name="setting_a2a_page_agent_card_url">Agent Card URL (HTTPS)</string>
+  <string name="setting_a2a_page_bearer_token">Bearer token (optional)</string>
+  <string name="setting_a2a_page_discover">Discover Agent Card</string>
+  <string name="setting_a2a_page_refresh">Refresh Agent Card</string>
+  <string name="setting_a2a_page_no_agents">No A2A agents configured</string>
+  <string name="setting_a2a_page_skills">%1$d skills</string>
+  <string name="setting_a2a_page_save">Save agent</string>
+  <string name="setting_a2a_page_enabled">Enabled</string>
+  <string name="setting_a2a_page_discover_error">Agent Card is invalid or could not be discovered.</string>
+  <string name="extension_selector_tab_a2a">A2A</string>
+  <string name="extension_selector_a2a_empty">No enabled A2A agent skills available</string>
 </resources>

@@ -1,6 +1,13 @@
 package me.rerere.rikkahub.ui.pages.assistant.detail
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.data.ai.a2a.A2aSkillSelection
+import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ai.ExtensionEmptyState
 import me.rerere.rikkahub.ui.components.ai.LorebooksContent
 import me.rerere.rikkahub.ui.components.ai.ModeInjectionsContent
@@ -174,6 +183,54 @@ fun AssistantExtensionsPage(id: String) {
                                 },
                                 onManage = { navController.navigate(Screen.Skills) },
                             )
+                        }
+                    }
+
+                    4 -> {
+                        val agents = settings.a2aAgents.filter { it.enabled && it.skills.isNotEmpty() }
+                        if (agents.isEmpty()) {
+                            ExtensionEmptyState(
+                                message = stringResource(R.string.extension_selector_a2a_empty),
+                                buttonText = stringResource(R.string.setting_a2a_page_title),
+                                onAction = { navController.navigate(Screen.SettingA2a) },
+                                icon = ExtensionTab.A2A.icon,
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                agents.forEach { agent ->
+                                    CardGroup(title = { Text(agent.name) }) {
+                                        agent.skills.forEach { skill ->
+                                            val selection = A2aSkillSelection(agentId = agent.id, skillId = skill.id)
+                                            item(
+                                                onClick = {
+                                                    val updated = if (selection in assistant.enabledA2aSkills)
+                                                        assistant.enabledA2aSkills - selection
+                                                    else assistant.enabledA2aSkills + selection
+                                                    vm.update(assistant.copy(enabledA2aSkills = updated))
+                                                },
+                                                supportingContent = {
+                                                    if (skill.description.isNotBlank()) Text(skill.description)
+                                                },
+                                                trailingContent = {
+                                                    Checkbox(
+                                                        checked = selection in assistant.enabledA2aSkills,
+                                                        onCheckedChange = { checked ->
+                                                            val updated = if (checked) assistant.enabledA2aSkills + selection
+                                                            else assistant.enabledA2aSkills - selection
+                                                            vm.update(assistant.copy(enabledA2aSkills = updated))
+                                                        },
+                                                    )
+                                                },
+                                                headlineContent = { Text(skill.name) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
