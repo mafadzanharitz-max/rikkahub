@@ -39,7 +39,7 @@
   <string name="assistant_page_add_body">Tambahkan Isi</string>
   <string name="assistant_page_add_header">Tambahkan Header</string>
   <string name="assistant_page_allow_conversation_system_prompt">Permintaan Sistem Per Percakapan</string>
-  <string name="assistant_page_allow_conversation_system_prompt_desc">Izinkan setiap percakapan mengganti prompt sistem asisten.</string>
+  <string name="assistant_page_allow_conversation_system_prompt_desc">Izinkan setiap percakapan untuk mengesampingkan perintah sistem asisten\'</string>
   <string name="assistant_page_available_variables">"Variabel yang tersedia: "</string>
   <string name="assistant_page_background_opacity">Transparansi Latar Belakang</string>
   <string name="assistant_page_background_opacity_desc">Sesuaikan visibilitas gambar latar belakang obrolan</string>
@@ -147,7 +147,7 @@
   <string name="assistant_page_title">Pengaturan Asisten</string>
   <string name="assistant_page_top_p">Top-p</string>
   <string name="assistant_page_top_p_value">Top-p: %s</string>
-  <string name="assistant_page_top_p_warning">Jangan ubah nilai ini kecuali memahami dampaknya.</string>
+  <string name="assistant_page_top_p_warning">Harap jangan \'t mengubah nilai ini kecuali Anda tahu apa yang Anda lakukan \'</string>
   <string name="assistant_page_use_assistant_avatar">Gunakan Asisten Avatar</string>
   <string name="assistant_page_use_assistant_avatar_desc">Gunakan avatar dan nama asisten, bukan avatar model dan nama dalam obrolan</string>
   <string name="audio">Audio</string>
@@ -415,7 +415,7 @@
   <string name="menu_page_afternoon_greeting">Selamat siang\uD83D\uDC4B</string>
   <string name="menu_page_evening_greeting">Selamat malam\uD83D\uDC4B</string>
   <string name="menu_page_morning_greeting">Selamat pagi\uD83D\uDC4B</string>
-  <string name="menu_page_night_greeting">Sudah larut, jaga kesehatan ya\uD83D\uDC4B</string>
+  <string name="menu_page_night_greeting">Terlambat \', hati-hati\uD83D\uDC4B</string>
   <string name="mermaid_export">Ekspor</string>
   <string name="mermaid_export_failed">Ekspor gagal</string>
   <string name="mermaid_export_success">Ekspor berhasil</string>
@@ -821,7 +821,7 @@
   <string name="setting_page_color_mode_light">Terang</string>
   <string name="setting_page_color_mode_system">Sistem</string>
   <string name="setting_page_config">Konfigurasikan</string>
-  <string name="setting_page_config_api_desc">API dan model belum dikonfigurasi. Silakan lakukan konfigurasi terlebih dahulu.</string>
+  <string name="setting_page_config_api_desc">Anda belum mengonfigurasi API dan model \'t, silakan konfigurasikan terlebih dahulu</string>
   <string name="setting_page_config_api_title">Silakan konfigurasikan API dan model</string>
   <string name="setting_page_data_backup">Cadangan Data</string>
   <string name="setting_page_data_backup_desc">Cadangkan dan pulihkan data aplikasi</string>
@@ -852,7 +852,7 @@
   <string name="setting_page_documentation">Dokumentasi</string>
   <string name="setting_page_documentation_desc">Lihat petunjuk penggunaan aplikasi dan dokumentasi bantuan</string>
   <string name="setting_page_donate">Donasi</string>
-  <string name="setting_page_donate_desc">Jika aplikasi ini bermanfaat, dukung pengembangnya.</string>
+  <string name="setting_page_donate_desc">Jika Anda menyukainya, sponsori karya penulis\'</string>
   <string name="setting_page_dynamic_color">Warna Dinamis</string>
   <string name="setting_page_dynamic_color_desc">Hasilkan warna tema aplikasi secara dinamis dari wallpaper Anda</string>
   <string name="setting_page_extensions">Ekstensi</string>
@@ -986,7 +986,7 @@
   <string name="setting_provider_page_qr_decode_failed">Gagal mengurai kode QR: %s</string>
   <string name="setting_provider_page_reasoning">Reasoning</string>
   <string name="setting_provider_page_response_api">Response API</string>
-  <string name="setting_provider_page_response_api_warning">Response API adalah API generasi terbaru dari OpenAI dan belum didukung oleh sebagian besar penyedia. Jika tidak memahami fungsinya, jangan aktifkan.</string>
+  <string name="setting_provider_page_response_api_warning">Response API is OpenAI\'s next-generation API. Most providers do not support it. If you don\'t know what this is, don\'t enable it.</string>
   <string name="setting_provider_page_save">Simpan</string>
   <string name="setting_provider_page_save_success">Simpan berhasil</string>
   <string name="setting_provider_page_scan_qr_code">Pindai Kode QR</string>
@@ -1396,7 +1396,7 @@
   <string name="media_creation_notification_image_failed">Pembuatan gambar gagal</string>
   <string name="media_creation_notification_video_succeeded">Pembuatan video selesai</string>
   <string name="media_creation_notification_video_failed">Pembuatan video gagal</string>
-  <string name="media_creation_error_kind_unsupported">%1$s tidak mendukung jenis model ini.</string>
+  <string name="media_creation_error_kind_unsupported">%1$s tidak \'t mendukung model jenis ini</string>
   <string name="media_creation_error_task_exists">Tugas sudah ada</string>
   <string name="media_creation_error_interrupted">Aplikasi ditutup sebelum tugas selesai</string>
   <string name="media_creation_error_provider_deleted">Penyedia \"%1$s\" telah dihapus</string>
@@ -1434,7 +1434,7 @@
   <string name="media_creation_page_file_missing">File sudah tidak ada</string>
   <string name="media_creation_page_gallery_write_failed">Tidak dapat menulis ke galeri</string>
   <string name="media_creation_page_storage_permission_required">Berikan izin penyimpanan dan coba lagi</string>
-  <string name="media_creation_page_frames_with_references">Frame pertama dan terakhir tidak dapat digunakan bersamaan dengan aset referensi. Hapus salah satunya.</string>
+  <string name="media_creation_page_frames_with_references">Frame pertama dan terakhir dapat\'t digunakan bersama dengan aset referensi. Hapus salah satu dari keduanya.</string>
   <string name="media_creation_page_upload_not_configured_hint">Aset model\' ini harus diunggah ke S3 sebelum dapat digunakan. Ketuk di sini untuk mengaturnya.</string>
   <string name="media_creation_page_prompt_placeholder">Jelaskan apa yang ingin Anda hasilkan</string>
   <string name="media_creation_page_select_model">Pilih model</string>
@@ -1474,7 +1474,7 @@
   <string name="media_creation_page_param_default">Default</string>
   <string name="media_creation_page_param_on">On</string>
   <string name="media_creation_page_param_off">Off</string>
-  <string name="media_creation_page_upload_dialog_title">Aset belum selesai diunggah.</string>
+  <string name="media_creation_page_upload_dialog_title">Pengunggahan aset belum disiapkan \'</string>
   <string name="media_creation_page_go_configure">Set up</string>
   <string name="media_creation_page_upload_dialog_text">Model ini hanya menerima aset di URL publik. Setelah Anda menyiapkan keranjang di Pengaturan → Media → S3, aset diunggah secara otomatis saat pengiriman.</string>
   <string name="media_creation_page_empty_hint">Tulis perintah di bawah ini untuk menghasilkan gambar atau video.\nHasil dapat digunakan langsung sebagai aset untuk putaran berikutnya.</string>
@@ -1502,24 +1502,24 @@
   <string name="media_creation_page_stop_waiting_title">Berhenti menunggu?</string>
   <string name="media_creation_page_stop_waiting">Berhenti menunggu</string>
   <string name="media_creation_page_keep_waiting">Terus menunggu</string>
-  <string name="media_creation_page_stop_waiting_text">Tugas telah dikirim ke server dan tidak dapat dibatalkan. Server mungkin masih menyelesaikannya dan mengenakan biaya. Setelah berhenti menunggu, hasilnya tetap dapat diambil kapan saja dengan mengetuk "Ambil hasil".</string>
-  <string name="media_creation_page_delete_record_text">Catatan ini beserta file hasilnya akan dihapus secara permanen.</string>
+  <string name="media_creation_page_stop_waiting_text">Tugas telah dikirimkan ke server dan \'t tidak dapat ditarik. Server mungkin masih menyelesaikannya dan mengenakan biaya untuk itu. Setelah berhenti, Anda dapat mengetuk \"Terus ambil hasilnya\" kapan saja.</string>
+  <string name="media_creation_page_delete_record_text">Catatan ini dan file yang dihasilkannya akan dihapus dan \'t dapat dipulihkan.</string>
   <string name="media_creation_page_delete_record_active_text">Catatan ini masih dibuat. Setelah dihapus, hasilnya tidak lagi diambil, dan file apa pun yang sudah dibuat juga akan dihapus. </string>
-  <string name="media_creation_page_delete_version_text">Versi ini beserta file hasilnya akan dihapus secara permanen. %1$d versi lainnya akan tetap tersimpan.</string>
+  <string name="media_creation_page_delete_version_text">Versi ini dan file yang dihasilkannya akan dihapus dan \'t tidak dapat dipulihkan. Versi %1$d lainnya akan disimpan.</string>
   <string name="media_creation_page_delete_version_active_text">Versi ini masih dibuat. Setelah dihapus, hasilnya tidak lagi diambil, dan semua file yang sudah dibuat juga akan dihapus. Versi %1$d lainnya akan disimpan.</string>
   <string name="media_creation_page_previous_version">Versi sebelumnya</string>
   <string name="media_creation_page_next_version">Versi berikutnya</string>
   <string name="media_creation_page_new_session">Sesi baru</string>
-  <string name="media_creation_page_delete_session_text">%2$d catatan dalam sesi "%1$s" beserta file hasilnya akan dihapus secara permanen.</string>
-  <string name="media_creation_page_delete_session_active_text">%2$d catatan dalam sesi "%1$s" beserta file hasilnya akan dihapus secara permanen. Hasil tugas yang masih berjalan tidak akan diambil lagi.</string>
+  <string name="media_creation_page_delete_session_text">Catatan %2$d dalam sesi \"%1$s\" dan file yang dihasilkannya akan dihapus dan \'t dapat dipulihkan.</string>
+  <string name="media_creation_page_delete_session_active_text">Catatan %2$d dalam sesi \"%1$s\" dan file yang dihasilkannya akan dihapus dan \'t dapat dipulihkan. Hasil tugas yang masih dihasilkan tidak akan diambil lagi.</string>
   <string name="media_creation_page_sessions_empty">Belum ada sesi</string>
   <string name="media_creation_page_sessions_empty_hint">Ketuk tombol + untuk mulai membuat gambar atau video</string>
   <string name="media_creation_page_record_count">%1$d catatan</string>
   <string name="media_creation_page_active_count">%1$d menghasilkan</string>
   <string name="media_creation_page_rename_session">Ubah nama sesi</string>
-  <string name="media_creation_page_files_unreadable">%1$d file tidak dapat dibaca.</string>
-  <string name="media_creation_page_last_frame_failed">Gagal mengekstrak frame terakhir dari video.</string>
-  <string name="media_creation_page_asset_add_failed">Gagal menambahkan aset ini.</string>
+  <string name="media_creation_page_files_unreadable">File %1$d tidak dapat\'t dibaca</string>
+  <string name="media_creation_page_last_frame_failed">Tidak bisakah \'t mengekstrak frame terakhir dari video</string>
+  <string name="media_creation_page_asset_add_failed">Tidak bisakah \'t menambahkan aset ini</string>
   <string name="media_creation_page_no_video_model">Tidak ada model video yang disiapkan yet</string>
   <string name="media_creation_page_select_model_first">Pilih model terlebih dahulu</string>
   <string name="media_creation_page_submit_failed">Gagal mengirimkan</string>
@@ -1613,7 +1613,7 @@
   <string name="media_creation_page_deselect_all">Batalkan pilihan semua</string>
   <string name="media_creation_page_save">Simpan</string>
   <string name="media_creation_page_saving">Menyimpan…</string>
-  <string name="media_creation_page_delete_selected_text">%1$d item yang dipilih beserta seluruh versi dan file hasilnya akan dihapus secara permanen. Hasil tugas yang masih berjalan tidak akan diambil lagi.</string>
+  <string name="media_creation_page_delete_selected_text">Item %1$d yang dipilih, beserta semua versi dan file yang dihasilkan, akan dihapus dan \'t tidak dapat dipulihkan. Hasil tugas yang masih dihasilkan tidak akan diambil lagi.</string>
   <string name="media_creation_page_nothing_to_save">Item yang dipilih tidak memiliki gambar atau video untuk disimpan</string>
   <string name="media_creation_page_saved_files">File %1$d disimpan ke galeri</string>
   <string name="media_creation_page_saved_files_partial">File %1$d yang disimpan, %2$d gagal: %3$s</string>
@@ -1826,7 +1826,7 @@
   <string name="history_page_select">Pilih</string>
   <string name="history_page_selected_count">%1$d dipilih</string>
   <string name="history_page_exit_selection">Keluar dari pilihan</string>
-  <string name="history_page_delete_selected_text">%1$d percakapan yang dipilih akan dihapus. Tindakan ini tidak dapat dibatalkan.</string>
+  <string name="history_page_delete_selected_text">Percakapan %1$d yang dipilih akan dihapus. \'t ini tidak dapat dibatalkan.</string>
   <string name="chat_page_conversation_map">Peta Percakapan</string>
   <string name="chat_page_delete_conversation_confirm">Hapus percakapan ini? Tindakan ini tidak dapat dibatalkan.</string>
   <string name="chat_page_export_failed">Ekspor gagal: %1$s</string>
@@ -1842,7 +1842,7 @@
   <string name="setting_display_page_auto_compress_title">Kompres otomatis Konteks</string>
   <string name="setting_display_page_auto_compress_desc">Setelah balasan, kompres riwayat secara otomatis menjadi ringkasan ketika penggunaan konteks melebihi rasio yang ditetapkan</string>
   <string name="setting_display_page_auto_compress_threshold_title">Rasio Pemicu</string>
-  <string name="setting_display_page_auto_compress_threshold_desc">Dibandingkan dengan jendela konteks model.</string>
+  <string name="setting_display_page_auto_compress_threshold_desc">Relatif terhadap jendela konteks model obrolan\'s</string>
   <string name="error_title_auto_compress">Kompresi otomatis gagal</string>
   <string name="chat_message_tool_phone_use_observe">Baca layar</string>
   <string name="chat_message_tool_phone_use_screenshot">Ambil tangkapan layar</string>
@@ -1976,7 +1976,4 @@
   <string name="assistant_creation_template_research_desc">Riset terstruktur berbasis sumber, verifikasi fakta, dan analisis objektif.</string>
   <string name="assistant_creation_template_research_prompt">Lakukan riset terstruktur menggunakan sumber tepercaya. Bedakan fakta terverifikasi dari inferensi dan ketidakpastian, periksa silang klaim penting, cantumkan sumber jika tersedia, dan sajikan analisis yang seimbang serta objektif.</string>
   <string name="assistant_page_avatar_emoji">Emoji Avatar</string>
-  <string name="history_page_select_chats">Pilih chat</string>
-  <string name="setting_mcp_page_presets">Preset</string>
-  <string name="setting_mcp_page_builtin_presets">Preset MCP Bawaan</string>
 </resources>
