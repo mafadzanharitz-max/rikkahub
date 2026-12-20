@@ -2018,5 +2018,4 @@
   <string name="setting_display_page_auto_render_media_title">Otomatis tampilkan pratinjau media</string>
   <string name="setting_display_page_auto_render_media_desc">Tampilkan tautan gambar HTTPS dan thumbnail hasil riset langsung di chat. Nonaktifkan untuk menghemat kuota.</string>
   <string name="chat_message_link_preview_unavailable">Pratinjau tidak tersedia</string>
-
 </resources>
