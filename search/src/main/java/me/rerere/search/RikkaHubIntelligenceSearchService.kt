@@ -150,7 +150,7 @@ object RikkaHubIntelligenceSearchService : SearchService<SearchServiceOptions.Ri
     }
 
     private suspend fun searchExa(query: String, limit: Int, key: String): SearchResult {
-        val body = """{"query":${SearchService.json.encodeToString(query)},"numResults":${limit.coerceIn(1,20)},"contents":{"text":true}}"""
+        val body = """{"query":${json.encodeToString(query)},"numResults":${limit.coerceIn(1,20)},"contents":{"text":true}}"""
         val response = request("https://api.exa.ai/search", body, mapOf("x-api-key" to key))
         check(response.code in 200..299) { "Exa HTTP " + response.code }
         val data = json.parseToJsonElement(response.body).jsonObject
@@ -188,7 +188,7 @@ object RikkaHubIntelligenceSearchService : SearchService<SearchServiceOptions.Ri
             validateFetchUrl(url, policy)
             val doc = fetchDocument(url)
             val content = if (options.firecrawlApiKey.isNotBlank()) {
-                val body = """{"url":${SearchService.json.encodeToString(url)},"formats":["markdown"]}"""
+                val body = """{"url":${json.encodeToString(url)},"formats":["markdown"]}"""
                 val firecrawl = request("https://api.firecrawl.dev/v1/scrape", body, mapOf("Authorization" to "Bearer " + options.firecrawlApiKey))
                 check(firecrawl.code in 200..299) { "Firecrawl HTTP " + firecrawl.code }
                 val data = json.parseToJsonElement(firecrawl.body).jsonObject
