@@ -194,7 +194,7 @@ fun SettingSearchPage(vm: SettingVM = koinViewModel()) {
         confirmText = stringResource(R.string.delete),
         dismissText = stringResource(R.string.cancel),
         onConfirm = {
-            deleteTarget?.let { target ->
+            deleteTarget?.takeUnless { it is SearchServiceOptions.RikkaHubIntelligenceOptions }?.let { target ->
                 vm.updateSettings { latest ->
                     latest.copy(searchServices = latest.searchServices.filter { it.id != target.id })
                 }
@@ -319,17 +319,19 @@ private fun SearchProviderCard(
                 SearchAbilityTagLine(options = service)
             }
 
-            ItemActionMenu(
-                actions = listOf(
-                    ItemAction(
-                        text = stringResource(R.string.delete),
-                        icon = HugeIcons.Delete01,
-                        destructive = true,
-                        enabled = canDelete,
-                        onClick = onDelete,
-                    ),
+            if (service !is SearchServiceOptions.RikkaHubIntelligenceOptions) {
+                ItemActionMenu(
+                    actions = listOf(
+                        ItemAction(
+                            text = stringResource(R.string.delete),
+                            icon = HugeIcons.Delete01,
+                            destructive = true,
+                            enabled = canDelete,
+                            onClick = onDelete,
+                        ),
+                    )
                 )
-            )
+            }
         }
     }
 }

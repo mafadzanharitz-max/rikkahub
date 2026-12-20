@@ -1995,4 +1995,26 @@
   <string name="setting_a2a_page_discover_error">Agent Card is invalid or could not be discovered.</string>
   <string name="extension_selector_tab_a2a">A2A</string>
   <string name="extension_selector_a2a_empty">No enabled A2A agent skills available</string>
+  <string name="search_intel_preferences_title">Research preferences</string>
+  <string name="search_intel_auto_scrape_title">Auto-scrape top results</string>
+  <string name="search_intel_auto_scrape_desc">Automatically extract readable content from the highest-ranked search results.</string>
+  <string name="search_intel_prefer_indonesian_title">Prioritize Indonesian region and language</string>
+  <string name="search_intel_prefer_indonesian_desc">Prefer Indonesian-language results and regional sources when relevant.</string>
+  <string name="search_intel_time_range_title">Default time range</string>
+  <string name="search_intel_time_any">Any time</string>
+  <string name="search_intel_time_day">Last 24 hours</string>
+  <string name="search_intel_time_week">Last week</string>
+  <string name="search_intel_time_month">Last month</string>
+  <string name="search_intel_include_domains">Included domains</string>
+  <string name="search_intel_exclude_domains">Excluded domains</string>
+  <string name="search_intel_domains_hint">Comma- or line-separated domains</string>
+  <string name="search_intel_api_keys_title">Enhanced API keys (optional)</string>
+  <string name="search_intel_api_keys_desc">Optional BYOK credentials. Stored with encrypted search service settings.</string>
+  <string name="search_intel_jina_key">Jina AI API key</string>
+  <string name="search_intel_tavily_key">Tavily API key</string>
+  <string name="search_intel_exa_key">Exa AI API key</string>
+  <string name="search_intel_firecrawl_key">Firecrawl API key</string>
+  <string name="search_test_success">Search succeeded · %1$d results</string>
+  <string name="search_test_no_results">The search completed but returned no results.</string>
+  <string name="search_test_failed">Search failed</string>
 </resources>

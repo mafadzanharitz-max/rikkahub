@@ -1993,4 +1993,26 @@
   <string name="setting_a2a_page_discover_error">Agent Card tidak valid atau gagal ditemukan.</string>
   <string name="extension_selector_tab_a2a">A2A</string>
   <string name="extension_selector_a2a_empty">Tidak ada keterampilan agen A2A aktif</string>
+  <string name="search_intel_preferences_title">Preferensi riset</string>
+  <string name="search_intel_auto_scrape_title">Otomatis ekstrak hasil teratas</string>
+  <string name="search_intel_auto_scrape_desc">Otomatis ekstrak konten yang dapat dibaca dari hasil pencarian berperingkat tertinggi.</string>
+  <string name="search_intel_prefer_indonesian_title">Prioritaskan wilayah dan bahasa Indonesia</string>
+  <string name="search_intel_prefer_indonesian_desc">Utamakan hasil berbahasa Indonesia dan sumber regional jika relevan.</string>
+  <string name="search_intel_time_range_title">Rentang waktu bawaan</string>
+  <string name="search_intel_time_any">Kapan saja</string>
+  <string name="search_intel_time_day">24 jam terakhir</string>
+  <string name="search_intel_time_week">Minggu lalu</string>
+  <string name="search_intel_time_month">Bulan lalu</string>
+  <string name="search_intel_include_domains">Domain yang disertakan</string>
+  <string name="search_intel_exclude_domains">Domain yang dikecualikan</string>
+  <string name="search_intel_domains_hint">Domain dipisahkan koma atau baris baru</string>
+  <string name="search_intel_api_keys_title">Kunci API peningkatan (opsional)</string>
+  <string name="search_intel_api_keys_desc">Kredensial BYOK opsional. Disimpan bersama pengaturan layanan pencarian terenkripsi.</string>
+  <string name="search_intel_jina_key">Kunci API Jina AI</string>
+  <string name="search_intel_tavily_key">Kunci API Tavily</string>
+  <string name="search_intel_exa_key">Kunci API Exa AI</string>
+  <string name="search_intel_firecrawl_key">Kunci API Firecrawl</string>
+  <string name="search_test_success">Pencarian berhasil · %1$d hasil</string>
+  <string name="search_test_no_results">Pencarian selesai, tetapi tidak menemukan hasil.</string>
+  <string name="search_test_failed">Pencarian gagal</string>
 </resources>

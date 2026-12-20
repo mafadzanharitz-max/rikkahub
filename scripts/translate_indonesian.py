@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = ("app", "search", "ui", "oauth")
 LOCALES = ("values-in", "values-id")
-EXPECTED_TOTAL_KEYS = 2044
+EXPECTED_TOTAL_KEYS = 2065
 PLACEHOLDER_RE = re.compile(
     r"\\n|\\'|%(?:\d+\$)?[-#+ 0,(<]*\d*(?:\.\d+)?[a-zA-Z%]"
     r"|\{\{[^{}]+\}\}|\{[A-Za-z_][A-Za-z0-9_.-]*\}|&(?:amp|lt|gt|quot|apos);"
