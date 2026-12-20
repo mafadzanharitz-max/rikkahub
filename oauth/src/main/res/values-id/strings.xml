@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-  <string name="oauth_notification_channel_name">Ootorisasi OAuth</string>
-  <string name="oauth_notification_title">OOtorisasi otentikasi sedang berlangsung</string>
+  <string name="oauth_notification_channel_name">Otorisasi OAuth</string>
+  <string name="oauth_notification_title">Otorisasi sedang berlangsung</string>
   <string name="oauth_notification_text">Menunggu panggilan balik otorisasi browser…</string>
   <string name="oauth_callback_success_title">Otorisasi selesai</string>
   <string name="oauth_callback_success_message">Akun telah berhasil dihubungkan.</string>

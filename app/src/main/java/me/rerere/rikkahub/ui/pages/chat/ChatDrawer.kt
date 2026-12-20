@@ -366,7 +366,7 @@ fun ChatDrawerContent(
                     ) { Text(if (loadingAllConversationIds) "Loading…" else "Select all") }
                     TextButton(enabled = selectedConversationIds.isNotEmpty(), onClick = { confirmBulkDelete = true }) { Text("Delete selected (" + selectedConversationIds.size + ")") }
                     TextButton(onClick = { conversationSelectionMode = false; selectedConversationIds = emptySet() }) { Text("Cancel") }
-                } else TextButton(onClick = { conversationSelectionMode = true }) { Text("Select chats") }
+                } else TextButton(onClick = { conversationSelectionMode = true }) { Text(stringResource(R.string.history_page_select_chats)) }
             }
             ConversationList(
                 current = current,
