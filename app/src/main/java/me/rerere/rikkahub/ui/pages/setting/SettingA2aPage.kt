@@ -31,11 +31,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Add01
+import me.rerere.hugeicons.stroke.View
+import me.rerere.hugeicons.stroke.ViewOff
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.ai.a2a.A2aAgentConfig
 import me.rerere.rikkahub.data.ai.a2a.A2aClient
@@ -138,6 +143,7 @@ fun SettingA2aPage(vm: SettingVM = koinViewModel()) {
     editing?.let { initial ->
         var url by remember(initial.id) { mutableStateOf(initial.agentCardUrl) }
         var token by remember(initial.id) { mutableStateOf(initial.bearerToken) }
+        var tokenVisible by remember(initial.id) { mutableStateOf(false) }
         var config by remember(initial.id) { mutableStateOf(initial) }
         var loading by remember(initial.id) { mutableStateOf(false) }
         var error by remember(initial.id) { mutableStateOf<String?>(null) }
@@ -158,6 +164,15 @@ fun SettingA2aPage(vm: SettingVM = koinViewModel()) {
                         onValueChange = { token = it },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text(stringResource(R.string.setting_a2a_page_bearer_token)) },
+                        visualTransformation = if (tokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { tokenVisible = !tokenVisible }) {
+                                Icon(
+                                    imageVector = if (tokenVisible) HugeIcons.ViewOff else HugeIcons.View,
+                                    contentDescription = null,
+                                )
+                            }
+                        },
                         singleLine = true,
                     )
                     Button(
