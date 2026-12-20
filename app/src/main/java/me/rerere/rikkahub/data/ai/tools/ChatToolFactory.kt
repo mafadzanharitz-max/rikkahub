@@ -29,6 +29,13 @@ private const val TOOL_OUTPUT_PREVIEW_CHARS = 4 * 1024
 // 搜索结果的体积由用户设置的结果数决定，且结果列表 UI 与引用跳转都依赖完整的 JSON 结构，不参与截断
 private val TOOLS_WITHOUT_OUTPUT_TRUNCATION = setOf("search_web")
 
+internal fun validateA2aToolNames(existingToolNames: Set<String>, a2aTools: List<Tool>) {
+    val a2aNames = a2aTools.map { it.name }
+    require(a2aNames.distinct().size == a2aNames.size && a2aNames.none { it in existingToolNames }) {
+        "A2A tool name collides with an existing local or MCP tool"
+    }
+}
+
 internal fun shouldUseExternalWebSearch(assistant: Assistant, model: Model): Boolean {
     return assistant.enableWebSearch && BuiltInTools.Search !in model.tools
 }
@@ -97,10 +104,7 @@ class ChatToolFactory(
                 )
             }
             val existingToolNames = flatMap { listOf(it.name) + it.aliases }.toSet()
-            val a2aNames = a2aTools.map { it.name }
-            require(a2aNames.distinct().size == a2aNames.size && a2aNames.none { it in existingToolNames }) {
-                "A2A tool name collides with an existing local or MCP tool"
-            }
+            validateA2aToolNames(existingToolNames, a2aTools)
             addAll(a2aTools)
         }
         // 过长的输出存成文件让模型用 shell 按需读取；没有 shell 时模型读不到文件，只能原样返回。

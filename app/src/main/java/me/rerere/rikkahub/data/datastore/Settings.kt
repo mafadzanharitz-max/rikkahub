@@ -7,6 +7,7 @@ import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.asr.ASRProviderSetting
 import me.rerere.mediagen.provider.MediaGenerationProviderSetting
+import me.rerere.rikkahub.data.ai.a2a.A2aAgentConfig
 import me.rerere.rikkahub.data.ai.mcp.McpServerConfig
 import me.rerere.rikkahub.data.ai.prompts.DEFAULT_OCR_PROMPT
 import me.rerere.rikkahub.data.ai.prompts.DEFAULT_SUGGESTION_PROMPT
@@ -68,6 +69,7 @@ data class Settings(
     val searchMultiEnabled: Boolean = false,
     val searchMultiServiceIds: List<Uuid> = emptyList(),
     val mcpServers: List<McpServerConfig> = emptyList(),
+    val a2aAgents: List<A2aAgentConfig> = emptyList(),
     val knowledgeEnabled: Boolean = true,
     val knowledgeEmbeddingModelId: Uuid? = null,
     val webDavConfig: WebDavConfig = WebDavConfig(),

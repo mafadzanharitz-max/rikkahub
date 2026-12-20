@@ -122,6 +122,7 @@ internal fun MutablePreferences.encryptLegacySensitiveSettings() {
     encrypt(SettingsStore.PROVIDERS)
     encrypt(SettingsStore.SEARCH_SERVICES)
     encrypt(SettingsStore.MCP_SERVERS)
+    encrypt(SettingsStore.A2A_AGENTS)
     encrypt(SettingsStore.WEBDAV_CONFIG)
     encrypt(SettingsStore.S3_CONFIG)
     encrypt(SettingsStore.UPLOAD_S3_CONFIG)
@@ -211,6 +212,9 @@ internal val SETTINGS_FIELDS: List<SettingsField<*, *>> = with(SettingsStore) {
 
         // MCP
         encryptedJson(MCP_SERVERS, Settings::mcpServers) { copy(mcpServers = it) },
+
+        // A2A
+        encryptedJson(A2A_AGENTS, Settings::a2aAgents) { copy(a2aAgents = it) },
         plain(KNOWLEDGE_ENABLED, Settings::knowledgeEnabled) { copy(knowledgeEnabled = it) },
         SettingsField(
             KNOWLEDGE_EMBEDDING_MODEL,

@@ -4,6 +4,9 @@ import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.BuiltInTools
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderSetting
+import me.rerere.rikkahub.data.ai.a2a.A2aAgentConfig
+import me.rerere.rikkahub.data.ai.a2a.A2aSkill
+import me.rerere.rikkahub.data.ai.a2a.A2aSkillSelection
 import me.rerere.rikkahub.data.ai.mcp.McpServerConfig
 import me.rerere.rikkahub.data.datastore.Settings
 import org.junit.Assert.assertEquals
@@ -21,6 +24,8 @@ class ConversationConfigTest {
     private val workspace = Uuid.random()
     private val injection = Uuid.random()
     private val lorebook = Uuid.random()
+    private val a2aAgentId = Uuid.random()
+    private val a2aSelection = A2aSkillSelection(a2aAgentId, "research")
 
     private val assistant = Assistant(
         chatModelId = modelA.id,
@@ -29,6 +34,7 @@ class ConversationConfigTest {
         mcpServers = setOf(mcpServer),
         workspaceId = workspace,
         enabledSkills = setOf("skill"),
+        enabledA2aSkills = setOf(a2aSelection),
         modeInjectionIds = setOf(injection),
         lorebookIds = setOf(lorebook),
     )
@@ -39,6 +45,15 @@ class ConversationConfigTest {
         chatModelId = modelB.id,
         providers = listOf(ProviderSetting.OpenAI(models = listOf(modelA, modelB))),
         mcpServers = listOf(McpServerConfig.StreamableHTTPServer(id = mcpServer)),
+        a2aAgents = listOf(
+            A2aAgentConfig(
+                id = a2aAgentId,
+                name = "Research agent",
+                agentCardUrl = "https://agent.example/.well-known/agent.json",
+                rpcUrl = "https://agent.example/rpc",
+                skills = listOf(A2aSkill("research", "Research")),
+            ),
+        ),
         modeInjections = listOf(PromptInjection.ModeInjection(id = injection)),
         lorebooks = listOf(Lorebook(id = lorebook)),
     )
@@ -54,6 +69,8 @@ class ConversationConfigTest {
 
         assertSame(assistant, settings().getAssistantOf(conversation))
         assertEquals(modelA, settings().getChatModelOf(conversation))
+        assertTrue(Assistant().enabledA2aSkills.isEmpty())
+        assertTrue(ConversationConfig().enabledA2aSkills.isEmpty())
     }
 
     @Test
@@ -69,6 +86,7 @@ class ConversationConfigTest {
                 mcpServers = setOf(mcpServer),
                 workspaceId = workspace,
                 enabledSkills = setOf("skill"),
+                enabledA2aSkills = setOf(a2aSelection),
             ),
             bound.config,
         )
@@ -97,6 +115,7 @@ class ConversationConfigTest {
             mcpServers = emptySet(),
             workspaceId = null,
             enabledSkills = emptySet(),
+            enabledA2aSkills = emptySet(),
             modeInjectionIds = emptySet(),
             lorebookIds = emptySet(),
             systemPrompt = "changed",

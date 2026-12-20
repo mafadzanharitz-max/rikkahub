@@ -5,6 +5,7 @@ import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.BuiltInTools
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelType
+import me.rerere.rikkahub.data.ai.a2a.A2aSkillSelection
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.datastore.getAssistantById
@@ -27,6 +28,7 @@ data class ConversationConfig(
     val mcpServers: Set<Uuid> = emptySet(),
     val workspaceId: Uuid? = null,
     val enabledSkills: Set<String> = emptySet(),
+    val enabledA2aSkills: Set<A2aSkillSelection> = emptySet(),
 )
 
 // 内置搜索是模型的开关，不在助手上，由调用方另行填入
@@ -37,6 +39,7 @@ private fun Assistant.toConversationConfig() = ConversationConfig(
     mcpServers = mcpServers,
     workspaceId = workspaceId,
     enabledSkills = enabledSkills,
+    enabledA2aSkills = enabledA2aSkills,
 )
 
 private fun Assistant.withConversationConfig(config: ConversationConfig) = copy(
@@ -46,6 +49,7 @@ private fun Assistant.withConversationConfig(config: ConversationConfig) = copy(
     mcpServers = config.mcpServers,
     workspaceId = config.workspaceId,
     enabledSkills = config.enabledSkills,
+    enabledA2aSkills = config.enabledA2aSkills,
 )
 
 /** 会话视角下的助手：会话开始后，会话持有的字段覆盖助手自身的值。 */
@@ -106,6 +110,9 @@ fun Settings.getAssistantOf(conversation: Conversation): Assistant {
         modeInjectionIds = assistant.modeInjectionIds
             .filterTo(mutableSetOf()) { id -> modeInjections.any { it.id == id } },
         lorebookIds = assistant.lorebookIds.filterTo(mutableSetOf()) { id -> lorebooks.any { it.id == id } },
+        enabledA2aSkills = assistant.enabledA2aSkills.filterTo(mutableSetOf()) { selection ->
+            a2aAgents.any { agent -> agent.id == selection.agentId && agent.skills.any { it.id == selection.skillId } }
+        },
     )
 }
 

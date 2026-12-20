@@ -153,6 +153,8 @@ class SettingsStore internal constructor(
 
         // MCP
         val MCP_SERVERS = stringPreferencesKey("mcp_servers")
+        // A2A
+        val A2A_AGENTS = stringPreferencesKey("a2a_agents")
         val KNOWLEDGE_ENABLED = booleanPreferencesKey("knowledge_enabled")
         val KNOWLEDGE_EMBEDDING_MODEL = stringPreferencesKey("knowledge_embedding_model")
 

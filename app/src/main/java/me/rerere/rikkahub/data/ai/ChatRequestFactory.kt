@@ -28,6 +28,10 @@ import me.rerere.ai.ui.limitContext
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.ai.prompts.buildMemoryPrompt
 import me.rerere.rikkahub.data.ai.tools.ChatToolFactory
+import me.rerere.rikkahub.data.ai.a2a.A2aAgentCard
+import me.rerere.rikkahub.data.ai.a2a.A2aCapabilities
+import me.rerere.rikkahub.data.ai.a2a.A2aClient
+import me.rerere.rikkahub.data.ai.a2a.createA2aTool
 import me.rerere.rikkahub.data.ai.transformers.Base64ImageToLocalFileTransformer
 import me.rerere.rikkahub.data.ai.transformers.DocumentAsPromptTransformer
 import me.rerere.rikkahub.data.ai.transformers.InputMessageTransformer
@@ -61,6 +65,41 @@ import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 private const val TAG = "ChatRequestFactory"
+
+/** Build selected A2A tools from persisted discovery metadata; credentials remain in the secure client. */
+internal fun buildA2aTools(settings: Settings, assistant: Assistant): List<Tool> {
+    if (assistant.enabledA2aSkills.isEmpty()) return emptyList()
+    return settings.a2aAgents.asSequence()
+        .filter { it.enabled }
+        .flatMap { agent ->
+            val selectedSkillIds = assistant.enabledA2aSkills
+                .asSequence()
+                .filter { it.agentId == agent.id }
+                .map { it.skillId }
+                .toSet()
+            if (selectedSkillIds.isEmpty()) {
+                emptySequence()
+            } else {
+                agent.validate()
+                val card = A2aAgentCard(
+                    name = agent.name,
+                    url = agent.rpcUrl,
+                    capabilities = A2aCapabilities(streaming = agent.streaming),
+                    skills = agent.skills,
+                    description = agent.description,
+                    version = agent.version,
+                ).validate()
+                val client = A2aClient.createSecure(
+                    headers = agent.headers,
+                    bearerToken = agent.bearerToken,
+                )
+                agent.skills.asSequence()
+                    .filter { it.id in selectedSkillIds }
+                    .map { skill -> createA2aTool(card, skill, client) }
+            }
+        }
+        .toList()
+}
 
 /**
  * 一轮对话的请求上下文，按会话固定的配置解析一次。
@@ -131,6 +170,7 @@ class ChatRequestFactory(
                 model = model,
                 conversationId = conversation.id,
                 workspaceCwd = conversation.workspaceCwd,
+                a2aTools = buildA2aTools(settings, assistant),
             ),
         )
     }
