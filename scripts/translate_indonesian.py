@@ -10,7 +10,7 @@ MODULES = ("app", "search", "ui", "oauth")
 LOCALES = ("values-in", "values-id")
 PLACEHOLDER_RE = re.compile(
     r"\\n|\\'|%(?:\d+\$)?[-#+ 0,(<]*\d*(?:\.\d+)?[a-zA-Z%]"
-    r"|\{\{[^{}]+\}\}|\{[A-Za-z_][A-Za-z0-9_.-]*\}|&"
+    r"|\{\{[^{}]+\}\}|\{[A-Za-z_][A-Za-z0-9_.-]*\}|&(?:amp|lt|gt|quot|apos);"
 )
 TOKEN_PREFIX = "ZXQRKHKEEP"
 TRANSLATE_URL = "https://translate.googleapis.com/translate_a/single"
@@ -76,7 +76,13 @@ def translate_text(value: str) -> str:
             last_error = exc
             if attempt < 4:
                 time.sleep(min(2 ** attempt, 12))
-    raise RuntimeError(f"Translation failed after retries: {last_error}")
+    print(
+        f"WARNING: Translation failed after 5 attempts ({last_error}); "
+        "keeping the original English string.",
+        file=sys.stderr,
+        flush=True,
+    )
+    return value
 
 def write_tree(tree: ET.ElementTree, path: Path):
     ET.indent(tree, space="  ")
@@ -103,15 +109,22 @@ def generate():
         root = output.getroot()
         for key, source_entry in source.items():
             original = text_of(source_entry)
-            if key in existing:
+            needs_translation = key not in existing
+            if not needs_translation:
                 value = existing[key]
                 if placeholders(value) != placeholders(original):
-                    raise RuntimeError(f"Existing placeholder mismatch: {module}:{key}")
-            else:
+                    print(
+                        f"WARNING: Existing translation has mismatched placeholders; "
+                        f"retranslating {module}:{key}.",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    needs_translation = True
+            if needs_translation:
                 value = translate_text(original)
                 translated_count += 1
                 if translated_count % 20 == 0:
-                    print(f"Translated {translated_count} new strings; pausing briefly.", flush=True)
+                    print(f"Translated {translated_count} new or repaired strings; pausing briefly.", flush=True)
                     time.sleep(2.0)
                 else:
                     time.sleep(0.25)
