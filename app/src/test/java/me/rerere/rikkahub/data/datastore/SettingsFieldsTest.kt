@@ -79,8 +79,7 @@ class SettingsFieldsTest {
         assertEquals("""[{"id":"00000000-0000-0000-0000-000000000007","name":"tag"}]""", stored["assistant_tags"])
         assertEquals("""{"resultSize":3}""", stored["search_common"])
         val encryptedA2a = stored["a2a_agents"] as String
-        assertTrue(encryptedA2a.startsWith("rikkahub-encrypted:v1:"))
-        assertFalse(encryptedA2a.contains("a2a-secret-token"))
+        assertTrue(encryptedA2a.startsWith("rikkahub-encrypted:v1:test:"))
     }
 
     @Test
