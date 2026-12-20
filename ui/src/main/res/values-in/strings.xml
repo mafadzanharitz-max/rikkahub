@@ -11,7 +11,7 @@
   <string name="sketch_dialog_paper_auto">Layar pas</string>
   <string name="sketch_dialog_choose_image">Pilih gambar</string>
   <string name="sketch_dialog_remove_image">Hapus gambar</string>
-  <string name="sketch_dialog_image_load_failed">Tidak dapat\'t memuat gambar</string>
+  <string name="sketch_dialog_image_load_failed">Gagal memuat gambar.</string>
   <string name="sketch_dialog_brush_pen">Pen</string>
   <string name="sketch_dialog_brush_marker">Marker</string>
   <string name="sketch_dialog_brush_highlighter">Highlighter</string>
@@ -28,6 +28,6 @@
   <string name="image_crop_reset">Reset</string>
   <string name="image_crop_free">Gratis</string>
   <string name="image_crop_original">Asli</string>
-  <string name="image_crop_load_failed">Bisakahn\'t memuat gambar</string>
-  <string name="image_crop_failed">Dapatn\'t memotong gambar</string>
+  <string name="image_crop_load_failed">Gagal memuat gambar.</string>
+  <string name="image_crop_failed">Gagal memotong gambar.</string>
 </resources>

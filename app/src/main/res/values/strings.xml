@@ -39,7 +39,7 @@
   <string name="assistant_page_add_body">Add Body</string>
   <string name="assistant_page_add_header">Add Header</string>
   <string name="assistant_page_allow_conversation_system_prompt">Per-Conversation System Prompt</string>
-  <string name="assistant_page_allow_conversation_system_prompt_desc">Allow each conversation to override the assistant\'s system prompt</string>
+  <string name="assistant_page_allow_conversation_system_prompt_desc">Allow each conversation to override the assistant system prompt</string>
   <string name="assistant_page_available_variables">"Available variables: "</string>
   <string name="assistant_page_background_opacity">Background Opacity</string>
   <string name="assistant_page_background_opacity_desc">Adjust chat background image visibility</string>
@@ -147,7 +147,7 @@
   <string name="assistant_page_title">Assistant Settings</string>
   <string name="assistant_page_top_p">Top P</string>
   <string name="assistant_page_top_p_value">Top P: %s</string>
-  <string name="assistant_page_top_p_warning">Please don\'t modify this value unless you know what you\'re doing</string>
+  <string name="assistant_page_top_p_warning">Do not modify this value unless you know what you are doing.</string>
   <string name="assistant_page_use_assistant_avatar">Use Assistant Avatar</string>
   <string name="assistant_page_use_assistant_avatar_desc">Use assistant avatar and name instead of model avatar and name in chats</string>
   <string name="audio">Audio</string>
@@ -415,7 +415,7 @@
   <string name="menu_page_afternoon_greeting">Good afternoon\uD83D\uDC4B</string>
   <string name="menu_page_evening_greeting">Good evening\uD83D\uDC4B</string>
   <string name="menu_page_morning_greeting">Good morning\uD83D\uDC4B</string>
-  <string name="menu_page_night_greeting">It\'s late, take care\uD83D\uDC4B</string>
+  <string name="menu_page_night_greeting">It is late, take care\uD83D\uDC4B</string>
   <string name="mermaid_export">Export</string>
   <string name="mermaid_export_failed">Export failed</string>
   <string name="mermaid_export_success">Export successful</string>
@@ -821,7 +821,7 @@
   <string name="setting_page_color_mode_light">Light</string>
   <string name="setting_page_color_mode_system">System</string>
   <string name="setting_page_config">Configure</string>
-  <string name="setting_page_config_api_desc">You haven\'t configured API and model yet, please configure first</string>
+  <string name="setting_page_config_api_desc">You have not configured the API and model yet. Please configure them first.</string>
   <string name="setting_page_config_api_title">Please configure API and model</string>
   <string name="setting_page_data_backup">Data Backup</string>
   <string name="setting_page_data_backup_desc">Backup and restore app data</string>
@@ -852,7 +852,7 @@
   <string name="setting_page_documentation">Documentation</string>
   <string name="setting_page_documentation_desc">View app usage instructions and help documentation</string>
   <string name="setting_page_donate">Donate</string>
-  <string name="setting_page_donate_desc">If you like it, sponsor the author\'s work</string>
+  <string name="setting_page_donate_desc">If this app is useful, consider supporting its developer.</string>
   <string name="setting_page_dynamic_color">Dynamic Color</string>
   <string name="setting_page_dynamic_color_desc">Generate the app theme colors dynamically from your wallpaper</string>
   <string name="setting_page_extensions">Extensions</string>
@@ -986,7 +986,7 @@
   <string name="setting_provider_page_qr_decode_failed">Failed to parse QR code: %s</string>
   <string name="setting_provider_page_reasoning">Reasoning</string>
   <string name="setting_provider_page_response_api">Response API</string>
-  <string name="setting_provider_page_response_api_warning">Response API is OpenAI\'s next-generation API. Most providers do not support it. If you don\'t know what this is, don\'t enable it.</string>
+  <string name="setting_provider_page_response_api_warning">Response API is the next-generation API from OpenAI. Most providers do not support it. If you do not know what it does, do not enable it.</string>
   <string name="setting_provider_page_save">Save</string>
   <string name="setting_provider_page_save_success">Save successful</string>
   <string name="setting_provider_page_scan_qr_code">Scan QR Code</string>
@@ -1396,7 +1396,7 @@
   <string name="media_creation_notification_image_failed">Image generation failed</string>
   <string name="media_creation_notification_video_succeeded">Video generation completed</string>
   <string name="media_creation_notification_video_failed">Video generation failed</string>
-  <string name="media_creation_error_kind_unsupported">%1$s doesn\'t support this type of model</string>
+  <string name="media_creation_error_kind_unsupported">%1$s does not support this model type.</string>
   <string name="media_creation_error_task_exists">The task already exists</string>
   <string name="media_creation_error_interrupted">The app was closed before the task finished</string>
   <string name="media_creation_error_provider_deleted">Provider \"%1$s\" has been deleted</string>
@@ -1434,7 +1434,7 @@
   <string name="media_creation_page_file_missing">The file no longer exists</string>
   <string name="media_creation_page_gallery_write_failed">Unable to write to the gallery</string>
   <string name="media_creation_page_storage_permission_required">Grant the storage permission and try again</string>
-  <string name="media_creation_page_frames_with_references">First and last frames can\'t be used together with reference assets. Remove one of the two.</string>
+  <string name="media_creation_page_frames_with_references">The first and last frames cannot be used together with reference assets. Remove one of them.</string>
   <string name="media_creation_page_upload_not_configured_hint">This model\'s assets must be uploaded to S3 before they can be used. Tap here to set it up.</string>
   <string name="media_creation_page_prompt_placeholder">Describe what you want to generate</string>
   <string name="media_creation_page_select_model">Select model</string>
@@ -1474,7 +1474,7 @@
   <string name="media_creation_page_param_default">Default</string>
   <string name="media_creation_page_param_on">On</string>
   <string name="media_creation_page_param_off">Off</string>
-  <string name="media_creation_page_upload_dialog_title">Asset upload isn\'t set up yet</string>
+  <string name="media_creation_page_upload_dialog_title">Asset upload is not set up yet.</string>
   <string name="media_creation_page_go_configure">Set up</string>
   <string name="media_creation_page_upload_dialog_text">This model only accepts assets at public URLs. After you set up a bucket in Settings → Media → S3, assets are uploaded automatically on submission.</string>
   <string name="media_creation_page_empty_hint">Write a prompt below to generate an image or a video.\nResults can be used directly as assets for the next round.</string>
@@ -1502,24 +1502,24 @@
   <string name="media_creation_page_stop_waiting_title">Stop waiting?</string>
   <string name="media_creation_page_stop_waiting">Stop waiting</string>
   <string name="media_creation_page_keep_waiting">Keep waiting</string>
-  <string name="media_creation_page_stop_waiting_text">The task has already been submitted to the server and can\'t be withdrawn. The server may still complete it and charge for it. After stopping, you can tap \"Keep fetching the result\" at any time.</string>
-  <string name="media_creation_page_delete_record_text">This record and the files it generated will be deleted and can\'t be recovered.</string>
+  <string name="media_creation_page_stop_waiting_text">The task has already been submitted to the server and cannot be withdrawn. The server may still complete it and charge for it. After stopping, you can tap \"Keep fetching the result\" at any time.</string>
+  <string name="media_creation_page_delete_record_text">This record and its generated files will be deleted permanently.</string>
   <string name="media_creation_page_delete_record_active_text">This record is still generating. After deletion its result will no longer be fetched, and any files already generated will be deleted too.</string>
-  <string name="media_creation_page_delete_version_text">This version and the files it generated will be deleted and can\'t be recovered. The other %1$d versions will be kept.</string>
+  <string name="media_creation_page_delete_version_text">This version and its generated files will be deleted permanently. The other %1$d versions will be kept.</string>
   <string name="media_creation_page_delete_version_active_text">This version is still generating. After deletion its result will no longer be fetched, and any files already generated will be deleted too. The other %1$d versions will be kept.</string>
   <string name="media_creation_page_previous_version">Previous version</string>
   <string name="media_creation_page_next_version">Next version</string>
   <string name="media_creation_page_new_session">New session</string>
-  <string name="media_creation_page_delete_session_text">The %2$d records in session \"%1$s\" and the files they generated will be deleted and can\'t be recovered.</string>
-  <string name="media_creation_page_delete_session_active_text">The %2$d records in session \"%1$s\" and the files they generated will be deleted and can\'t be recovered. Results of tasks that are still generating will no longer be fetched.</string>
+  <string name="media_creation_page_delete_session_text">The %2$d records in session \"%1$s\" and their generated files will be deleted permanently.</string>
+  <string name="media_creation_page_delete_session_active_text">The %2$d records in session \"%1$s\" and their generated files will be deleted permanently. Results for tasks that are still generating will no longer be fetched.</string>
   <string name="media_creation_page_sessions_empty">No sessions yet</string>
   <string name="media_creation_page_sessions_empty_hint">Tap the + button to start generating images or videos</string>
   <string name="media_creation_page_record_count">%1$d records</string>
   <string name="media_creation_page_active_count">%1$d generating</string>
   <string name="media_creation_page_rename_session">Rename session</string>
-  <string name="media_creation_page_files_unreadable">%1$d files couldn\'t be read</string>
-  <string name="media_creation_page_last_frame_failed">Couldn\'t extract the last frame from the video</string>
-  <string name="media_creation_page_asset_add_failed">Couldn\'t add this asset</string>
+  <string name="media_creation_page_files_unreadable">%1$d files could not be read.</string>
+  <string name="media_creation_page_last_frame_failed">Failed to extract the last frame from the video.</string>
+  <string name="media_creation_page_asset_add_failed">Failed to add this asset.</string>
   <string name="media_creation_page_no_video_model">No video model is set up yet</string>
   <string name="media_creation_page_select_model_first">Select a model first</string>
   <string name="media_creation_page_submit_failed">Failed to submit</string>
@@ -1613,7 +1613,7 @@
   <string name="media_creation_page_deselect_all">Deselect all</string>
   <string name="media_creation_page_save">Save</string>
   <string name="media_creation_page_saving">Saving…</string>
-  <string name="media_creation_page_delete_selected_text">The %1$d selected items, along with all their versions and generated files, will be deleted and can\'t be recovered. Results of tasks that are still generating will no longer be fetched.</string>
+  <string name="media_creation_page_delete_selected_text">The %1$d selected items, along with all versions and generated files, will be deleted permanently. Results for tasks that are still generating will no longer be fetched.</string>
   <string name="media_creation_page_nothing_to_save">The selected items have no images or videos to save</string>
   <string name="media_creation_page_saved_files">Saved %1$d files to gallery</string>
   <string name="media_creation_page_saved_files_partial">Saved %1$d files, %2$d failed: %3$s</string>
@@ -1826,7 +1826,7 @@
   <string name="history_page_select">Select</string>
   <string name="history_page_selected_count">%1$d selected</string>
   <string name="history_page_exit_selection">Exit selection</string>
-  <string name="history_page_delete_selected_text">The %1$d selected conversations will be deleted. This can\'t be undone.</string>
+  <string name="history_page_delete_selected_text">The %1$d selected conversations will be deleted. This action cannot be undone.</string>
   <string name="chat_page_conversation_map">Conversation map</string>
   <string name="chat_page_delete_conversation_confirm">Delete this conversation? This cannot be undone.</string>
   <string name="chat_page_export_failed">Export failed: %1$s</string>
@@ -1842,7 +1842,7 @@
   <string name="setting_display_page_auto_compress_title">Auto-compress Context</string>
   <string name="setting_display_page_auto_compress_desc">After a reply, automatically compress the history into a summary when context usage exceeds the set ratio</string>
   <string name="setting_display_page_auto_compress_threshold_title">Trigger Ratio</string>
-  <string name="setting_display_page_auto_compress_threshold_desc">Relative to the chat model\'s context window</string>
+  <string name="setting_display_page_auto_compress_threshold_desc">Relative to the chat model context window.</string>
   <string name="error_title_auto_compress">Auto-compression failed</string>
   <string name="chat_message_tool_phone_use_observe">Read screen</string>
   <string name="chat_message_tool_phone_use_screenshot">Take screenshot</string>
@@ -1978,4 +1978,7 @@
   <string name="assistant_creation_template_research_desc">Source-based structured research, fact-checking, and objective analysis.</string>
   <string name="assistant_creation_template_research_prompt">Conduct structured research using reliable sources. Distinguish verified facts from inference and uncertainty, cross-check important claims, cite sources when available, and present balanced, objective analysis.</string>
   <string name="assistant_page_avatar_emoji">Avatar emoji</string>
+  <string name="history_page_select_chats">Select chats</string>
+  <string name="setting_mcp_page_presets">Presets</string>
+  <string name="setting_mcp_page_builtin_presets">Built-in MCP presets</string>
 </resources>
