@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.encodeToString
@@ -19,6 +20,7 @@ import me.rerere.ai.core.InputSchema
 import me.rerere.common.js.QuickJsFetchPolicy
 import me.rerere.common.js.validateFetchUrl
 import okhttp3.Dns
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -35,6 +37,7 @@ import java.util.concurrent.TimeUnit
 import okio.Buffer
 
 object RikkaHubIntelligenceSearchService : SearchService<SearchServiceOptions.RikkaHubIntelligenceOptions> {
+    private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     override val name = "RikkaHub Intelligence"
     private const val MAX_BYTES = 1_048_576L
     private const val MAX_TEXT = 12_000
@@ -135,7 +138,7 @@ object RikkaHubIntelligenceSearchService : SearchService<SearchServiceOptions.Ri
     }
 
     private suspend fun searchTavily(query: String, limit: Int, key: String): SearchResult {
-        val body = """{"query":${SearchService.json.encodeToString(query)},"max_results":${limit.coerceIn(1,20)},"search_depth":"advanced","include_answer":true}"""
+        val body = """{"query":${json.encodeToString(query)},"max_results":${limit.coerceIn(1,20)},"search_depth":"advanced","include_answer":true}"""
         val response = request("https://api.tavily.com/search", body, mapOf("Authorization" to "Bearer " + key))
         check(response.code in 200..299) { "Tavily HTTP " + response.code }
         val data = json.parseToJsonElement(response.body).jsonObject
