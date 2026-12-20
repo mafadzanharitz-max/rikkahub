@@ -174,7 +174,7 @@ internal fun isBuiltInSearchService(options: SearchServiceOptions): Boolean =
     options is SearchServiceOptions.RikkaHubIntelligenceOptions
 
 internal fun parseSearchDomainList(value: String): List<String> =
-    value.split(',', '\\n', '\\r').map(String::trim).filter(String::isNotBlank).distinct()
+    value.split(',', '\n', '\r').map(String::trim).filter(String::isNotBlank).distinct()
 
 internal fun formatSearchResultDomain(url: String): String =
     runCatching { java.net.URI(url).host?.removePrefix("www.") }.getOrNull()?.takeIf(String::isNotBlank) ?: url

@@ -40,7 +40,7 @@ class RikkaHubIntelligenceSettingTest {
 
     @Test
     fun `domain lists accept commas and line breaks without duplicates`(): Unit {
-        assertEquals(listOf("example.id", "news.test"), parseSearchDomainList("example.id, news.test\\nexample.id"))
+        assertEquals(listOf("example.id", "news.test"), parseSearchDomainList("example.id, news.test\nexample.id"))
     }
 
     @Test
