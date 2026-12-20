@@ -50,6 +50,13 @@ class SettingsFieldsTest {
     }
 
     @Test
+    fun `media preview setting defaults on and serializes`(): Unit {
+        assertTrue(DisplaySetting().enableAutoRenderMediaPreview)
+        val settings = Settings(displaySetting = DisplaySetting(enableAutoRenderMediaPreview = false))
+        val restored = mutablePreferencesOf().apply { putSettings(settings) }.toSettings()
+        assertFalse(restored.displaySetting.enableAutoRenderMediaPreview)
+    }
+    @Test
     fun `settings survive a round trip through preferences`() {
         // 样本里和默认值相同的字段测不出读写是否对得上
         val defaults = emptyPreferences().toSettings()
@@ -172,7 +179,7 @@ private val SAMPLE = Settings(
     themeId = "custom",
     customThemes = listOf(CustomTheme(id = "theme", name = "Theme")),
     developerMode = true,
-    displaySetting = DisplaySetting(userNickname = "me"),
+    displaySetting = DisplaySetting(userNickname = "me", enableAutoRenderMediaPreview = false),
     networkSetting = NetworkSetting(userAgent = "agent"),
     favoriteModels = listOf(id(30)),
     chatModelId = id(1),

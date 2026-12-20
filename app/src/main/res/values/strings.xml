@@ -2017,4 +2017,8 @@
   <string name="search_test_success">Search succeeded · %1$d results</string>
   <string name="search_test_no_results">The search completed but returned no results.</string>
   <string name="search_test_failed">Search failed</string>
+  <string name="setting_display_page_auto_render_media_title">Auto-render media previews</string>
+  <string name="setting_display_page_auto_render_media_desc">Show standalone HTTPS image links and research thumbnails inline. Disable to save mobile data.</string>
+  <string name="chat_message_link_preview_unavailable">Preview unavailable</string>
+
 </resources>
