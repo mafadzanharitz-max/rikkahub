@@ -27,7 +27,7 @@ class AppLocaleTest {
             assertEquals("id", Locale.getDefault().language)
             assertEquals("Pengaturan", localized.getString(R.string.settings))
             assertEquals("Pengaturan Umum", localized.getString(R.string.setting_page_general_settings))
-            assertEquals("Riwayat Chat", localized.getString(R.string.chat_page_history))
+            assertEquals("Riwayat Percakapan", localized.getString(R.string.chat_page_history))
             assertEquals("Cari Pesan", localized.getString(R.string.search_page_title))
             assertEquals("Pengaturan Asisten", localized.getString(R.string.assistant_page_title))
             assertEquals("MCP", localized.getString(R.string.setting_mcp_page_title))
