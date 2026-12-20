@@ -129,25 +129,36 @@ internal fun UsageWindow.shortLabel(): String {
     return "$count${unit.suffix}"
 }
 
-// 5 小时 -> 5-hour limit，一周 -> Weekly limit
-@Composable
-internal fun UsageWindow.longLabel(): String {
-    val (count, unit) = windowMinutes?.toWindowSpan()
-        ?: return stringResource(R.string.setting_provider_page_usage_limit)
+internal data class UsageWindowLabel(
+    val resourceId: Int,
+    val count: Int? = null,
+)
+
+internal fun usageWindowLabel(windowMinutes: Int?): UsageWindowLabel {
+    val (count, unit) = windowMinutes?.takeIf { it > 0 }?.toWindowSpan()
+        ?: return UsageWindowLabel(R.string.setting_provider_page_usage_limit)
     return when (unit) {
         WindowUnit.WEEK -> if (count == 1) {
-            stringResource(R.string.setting_provider_page_usage_limit_weekly)
+            UsageWindowLabel(R.string.setting_provider_page_usage_limit_weekly)
         } else {
-            stringResource(R.string.setting_provider_page_usage_limit_weeks, count)
+            UsageWindowLabel(R.string.setting_provider_page_usage_limit_weeks, count)
         }
 
         WindowUnit.DAY -> if (count == 1) {
-            stringResource(R.string.setting_provider_page_usage_limit_daily)
+            UsageWindowLabel(R.string.setting_provider_page_usage_limit_daily)
         } else {
-            stringResource(R.string.setting_provider_page_usage_limit_days, count)
+            UsageWindowLabel(R.string.setting_provider_page_usage_limit_days, count)
         }
 
-        WindowUnit.HOUR -> stringResource(R.string.setting_provider_page_usage_limit_hours, count)
-        WindowUnit.MINUTE -> stringResource(R.string.setting_provider_page_usage_limit_minutes, count)
+        WindowUnit.HOUR -> UsageWindowLabel(R.string.setting_provider_page_usage_limit_hours, count)
+        WindowUnit.MINUTE -> UsageWindowLabel(R.string.setting_provider_page_usage_limit_minutes, count)
     }
+}
+
+// 5 小时 -> 5-hour limit，一周 -> Weekly limit
+@Composable
+internal fun UsageWindow.longLabel(): String {
+    val label = usageWindowLabel(windowMinutes)
+    return label.count?.let { stringResource(label.resourceId, it) }
+        ?: stringResource(label.resourceId)
 }

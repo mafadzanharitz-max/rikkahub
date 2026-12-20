@@ -152,4 +152,16 @@
   <string name="setting_mcp_page_import_confirm">Impor</string>
   <string name="setting_page_app_language_save_failed">Gagal menyimpan pilihan bahasa. Coba lagi.</string>
   <string name="setting_mcp_page_name_invalid">Nama hanya boleh berisi huruf, angka, spasi, titik, tanda hubung, atau garis bawah.</string>
+  <string name="setting_provider_page_usage">Penggunaan</string>
+  <string name="setting_provider_page_usage_loading">Memuat penggunaan</string>
+  <string name="setting_provider_page_usage_failed">Gagal memuat penggunaan</string>
+  <string name="setting_provider_page_usage_none">Tidak ada batas penggunaan</string>
+  <string name="setting_provider_page_usage_resets">Diatur ulang %1$s</string>
+  <string name="setting_provider_page_usage_limit">Batas penggunaan</string>
+  <string name="setting_provider_page_usage_limit_weekly">Batas mingguan</string>
+  <string name="setting_provider_page_usage_limit_daily">Batas harian</string>
+  <string name="setting_provider_page_usage_limit_weeks">Batas %1$d minggu</string>
+  <string name="setting_provider_page_usage_limit_days">Batas %1$d hari</string>
+  <string name="setting_provider_page_usage_limit_hours">Batas %1$d jam</string>
+  <string name="setting_provider_page_usage_limit_minutes">Batas %1$d menit</string>
 </resources>
