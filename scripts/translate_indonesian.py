@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = ("app", "search", "ui", "oauth")
 LOCALES = ("values-in", "values-id")
+EXPECTED_TOTAL_KEYS = 2030
 PLACEHOLDER_RE = re.compile(
     r"\\n|\\'|%(?:\d+\$)?[-#+ 0,(<]*\d*(?:\.\d+)?[a-zA-Z%]"
     r"|\{\{[^{}]+\}\}|\{[A-Za-z_][A-Za-z0-9_.-]*\}|&(?:amp|lt|gt|quot|apos);"
@@ -225,8 +226,8 @@ def validate():
                     errors.append(f"{module}/{locale}:{key}: placeholder mismatch")
         if len(serialized) == 2 and serialized["values-in"] != serialized["values-id"]:
             errors.append(f"{module}: values-in and values-id are not byte-identical")
-    if total != 2027:
-        errors.append(f"Expected 2,027 source keys, found {total}")
+    if total != EXPECTED_TOTAL_KEYS:
+        errors.append(f"Expected {EXPECTED_TOTAL_KEYS:,} source keys, found {total}")
     if errors:
         print("Indonesian localization validation FAILED:", file=sys.stderr)
         for error in errors:
