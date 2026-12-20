@@ -1,7 +1,9 @@
 name: Generate complete Indonesian localization
 
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - armv7/mainline
 
 permissions:
   contents: write
@@ -12,7 +14,7 @@ concurrency:
 
 jobs:
   translate:
-    if: github.ref == 'refs/heads/armv7/mainline'
+    if: github.ref == 'refs/heads/armv7/mainline' && github.actor != 'github-actions[bot]'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
