@@ -151,4 +151,5 @@
   <string name="setting_mcp_page_import_desc">Tempel konfigurasi JSON Server MCP. Mendukung format standar mcpServers</string>
   <string name="setting_mcp_page_import_confirm">Impor</string>
   <string name="setting_page_app_language_save_failed">Gagal menyimpan pilihan bahasa. Coba lagi.</string>
+  <string name="setting_mcp_page_name_invalid">Nama hanya boleh berisi huruf, angka, spasi, titik, tanda hubung, atau garis bawah.</string>
 </resources>

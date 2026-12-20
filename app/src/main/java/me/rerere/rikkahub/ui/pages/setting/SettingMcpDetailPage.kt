@@ -755,6 +755,10 @@ private fun McpToolCard(
     }
 }
 
-private fun isValidMcpName(name: String): Boolean {
-    return name.isEmpty() || name.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }
+internal fun isValidMcpName(name: String): Boolean {
+    val trimmedName = name.trim()
+    return trimmedName.isNotEmpty() && trimmedName.all { char ->
+        char in 'a'..'z' || char in 'A'..'Z' || char in '0'..'9' ||
+            char == ' ' || char == '.' || char == '-' || char == '_'
+    }
 }
