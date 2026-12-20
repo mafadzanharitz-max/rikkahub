@@ -13,7 +13,7 @@ class RikkaHubIntelligenceSearchServiceTest {
     fun `options serialize BYOK and preferences`() {
         val options = SearchServiceOptions.RikkaHubIntelligenceOptions(autoScrapeTopResults = true, defaultTimeRange = "week",
             includeDomains = listOf("example.id"), jinaApiKey = "j", tavilyApiKey = "t", exaApiKey = "e", firecrawlApiKey = "f")
-        val decoded = SearchService.json.decodeFromString<SearchServiceOptions>(SearchService.json.encodeToString(options))
+        val decoded = SearchService.json.decodeFromString<SearchServiceOptions>(SearchService.json.encodeToString<SearchServiceOptions>(options))
             as SearchServiceOptions.RikkaHubIntelligenceOptions
         assertEquals(options, decoded)
     }
