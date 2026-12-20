@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -104,6 +105,11 @@ import org.koin.core.parameter.parametersOf
 import sh.calvin.reorderable.ReorderableColumn
 import kotlin.uuid.Uuid
 
+internal fun shouldSyncAssistantPromptDraft(
+    currentDraft: String,
+    previousAssistantPrompt: String,
+): Boolean = currentDraft == previousAssistantPrompt
+
 @Composable
 fun AssistantPromptPage(id: String) {
     val vm: AssistantDetailVM = koinViewModel(
@@ -165,12 +171,27 @@ private fun AssistantPromptContent(
                 val systemPromptValue = rememberTextFieldState(
                     initialText = assistant.systemPrompt,
                 )
+                var previousAssistant by remember { mutableStateOf(assistant) }
+                val currentAssistant by androidx.compose.runtime.rememberUpdatedState(assistant)
+                val currentOnUpdate by androidx.compose.runtime.rememberUpdatedState(onUpdate)
+
+                LaunchedEffect(assistant) {
+                    val previous = previousAssistant
+                    val currentText = systemPromptValue.text.toString()
+                    if (shouldSyncAssistantPromptDraft(currentText, previous.systemPrompt)) {
+                        if (currentText != assistant.systemPrompt) {
+                            systemPromptValue.setTextAndPlaceCursorAtEnd(assistant.systemPrompt)
+                        }
+                    } else if (previous.id != assistant.id) {
+                        currentOnUpdate(assistant.copy(systemPrompt = currentText))
+                    }
+                    previousAssistant = assistant
+                }
+
                 LaunchedEffect(Unit) {
-                    snapshotFlow { systemPromptValue.text }.collect {
-                        onUpdate(
-                            assistant.copy(
-                                systemPrompt = it.toString()
-                            )
+                    snapshotFlow { systemPromptValue.text.toString() }.collect { text ->
+                        currentOnUpdate(
+                            currentAssistant.copy(systemPrompt = text)
                         )
                     }
                 }
