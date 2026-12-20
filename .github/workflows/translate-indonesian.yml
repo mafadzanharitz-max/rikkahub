@@ -29,8 +29,6 @@ jobs:
       - name: Validate all Indonesian translations offline
         run: python3 scripts/translate_indonesian.py --validate
       - name: Commit and push the complete localization atomically
-        env:
-          GH_TOKEN: \${{ github.token }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"

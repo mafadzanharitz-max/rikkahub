@@ -40,7 +40,7 @@ jobs:
             oauth/src/main/res/values-id/strings.xml
           )
           complete=true
-          for file in "\${files[@]}"; do
+          for file in "${files[@]}"; do
             if [[ ! -s "$file" ]]; then complete=false; break; fi
           done
           if [[ "$complete" == true ]]; then
