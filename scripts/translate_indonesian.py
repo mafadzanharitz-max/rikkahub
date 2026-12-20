@@ -187,10 +187,10 @@ def generate():
             value = translated[key] if key in translated else existing[key]
             element = ET.SubElement(root, "string", dict(source_entry.attrib))
             element.text = value
-            element.tail = "\\n  "
+            element.tail = "\n  "
             total += 1
         if len(root):
-            root[-1].tail = "\\n"
+            root[-1].tail = "\n"
         for locale in LOCALES:
             write_tree(output, resource_path(module, locale))
         print(f"{module}: wrote {len(source)} keys to values-in and values-id.", flush=True)
