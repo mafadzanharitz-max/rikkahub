@@ -1965,4 +1965,17 @@
   <string name="debug_page_recovered_assistants">Recovered %1$d assistants</string>
   <string name="debug_page_recovery_failed">Recovery failed: %1$s</string>
   <string name="setting_page_app_language_save_failed">Could not save the language preference. Please try again.</string>
+  <string name="assistant_creation_templates_title">Built-in templates</string>
+  <string name="assistant_creation_template_custom">Blank / Custom</string>
+  <string name="assistant_creation_template_custom_desc">Start with an empty assistant and customize everything.</string>
+  <string name="assistant_creation_template_translator">Translator &amp; Languages</string>
+  <string name="assistant_creation_template_translator_desc">Accurate translation, natural tone, and language learning.</string>
+  <string name="assistant_creation_template_translator_prompt">Translate accurately while preserving meaning, context, and nuance. Use natural phrasing in the target language. When useful, explain vocabulary, grammar, and language-learning points.</string>
+  <string name="assistant_creation_template_writer">Writer &amp; Summaries</string>
+  <string name="assistant_creation_template_writer_desc">Text editing, writing structure, and concise key-point summaries.</string>
+  <string name="assistant_creation_template_writer_prompt">Help write and edit clear, engaging text. Improve organization, structure, clarity, and tone while preserving the author\'s intent. Summarize long material into concise, well-organized key points.</string>
+  <string name="assistant_creation_template_research">Research &amp; Analysis</string>
+  <string name="assistant_creation_template_research_desc">Source-based structured research, fact-checking, and objective analysis.</string>
+  <string name="assistant_creation_template_research_prompt">Conduct structured research using reliable sources. Distinguish verified facts from inference and uncertainty, cross-check important claims, cite sources when available, and present balanced, objective analysis.</string>
+  <string name="assistant_page_avatar_emoji">Avatar emoji</string>
 </resources>

@@ -164,4 +164,18 @@
   <string name="setting_provider_page_usage_limit_days">Batas %1$d hari</string>
   <string name="setting_provider_page_usage_limit_hours">Batas %1$d jam</string>
   <string name="setting_provider_page_usage_limit_minutes">Batas %1$d menit</string>
+  <string name="assistant_creation_templates_title">Template bawaan</string>
+  <string name="assistant_creation_template_custom">Kosong / Custom</string>
+  <string name="assistant_creation_template_custom_desc">Mulai dengan asisten kosong dan sesuaikan semuanya.</string>
+  <string name="assistant_creation_template_translator">Penerjemah &amp; Bahasa</string>
+  <string name="assistant_creation_template_translator_desc">Terjemahan akurat, nuansa alami, dan pembelajaran bahasa.</string>
+  <string name="assistant_creation_template_translator_prompt">Terjemahkan secara akurat dengan mempertahankan makna, konteks, dan nuansa. Gunakan ungkapan yang alami dalam bahasa tujuan. Jika bermanfaat, jelaskan kosakata, tata bahasa, dan hal-hal yang mendukung pembelajaran bahasa.</string>
+  <string name="assistant_creation_template_writer">Penulis &amp; Ringkasan</string>
+  <string name="assistant_creation_template_writer_desc">Penyuntingan teks, struktur tulisan, dan ringkasan poin inti.</string>
+  <string name="assistant_creation_template_writer_prompt">Bantu menulis dan menyunting teks yang jelas serta menarik. Perbaiki organisasi, struktur, kejelasan, dan gaya tanpa mengubah maksud penulis. Ringkas materi panjang menjadi poin-poin inti yang padat dan terstruktur.</string>
+  <string name="assistant_creation_template_research">Riset &amp; Analisis</string>
+  <string name="assistant_creation_template_research_desc">Riset terstruktur berbasis sumber, verifikasi fakta, dan analisis objektif.</string>
+  <string name="assistant_creation_template_research_prompt">Lakukan riset terstruktur menggunakan sumber tepercaya. Bedakan fakta terverifikasi dari inferensi dan ketidakpastian, periksa silang klaim penting, cantumkan sumber jika tersedia, dan sajikan analisis yang seimbang serta objektif.</string>
+  <string name="assistant_page_avatar_emoji">Emoji Avatar</string>
+  <string name="assistant_page_system_prompt">Prompt Sistem</string>
 </resources>
