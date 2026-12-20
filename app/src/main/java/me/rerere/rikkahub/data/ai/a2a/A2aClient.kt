@@ -23,6 +23,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import okhttp3.Call
+import okhttp3.Dns
+import okhttp3.OkHttpClient
 import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -30,6 +32,10 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
 import java.net.URI
+import java.net.InetAddress
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.UnknownHostException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -79,11 +85,20 @@ data class A2aHttpResponse(val code: Int, val body: String)
 
 class A2aProtocolException(message: String) : IOException(message)
 
-class A2aClient(
+class A2aClient @Deprecated("Use A2aClient.createSecure() for production") constructor(
     private val callFactory: Call.Factory,
     private val json: Json = Json { ignoreUnknownKeys = true; explicitNulls = false },
     private val timeoutMillis: Long = 20_000,
+    private val defaultHeaders: Map<String, String> = emptyMap(),
+    private val requireHttps: Boolean = false,
 ) {
+    internal fun withHeaders(headers: Map<String, String>): A2aClient =
+        A2aClient(callFactory, json, timeoutMillis, defaultHeaders + headers, requireHttps)
+
+    private fun Request.Builder.applyAgentHeaders(): Request.Builder {
+        defaultHeaders.forEach { (name, value) -> header(name, value) }
+        return this
+    }
     init {
         require(timeoutMillis in 1..120_000) { "A2A timeout is outside the allowed range" }
     }
@@ -93,12 +108,10 @@ class A2aClient(
         val endpoint = requireSafeEndpoint(
             cardUrl ?: base.trimEnd('/') + "/.well-known/agent.json"
         )
-        val response = execute(Request.Builder().url(endpoint).get().build())
+        val response = execute(Request.Builder().url(endpoint).get().applyAgentHeaders().build())
         requireSuccess(response)
         return try {
-            json.decodeFromString<A2aAgentCard>(response.body).validate().also { card ->
-                requireSafeEndpoint(card.url)
-            }
+            json.decodeFromString<A2aAgentCard>(response.body).validate().also { card -> requireSafeEndpoint(card.url) }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -191,6 +204,7 @@ class A2aClient(
         val request = Request.Builder()
             .url(safeEndpoint)
             .post(json.encodeToString(JsonObject.serializer(), payload).toRequestBody(JSON))
+            .applyAgentHeaders()
             .build()
 
         return callbackFlow {
@@ -278,6 +292,7 @@ class A2aClient(
         val request = Request.Builder()
             .url(safeEndpoint)
             .post(json.encodeToString(JsonObject.serializer(), payload).toRequestBody(JSON))
+            .applyAgentHeaders()
             .build()
         val response = execute(request)
         requireSuccess(response)
@@ -351,12 +366,69 @@ class A2aClient(
         } catch (_: Exception) {
             throw A2aProtocolException("A2A endpoint URL is invalid")
         }
-        require(uri.scheme.equals("https", true) || uri.scheme.equals("http", true))
+        require(uri.scheme.equals("https", true) || (!requireHttps && uri.scheme.equals("http", true))) {
+            "A2A endpoint must use HTTPS"
+        }
         require(!uri.host.isNullOrBlank() && uri.userInfo == null && uri.fragment == null)
+        if (requireHttps && isIpLiteral(uri.host)) {
+            val address = runCatching { InetAddress.getByName(uri.host.removePrefix("[").removeSuffix("]")) }.getOrNull()
+                ?: throw A2aProtocolException("A2A endpoint host is invalid")
+            if (isUnsafeAddress(address)) throw A2aProtocolException("A2A endpoint resolves to a prohibited address")
+        }
         return uri.toASCIIString()
     }
 
-    private companion object {
+    companion object {
+        fun createSecure(
+            headers: Map<String, String> = emptyMap(),
+            bearerToken: String? = null,
+            timeoutMillis: Long = 20_000,
+            dns: Dns = Dns.SYSTEM,
+        ): A2aClient {
+            val safeDns = Dns { hostname ->
+                val addresses = dns.lookup(hostname)
+                if (addresses.isEmpty() || addresses.any(::isUnsafeAddress)) {
+                    throw UnknownHostException("A2A DNS resolved to a prohibited address")
+                }
+                addresses
+            }
+            val secureHeaders = buildMap {
+                putAll(headers)
+                if (!bearerToken.isNullOrBlank()) put("Authorization", "Bearer $bearerToken")
+            }
+            val http = OkHttpClient.Builder()
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .dns(safeDns)
+                .addInterceptor { chain ->
+                    val url = chain.request().url
+                    if (url.scheme != "https") throw IOException("A2A production transport requires HTTPS")
+                    if (isIpLiteral(url.host) && isUnsafeAddress(InetAddress.getByName(url.host))) {
+                        throw IOException("A2A endpoint resolves to a prohibited address")
+                    }
+                    chain.proceed(chain.request())
+                }
+                .build()
+            return A2aClient(http, timeoutMillis = timeoutMillis, defaultHeaders = secureHeaders, requireHttps = true)
+        }
+
+        private fun isIpLiteral(host: String): Boolean =
+            host.startsWith("[") || host.matches(Regex("[0-9.]+")) || host.contains(":")
+
+        private fun isUnsafeAddress(address: InetAddress): Boolean {
+            if (address.isAnyLocalAddress || address.isLoopbackAddress ||
+                address.isLinkLocalAddress || address.isSiteLocalAddress || address.isMulticastAddress
+            ) return true
+            if (address is Inet6Address && ((address.address[0].toInt() and 0xff) and 0xfe) == 0xfc) return true
+            if (address is Inet4Address) {
+                val bytes = address.address.map { it.toInt() and 0xff }
+                if (bytes[0] == 100 && bytes[1] in 64..127) return true
+                if (bytes[0] == 169 && bytes[1] == 254) return true
+                if (bytes[0] >= 224) return true
+            }
+            return false
+        }
+
         val JSON = "application/json; charset=utf-8".toMediaType()
     }
 }
