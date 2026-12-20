@@ -1,0 +1,52 @@
+name: Generate complete Indonesian localization
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: translate-indonesian-armv7-mainline
+  cancel-in-progress: false
+
+jobs:
+  translate:
+    if: github.ref == 'refs/heads/armv7/mainline'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout official ARMv7 branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: armv7/mainline
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Generate Indonesian translations
+        run: python3 scripts/translate_indonesian.py --generate
+      - name: Validate all Indonesian translations offline
+        run: python3 scripts/translate_indonesian.py --validate
+      - name: Commit and push the complete localization atomically
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add \
+            app/src/main/res/values-in/strings.xml \
+            app/src/main/res/values-id/strings.xml \
+            search/src/main/res/values-in/strings.xml \
+            search/src/main/res/values-id/strings.xml \
+            ui/src/main/res/values-in/strings.xml \
+            ui/src/main/res/values-id/strings.xml \
+            oauth/src/main/res/values-in/strings.xml \
+            oauth/src/main/res/values-id/strings.xml
+          if git diff --cached --quiet; then
+            echo "All Indonesian resources are already current; no commit is needed."
+            exit 0
+          fi
+          git commit -m "feat(i18n): complete Indonesian localization across all modules"
+          git push origin HEAD:refs/heads/armv7/mainline

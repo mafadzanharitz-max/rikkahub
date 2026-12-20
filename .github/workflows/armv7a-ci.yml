@@ -26,6 +26,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Validate Indonesian localization when complete resources are committed
+        run: |
+          set -euo pipefail
+          files=(
+            app/src/main/res/values-in/strings.xml
+            app/src/main/res/values-id/strings.xml
+            search/src/main/res/values-in/strings.xml
+            search/src/main/res/values-id/strings.xml
+            ui/src/main/res/values-in/strings.xml
+            ui/src/main/res/values-id/strings.xml
+            oauth/src/main/res/values-in/strings.xml
+            oauth/src/main/res/values-id/strings.xml
+          )
+          complete=true
+          for file in "\${files[@]}"; do
+            if [[ ! -s "$file" ]]; then complete=false; break; fi
+          done
+          if [[ "$complete" == true ]]; then
+            python3 scripts/translate_indonesian.py --validate
+          else
+            echo "::notice::Skipping full Indonesian validation until generated locale XML files are committed."
+          fi
       - name: Test ARMv7 ELF APK validator
         run: python3 -m unittest discover -s scripts/ci -p 'test_verify_armv7_elf.py' -v
       - name: Test Knowledge FTS workspace scope SQL
