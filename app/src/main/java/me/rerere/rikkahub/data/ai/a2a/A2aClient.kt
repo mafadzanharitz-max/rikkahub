@@ -96,7 +96,9 @@ class A2aClient(
         val response = execute(Request.Builder().url(endpoint).get().build())
         requireSuccess(response)
         return try {
-            json.decodeFromString<A2aAgentCard>(response.body).validate()
+            json.decodeFromString<A2aAgentCard>(response.body).validate().also { card ->
+                requireSafeEndpoint(card.url)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

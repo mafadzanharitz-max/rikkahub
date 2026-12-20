@@ -184,4 +184,20 @@ class A2aClientTest {
         job.cancelAndJoin()
         assertTrue(job.isCancelled)
     }
+    @Test
+    fun `secure factory rejects HTTP and prohibited literal or DNS addresses`(): Unit = runBlocking {
+        val secure = A2aClient.createSecure()
+        assertSuspendThrows(IllegalArgumentException::class.java) {
+            secure.discover("http://agent.example")
+        }
+        assertSuspendThrows(A2aProtocolException::class.java) {
+            secure.discover("https://127.0.0.1")
+        }
+        val privateDns = okhttp3.Dns { listOf(java.net.InetAddress.getByName("10.0.0.8")) }
+        val dnsProtected = A2aClient.createSecure(dns = privateDns)
+        assertSuspendThrows(A2aProtocolException::class.java) {
+            dnsProtected.discover("https://agent.example")
+        }
+    }
+
 }

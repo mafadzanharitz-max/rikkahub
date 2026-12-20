@@ -23,7 +23,9 @@ internal fun createA2aTool(
     card: A2aAgentCard,
     skill: A2aSkill,
     client: A2aClient,
+    headers: Map<String, String> = emptyMap(),
 ): Tool {
+    val configuredClient = client.withHeaders(headers)
     card.validate()
     require(card.skills.any { it.id == skill.id }) { "Skill does not belong to Agent Card" }
     return Tool(
@@ -42,9 +44,9 @@ internal fun createA2aTool(
                 ?.takeIf { it.isNotBlank() }
                 ?: throw IllegalArgumentException("A2A message is required")
             val result = if (card.capabilities.streaming) {
-                client.streamMessage(card, message).toList().joinToString("\n")
+                configuredClient.streamMessage(card, message).toList().joinToString("\n")
             } else {
-                client.sendMessage(card.url, message)
+                configuredClient.sendMessage(card.url, message)
             }
             listOf(UIMessagePart.Text(result))
         },
