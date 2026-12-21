@@ -98,10 +98,10 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
                 CardGroup(
                     title = { Text(stringResource(R.string.setting_display_page_conversation_drafts_title)) },
                 ) {
-                    Text(
-                        stringResource(R.string.setting_display_page_conversation_drafts_desc),
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyMedium,
+                    item(
+                        headlineContent = {
+                            Text(stringResource(R.string.setting_display_page_conversation_drafts_desc))
+                        },
                     )
                 }
             }
