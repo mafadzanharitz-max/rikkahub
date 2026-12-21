@@ -798,30 +798,43 @@ class ChatService(
                         },
                     )
                     finishReason = null
-                    runAgent(request, hooks).flowOn(Dispatchers.IO).collect { event ->
-                        when (event) {
-                            is AgentEvent.MessageUpdated -> {
-                                // 生成过程中只有网络重试的提示会留着，收到新内容说明重试已经成功
-                                session.processingStatus.value = null
-                                session.update { it.upsertMessage(replyNodeId, event.message) }
-                                session.replyMessageId.value = event.message.id
-                                // 通知等边缘副作用由 ChatNotificationManager 消费；
-                                // tryEmit 不挂起，事件丢失只影响单次通知更新，不能反压生成链
-                                appEventBus.tryEmit(
-                                    AppEvent.ChatGenerationUpdate(conversationId, event.message, senderName)
-                                )
-                            }
+                    val streamBatcher = StreamingUpdateBatcher<UIMessage>()
+                    fun publishMessage(message: UIMessage) {
+                        session.update { it.upsertMessage(replyNodeId, message) }
+                        session.replyMessageId.value = message.id
+                        appEventBus.tryEmit(
+                            AppEvent.ChatGenerationUpdate(conversationId, message, senderName)
+                        )
+                    }
+                    try {
+                        runAgent(request, hooks).flowOn(Dispatchers.IO).collect { event ->
+                            when (event) {
+                                is AgentEvent.MessageUpdated -> {
+                                    session.processingStatus.value = null
+                                    if (event.message.parts.any { it is UIMessagePart.Text }) {
+                                        streamBatcher.offer(event.message, System.nanoTime() / 1_000_000L)
+                                            ?.let(::publishMessage)
+                                    } else {
+                                        // Flush pending text before publishing reasoning/tool-only changes.
+                                        streamBatcher.flush()?.let(::publishMessage)
+                                        publishMessage(event.message)
+                                    }
+                                }
 
-                            is AgentEvent.Retrying -> {
-                                logRetry(event.attempt)
-                                session.processingStatus.value = retryStatus(event.attempt)
-                            }
+                                is AgentEvent.Retrying -> {
+                                    logRetry(event.attempt)
+                                    session.processingStatus.value = retryStatus(event.attempt)
+                                }
 
-                            is AgentEvent.Finished -> {
-                                Log.i(TAG, "runTurn: finished (${event.reason})")
-                                finishReason = event.reason
+                                is AgentEvent.Finished -> {
+                                    Log.i(TAG, "runTurn: finished (${event.reason})")
+                                    finishReason = event.reason
+                                }
                             }
                         }
+                    } finally {
+                        // Flush the final cumulative text snapshot even on stop, cancellation, or failure.
+                        streamBatcher.flush()?.let(::publishMessage)
                     }
                     if (finishReason != AgentFinishReason.Paused) break
 

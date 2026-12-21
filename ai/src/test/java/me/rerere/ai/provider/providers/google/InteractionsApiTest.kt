@@ -545,4 +545,14 @@ class InteractionsApiTest {
         }
     }
 
+    @Test
+    fun `Interactions usage maps thought tokens to reasoning usage`() {
+        val usage = parseInteractionsUsage(
+            Json.parseToJsonElement(
+                """{"total_input_tokens":10,"total_output_tokens":20,"total_thought_tokens":7,"total_tokens":37}"""
+            ).jsonObject
+        )
+        assertEquals(7, usage?.reasoningTokens)
+    }
+
 }
