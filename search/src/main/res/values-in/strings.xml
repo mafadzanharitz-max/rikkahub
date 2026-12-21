@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="bing_desc">Perhatikan bahwa pencarian Bing berbasis perayap, yang mungkin tidak stabil dan tidak disarankan.</string>
+  <string name="click_to_get_api_key">Klik untuk mendapatkan Kunci API</string>
+  <string name="searxng_desc_1">Dukungan format JSON harus diaktifkan di settings.yml:</string>
+  <string name="searxng_desc_2">pencarian:\n format:\n - html\n - json</string>
+  <string name="custom_js_desc">Penyedia pencarian khusus didukung oleh QuickJS. Menerapkan fungsi pencarian (kueri, ukuran hasil) dan mengikis (url) secara opsional. Gunakan ambil(url, opsi?) untuk permintaan HTTP.</string>
+  <string name="rikka_intelligence_desc">Pencarian dan ekstraksi bawaan berdasarkan skrip khusus asli. Scraping dapat mengirimkan URL yang dipilih ke Jina Reader, layanan pihak ketiga. Permintaan bawaan memerlukan HTTPS dan menerapkan batas permintaan dan respons.</string>
+</resources>

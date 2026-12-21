@@ -1,0 +1,33 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="sketch_dialog_undo">Batalkan</string>
+  <string name="sketch_dialog_redo">Ulangi</string>
+  <string name="sketch_dialog_clear">Hapus</string>
+  <string name="sketch_dialog_eraser">Penghapus</string>
+  <string name="sketch_dialog_discard_title">Buang sketsa?</string>
+  <string name="sketch_dialog_discard_message">Gambar Anda akan menjadi hilang.</string>
+  <string name="sketch_dialog_custom_color">Warna khusus</string>
+  <string name="sketch_dialog_paper">Kanvas</string>
+  <string name="sketch_dialog_paper_auto">Layar pas</string>
+  <string name="sketch_dialog_choose_image">Pilih gambar</string>
+  <string name="sketch_dialog_remove_image">Hapus gambar</string>
+  <string name="sketch_dialog_image_load_failed">Gagal memuat gambar.</string>
+  <string name="sketch_dialog_brush_pen">Pen</string>
+  <string name="sketch_dialog_brush_marker">Marker</string>
+  <string name="sketch_dialog_brush_highlighter">Highlighter</string>
+  <string name="sketch_dialog_brush_dashed">Putus garis</string>
+  <string name="sketch_dialog_brush_calligraphy">Kuas kaligrafi</string>
+  <string name="sketch_dialog_brush_flat">Flat pen</string>
+  <string name="sketch_dialog_text">Teks</string>
+  <string name="sketch_dialog_select">Pilih</string>
+  <string name="chart_mode_chart">Bagan</string>
+  <string name="chart_mode_table">Tabel</string>
+  <string name="chart_series">Seri</string>
+  <string name="chart_series_name">Seri %1$d</string>
+  <string name="image_crop_rotate">Putar</string>
+  <string name="image_crop_reset">Reset</string>
+  <string name="image_crop_free">Gratis</string>
+  <string name="image_crop_original">Asli</string>
+  <string name="image_crop_load_failed">Gagal memuat gambar.</string>
+  <string name="image_crop_failed">Gagal memotong gambar.</string>
+</resources>

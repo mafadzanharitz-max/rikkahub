@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="oauth_notification_channel_name">Otorisasi OAuth</string>
+  <string name="oauth_notification_title">Otorisasi sedang berlangsung</string>
+  <string name="oauth_notification_text">Menunggu panggilan balik otorisasi browser…</string>
+  <string name="oauth_callback_success_title">Otorisasi selesai</string>
+  <string name="oauth_callback_success_message">Akun telah berhasil dihubungkan.</string>
+  <string name="oauth_callback_success_hint">Anda dapat menutup tab ini dan kembali ke RikkaHub.</string>
+  <string name="oauth_callback_error_title">Otorisasi gagal</string>
+  <string name="oauth_callback_error_message">Penyedia otorisasi tidak menyetujui permintaan ini.</string>
+  <string name="oauth_callback_error_hint">Tutup tab ini dan coba lagi dari RikkaHub.</string>
+  <string name="oauth_callback_invalid_title">Panggilan balik otorisasi tidak valid</string>
+  <string name="oauth_callback_invalid_message">Otorisasi informasi panggilan balik hilang atau telah kedaluwarsa.</string>
+  <string name="oauth_callback_invalid_hint">Kembali ke RikkaHub dan mulai otorisasi lagi.</string>
+  <string name="oauth_callback_handled_title">Otorisasi sudah ditangani</string>
+  <string name="oauth_callback_handled_message">Panggilan balik otorisasi ini telah ditangani.</string>
+  <string name="oauth_callback_handled_hint">Anda dapat menutup tab ini dengan aman dan kembali ke RikkaHub.</string>
+</resources>
