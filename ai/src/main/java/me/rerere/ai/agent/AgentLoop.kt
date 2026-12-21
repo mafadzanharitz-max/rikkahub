@@ -9,6 +9,11 @@ import kotlinx.serialization.json.put
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.sum
 import me.rerere.ai.provider.TextGenerationParams
+import me.rerere.ai.provider.Provider
+import me.rerere.ai.provider.ProviderSetting
+import me.rerere.ai.provider.Model
+import me.rerere.ai.provider.ProviderHttpException
+import java.io.IOException
 import me.rerere.ai.ui.StreamChunkHandler
 import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessage
@@ -31,6 +36,8 @@ internal class AgentLoop(
     private val events: FlowCollector<AgentEvent>,
 ) {
     private val history: List<UIMessage>
+    private var fallbackGateOpen = true
+    private var activeFallback: AgentProviderCandidate? = null
 
     // 本轮的助手消息；新的一轮在第一次请求模型时才创建
     private var message: UIMessage?
@@ -88,20 +95,41 @@ internal class AgentLoop(
     private suspend fun generateStep() {
         appendPendingParts()
         val current = message
-        val step = hooks.prepareStep(if (current == null) history else history + current)
-        val params = step.params.copy(tools = request.tools)
+        val stepMessages = if (current == null) history else history + current
+        val candidates = buildList {
+            activeFallback?.let(::add)
+            if (activeFallback == null) addAll(request.fallbackCandidates)
+        }
+        var candidateIndex = -1
+        while (true) {
+            val candidate = activeFallback ?: candidates.getOrNull(candidateIndex)
+            val candidateProvider = candidate?.provider ?: request.provider
+            val candidateSetting = candidate?.providerSetting ?: request.providerSetting
+            try {
+                val step = hooks.prepareStep(stepMessages, candidate?.model)
+                val params = step.params.copy(tools = request.tools)
         // 只带着追加内容创建的消息还没有模型 id
         val base = current?.let { it.copy(modelId = it.modelId ?: params.model.id) } ?: UIMessage(
             role = MessageRole.ASSISTANT,
             parts = emptyList(),
             modelId = params.model.id,
         )
-        val generated = if (request.stream) {
-            stream(step.messages, params, base)
-        } else {
-            generate(step.messages, params, base)
+                val generated = if (request.stream) {
+                    stream(candidateProvider, candidateSetting, step.messages, params, base)
+                } else {
+                    generate(candidateProvider, candidateSetting, step.messages, params, base)
+                }
+                if (candidate != null) activeFallback = candidate
+                update(hooks.finishStep(generated, newPartsFrom = base.parts.size).copy(finishedAt = now()))
+                return
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                if (!fallbackGateOpen || !error.isFallbackEligible()) throw error
+                if (activeFallback != null) throw error
+                if (candidateIndex >= candidates.lastIndex) throw error
+                candidateIndex++
+            }
         }
-        update(hooks.finishStep(generated, newPartsFrom = base.parts.size).copy(finishedAt = now()))
     }
 
     // 续写普通回复时最后一个 part 不是执行完的工具或通知，这时追加会把续写变成新的一轮
@@ -115,6 +143,8 @@ internal class AgentLoop(
     }
 
     private suspend fun stream(
+        provider: Provider<ProviderSetting>,
+        providerSetting: ProviderSetting,
         messages: List<UIMessage>,
         params: TextGenerationParams,
         base: UIMessage,
@@ -129,7 +159,7 @@ internal class AgentLoop(
                 val handler = StreamChunkHandler(params.model)
                 var attempt = stepStart
                 var firstChunk: TimeMark? = null
-                request.provider.streamText(request.providerSetting, messages, params).collect { chunk ->
+                provider.streamText(providerSetting, messages, params).collect { chunk ->
                     try {
                         val mark = firstChunk ?: TimeSource.Monotonic.markNow().also { firstChunk = it }
                         attempt = handler.handle(listOf(attempt), chunk).single()
@@ -149,6 +179,8 @@ internal class AgentLoop(
     }
 
     private suspend fun generate(
+        provider: Provider<ProviderSetting>,
+        providerSetting: ProviderSetting,
         messages: List<UIMessage>,
         params: TextGenerationParams,
         base: UIMessage,
@@ -157,7 +189,7 @@ internal class AgentLoop(
         var requestMark = TimeSource.Monotonic.markNow()
         val result = withRetry(request.retry, onRetry = { events.emit(AgentEvent.Retrying(it)) }) {
             requestMark = TimeSource.Monotonic.markNow()
-            request.provider.generateText(request.providerSetting, messages, params)
+            provider.generateText(providerSetting, messages, params)
         }
         val requestTime = requestMark.elapsedNow()
         // 和流式一样只追加 part，不并进之前步骤的文本或推理里，否则 newPartsFrom 之后就不全是这一步的内容了。
@@ -178,6 +210,7 @@ internal class AgentLoop(
         for (tool in tools) {
             // 只给真正运行的工具计时；开始时先写一次，界面才能在执行中实时显示耗时
             val runs = tool.approvalState == ToolApprovalState.Auto || tool.approvalState == ToolApprovalState.Approved
+            if (runs) fallbackGateOpen = false
             if (runs) updateTool(tool.toolCallId) { it.copy(startedAt = Clock.System.now(), finishedAt = null) }
             val output = execute(tool)
             updateTool(tool.toolCallId) {
@@ -217,10 +250,16 @@ internal class AgentLoop(
             return errorOutput("Invalid tool arguments JSON for ${tool.toolName}")
         }
         return try {
-            val output = definition.executeWithApproval?.invoke(
-                args,
-                tool.approvalState == ToolApprovalState.Approved,
-            ) ?: definition.execute(args)
+            val requiresApproval = definition.needsApproval(args)
+            val approved = tool.approvalState == ToolApprovalState.Approved
+            val output = if (requiresApproval) {
+                check(approved) { "Tool approval is required before execution" }
+                val approvedExecution = definition.executeWithApproval
+                    ?: error("Approval-aware tool execution path is missing")
+                approvedExecution(args, true)
+            } else {
+                definition.executeWithApproval?.invoke(args, false) ?: definition.execute(args)
+            }
             output.ifEmpty { listOf(UIMessagePart.Text(EMPTY_TOOL_OUTPUT)) }
         } catch (e: CancellationException) {
             // 取消必须向上传播，否则停止生成会被误报为工具执行错误
@@ -232,15 +271,19 @@ internal class AgentLoop(
         }
     }
 
-    private fun findTool(name: String) = request.tools.find { it.name == name }
+    private fun findTool(name: String) =
+        request.tools.firstOrNull { it.name == name }
+            ?: request.tools.singleOrNull { name in it.aliases }
 
     private suspend fun update(updated: UIMessage) {
+        fallbackGateOpen = false
         message = updated
         events.emit(AgentEvent.MessageUpdated(updated))
     }
 
     // 生成中途的内容只发给调用方，这一步结束前循环内部一直基于原始内容合并
     private suspend fun preview(generating: UIMessage, newPartsFrom: Int) {
+        fallbackGateOpen = false
         events.emit(AgentEvent.MessageUpdated(hooks.previewStep(generating, newPartsFrom)))
     }
 
@@ -265,3 +308,11 @@ private fun UIMessage.withStepStats(stepBase: UIMessage, stepTime: Duration): UI
 )
 
 private fun now() = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+
+private fun Throwable.isFallbackEligible(): Boolean = when (this) {
+    is CancellationException -> false
+    is ProviderHttpException -> fallbackEligible
+    is IOException -> true
+    is StreamChunkHandlingException -> false
+    else -> false
+}

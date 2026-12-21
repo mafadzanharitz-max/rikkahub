@@ -925,7 +925,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
         else -> JsonObject(first + second)
     }
 
-    private fun parseUsageMeta(jsonObject: JsonObject?): TokenUsage? {
+    internal fun parseUsageMeta(jsonObject: JsonObject?): TokenUsage? {
         if (jsonObject == null) {
             return null
         }
@@ -938,7 +938,8 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
             promptTokens = promptTokens,
             completionTokens = candidatesTokens + thoughtTokens,
             totalTokens = totalTokens,
-            cachedTokens = cachedTokens
+            cachedTokens = cachedTokens,
+            reasoningTokens = thoughtTokens
         )
     }
 }

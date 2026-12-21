@@ -739,6 +739,10 @@ class ResponseAPI(
             totalTokens = jsonObject["total_tokens"]?.jsonPrimitive?.intOrNull ?: 0,
             cachedTokens =
             jsonObject["input_tokens_details"]?.jsonObjectOrNull?.get("cached_tokens")?.jsonPrimitive?.intOrNull
+                ?: 0,
+            reasoningTokens =
+            jsonObject["output_tokens_details"]?.jsonObjectOrNull?.get("reasoning_tokens")?.jsonPrimitive?.intOrNull
+                ?: jsonObject["reasoning_tokens"]?.jsonPrimitive?.intOrNull
                 ?: 0
         )
     }

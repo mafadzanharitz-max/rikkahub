@@ -316,23 +316,15 @@ private fun MessagePartsBlock(
     val partsState by rememberUpdatedState(parts)
 
     val handleClickCitation: (String) -> Unit = remember {
-        handler@{ citationId ->
-            partsState.forEach { part ->
-                if (part is UIMessagePart.Tool && part.toolName == "search_web" && part.isExecuted) {
-                    val outputText = part.output.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
-                    val items =
-                        runCatching { JsonInstant.parseToJsonElement(outputText).jsonObject["items"]?.jsonArray }.getOrNull()
-                            ?: return@forEach
-                    items.forEach { item ->
-                        val id = item.jsonObject["id"]?.jsonPrimitive?.content ?: return@forEach
-                        val url = item.jsonObject["url"]?.jsonPrimitive?.content ?: return@forEach
-                        if (citationId == id) {
-                            context.openUrl(url)
-                            return@handler
-                        }
-                    }
-                }
-            }
+        { citationId ->
+            val toolOutputs = partsState.asSequence()
+                .filterIsInstance<UIMessagePart.Tool>()
+                .filter { it.toolName == "search_web" && it.isExecuted }
+                .flatMap { it.output.asSequence() }
+                .filterIsInstance<UIMessagePart.Text>()
+                .map { it.text }
+                .toList()
+            openSearchCitation(toolOutputs, citationId) { url -> context.openUrl(url) }
         }
     }
     LaunchedEffect(settings.displaySetting) {

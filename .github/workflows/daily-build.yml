@@ -82,22 +82,121 @@ jobs:
             ~/.gradle/wrapper
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
 
-      - name: Prepare build files
+      - name: Create CI-only Google Services configuration
+        run: |
+          cat > app/google-services.json <<'JSON'
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "rikkahub-armv7-ci",
+              "storage_bucket": "rikkahub-armv7-ci.appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000001",
+                  "android_client_info": {"package_name": "me.rerere.rikkahub"}
+                },
+                "api_key": [{"current_key": "ci-placeholder-not-a-real-key"}],
+                "services": {}
+              },
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000002",
+                  "android_client_info": {"package_name": "me.rerere.rikkahub.debug"}
+                },
+                "api_key": [{"current_key": "ci-placeholder-not-a-real-key"}],
+                "services": {}
+              }
+            ],
+            "configuration_version": "1"
+          }
+          JSON
+
+      - name: Configure permanent release signing key
+        if: ${{ github.event_name != 'pull_request' }}
         env:
-          KEY_BASE64: ${{ secrets.KEY_BASE64 }}
-          SIGNING_CONFIG: ${{ secrets.SIGNING_CONFIG }}
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          : "${KEY_BASE64:?Missing KEY_BASE64 secret}"
-          : "${SIGNING_CONFIG:?Missing SIGNING_CONFIG secret}"
-          : "${GOOGLE_SERVICES_JSON:?Missing GOOGLE_SERVICES_JSON secret}"
+          : "${RELEASE_KEYSTORE_BASE64:?Missing RELEASE_KEYSTORE_BASE64 secret}"
+          : "${RELEASE_KEYSTORE_PASSWORD:?Missing RELEASE_KEYSTORE_PASSWORD secret}"
+          : "${RELEASE_KEY_ALIAS:?Missing RELEASE_KEY_ALIAS secret}"
+          : "${RELEASE_KEY_PASSWORD:?Missing RELEASE_KEY_PASSWORD secret}"
 
-          # Decode and write secrets from environment variables, never interpolate them into shell source.
-          printf '%s' "$KEY_BASE64" | base64 --decode > app/app.key
-          printf '%s' "$SIGNING_CONFIG" > local.properties
-          printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          KEYSTORE="$RUNNER_TEMP/rikkahub-release.jks"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          test -s "$KEYSTORE"
 
+          # Validate each credential separately without printing any secret.
+          if ! keytool -list -keystore "$KEYSTORE" \
+            -storepass "$RELEASE_KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+            echo "::error::Keystore could not be opened. Check RELEASE_KEYSTORE_BASE64 and RELEASE_KEYSTORE_PASSWORD."
+            exit 1
+          fi
+          if ! keytool -list -keystore "$KEYSTORE" \
+            -storepass "$RELEASE_KEYSTORE_PASSWORD" \
+            -alias "$RELEASE_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Keystore opened, but RELEASE_KEY_ALIAS was not found."
+            exit 1
+          fi
+
+          # Verify that the private-key password unlocks the selected key.
+          export KEYSTORE
+          if ! jshell --execution local <<'JAVA' >/dev/null 2>&1
+          import java.io.*;
+          import java.nio.file.*;
+          import java.security.*;
+          import java.security.PrivateKey;
+          char[] storePass = System.getenv("RELEASE_KEYSTORE_PASSWORD").toCharArray();
+          char[] keyPass = System.getenv("RELEASE_KEY_PASSWORD").toCharArray();
+          KeyStore ks = KeyStore.getInstance("PKCS12");
+          try (InputStream in = Files.newInputStream(Path.of(System.getenv("KEYSTORE")))) {
+              ks.load(in, storePass);
+          }
+          String alias = System.getenv("RELEASE_KEY_ALIAS");
+          if (!(ks.getKey(alias, keyPass) instanceof PrivateKey)) throw new Exception("Private key unavailable");
+          System.out.println("Private key password validated");
+          /exit
+          JAVA
+          then
+            echo "::error::Keystore and alias are valid, but RELEASE_KEY_PASSWORD does not unlock the private key."
+            exit 1
+          fi
+
+          # Write Java-properties-safe values without printing credentials.
+          export KEYSTORE
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          def escape(value):
+              if any(ch in value for ch in "\r\n\t\f"):
+                  raise SystemExit("Signing values must not contain line breaks or tabs")
+              out = []
+              for i, ch in enumerate(value):
+                  if ch == "\\":
+                      out.append("\\\\")
+                  elif ch in "=:#! " or (ch == " " and i == 0):
+                      out.append("\\" + ch)
+                  else:
+                      out.append(ch)
+              return "".join(out)
+
+          values = {
+              "storeFile": os.environ["KEYSTORE"],
+              "storePassword": os.environ["RELEASE_KEYSTORE_PASSWORD"],
+              "keyAlias": os.environ["RELEASE_KEY_ALIAS"],
+              "keyPassword": os.environ["RELEASE_KEY_PASSWORD"],
+          }
+          Path("local.properties").write_text(
+              "".join(f"{key}={escape(value)}\n" for key, value in values.items()),
+              encoding="utf-8",
+          )
+          PY
       # Parity with armv7a-ci.yml: JVM unit tests across the app and library
       # modules before spending time on the release build. The sqlite-android
       # androidTest tasks stay in armv7a-ci.yml because they need the pinned NDK.
@@ -183,4 +282,5 @@ jobs:
       - name: Remove decoded secrets
         if: always()
         run: |
-          rm -f app/app.key local.properties app/google-services.json
+          rm -f app/google-services.json local.properties
+          rm -f "$RUNNER_TEMP/rikkahub-release.jks"

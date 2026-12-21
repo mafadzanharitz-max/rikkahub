@@ -25,9 +25,11 @@ import me.rerere.rikkahub.ui.pages.setting.SettingVM
 import me.rerere.rikkahub.ui.pages.share.handler.ShareHandlerVM
 import me.rerere.rikkahub.ui.pages.stats.StatsVM
 import me.rerere.rikkahub.ui.pages.translator.TranslatorVM
+import me.rerere.rikkahub.ui.pages.workflow.WorkflowHistoryVM
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
+import me.rerere.rikkahub.data.db.dao.WorkflowDAO
 
 val viewModelModule = module {
     viewModel<ChatVM> { params ->
@@ -47,6 +49,7 @@ val viewModelModule = module {
     viewModelOf(::SettingVM)
     viewModelOf(::DebugVM)
     viewModelOf(::HistoryVM)
+    viewModel<WorkflowHistoryVM> { WorkflowHistoryVM(dao = get<WorkflowDAO>()) }
     viewModelOf(::AssistantVM)
     viewModel<AssistantDetailVM> {
         AssistantDetailVM(

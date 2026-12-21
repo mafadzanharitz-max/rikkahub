@@ -526,12 +526,6 @@ internal class McpSessionRegistry(
         )
     }
 
-    private fun HttpRequestBuilder.appendResolvedHeaders(config: McpServerConfig) {
-        headers.appendAll(StringValues.build {
-            config.resolvedHeaders().forEach { (name, value) -> append(name, value) }
-        })
-    }
-
     private fun calculateBackoffDelay(attempt: Int): Long {
         val exponentialDelay = BASE_RECONNECT_DELAY_MS * (1L shl (attempt - 1).coerceAtMost(10))
         return exponentialDelay.coerceAtMost(MAX_RECONNECT_DELAY_MS)
@@ -543,6 +537,16 @@ internal class McpSessionRegistry(
             .joinToString(" ")
         return message.contains("Maximum reconnection attempts exceeded", ignoreCase = true)
     }
+}
+
+/**
+ * Apply configured headers to the actual MCP transport request builder.
+ * Internal visibility allows validating transport header handling without a live server.
+ */
+internal fun HttpRequestBuilder.appendResolvedHeaders(config: McpServerConfig) {
+    headers.appendAll(StringValues.build {
+        config.resolvedHeaders().forEach { (name, value) -> append(name, value) }
+    })
 }
 
 /** 只包含会影响实际连接的字段；工具开关和 Schema 变化不会触发重连。 */

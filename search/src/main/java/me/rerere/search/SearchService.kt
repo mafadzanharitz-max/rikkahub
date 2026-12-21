@@ -156,6 +156,7 @@ data class ScrapedResultMetadata(
     val language: String? = null,
     /** Provider-supplied publication date. Null means that no date was supplied. */
     val publishedDate: String? = null,
+    val imageUrl: String? = null,
 )
 
 @Serializable
@@ -371,6 +372,15 @@ sealed class SearchServiceOptions {
     @SerialName("rikka_intelligence")
     data class RikkaHubIntelligenceOptions(
         override val id: Uuid = Uuid.random(),
+        val autoScrapeTopResults: Boolean = false,
+        val defaultTimeRange: String = "any",
+        val preferIndonesianLocale: Boolean = true,
+        val includeDomains: List<String> = emptyList(),
+        val excludeDomains: List<String> = emptyList(),
+        val jinaApiKey: String = "",
+        val tavilyApiKey: String = "",
+        val exaApiKey: String = "",
+        val firecrawlApiKey: String = "",
     ) : SearchServiceOptions()
 
     @Serializable

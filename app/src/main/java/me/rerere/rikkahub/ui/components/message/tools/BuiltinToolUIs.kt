@@ -823,8 +823,9 @@ private fun SearchWebPreview(
         if (items.isNotEmpty()) {
             items(items) { item ->
                 val url = item.getStringContent("url") ?: return@items
-                val title = item.getStringContent("title") ?: return@items
-                val text = item.getStringContent("text") ?: return@items
+                val title = item.getStringContent("title")?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.chat_message_link_preview_unavailable)
+                val text = item.getStringContent("text")?.takeIf { it.isNotBlank() } ?: url
                 val publishedDate = item.getStringContent("publishedDate")?.takeIf { it.isNotBlank() }
                 val dateLabel = remember(publishedDate) {
                     publishedDate?.let { value ->

@@ -32,6 +32,14 @@ class ChatCompletionsUsageParsingTest {
         return method.invoke(api, usage) as TokenUsage?
     }
 
+    @Test
+    fun `reasoning tokens parse OpenAI nested and OpenRouter DeepSeek top-level dialects`() {
+        fun usage(jsonStr: String) = parseTokenUsage(Json.parseToJsonElement(jsonStr).jsonObject)
+        assertEquals(17, usage("""{"prompt_tokens":2,"completion_tokens":30,"completion_tokens_details":{"reasoning_tokens":17}}""")?.reasoningTokens)
+        assertEquals(23, usage("""{"prompt_tokens":2,"completion_tokens":30,"reasoning_tokens":23}""")?.reasoningTokens)
+        assertEquals(0, usage("""{"prompt_tokens":2,"completion_tokens":30}""")?.reasoningTokens)
+    }
+
     // #1576: cached tokens 按 provider 方言兜底解析
     @Test
     fun `cached tokens fall back across provider dialects`() {

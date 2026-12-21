@@ -95,6 +95,18 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
             }
 
             item {
+                CardGroup(
+                    title = { Text(stringResource(R.string.setting_display_page_conversation_drafts_title)) },
+                ) {
+                    item(
+                        headlineContent = {
+                            Text(stringResource(R.string.setting_display_page_conversation_drafts_desc))
+                        },
+                    )
+                }
+            }
+
+            item {
                 CardGroup {
                     switchItem(
                         checked = settings.enableAutoCompress,

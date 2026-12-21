@@ -17,6 +17,7 @@ import me.rerere.ai.core.TokenUsage
 import me.rerere.ai.core.Tool
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.Provider
+import me.rerere.ai.provider.ProviderHttpException
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.ai.provider.TextGenerationParams
 import me.rerere.ai.provider.TextGenerationResult
@@ -44,6 +45,7 @@ class AgentLoopTest {
         stream: Boolean = true,
         maxSteps: Int = 256,
         retry: RetryPolicy = RetryPolicy.NONE,
+        fallbackCandidates: List<AgentProviderCandidate> = emptyList(),
     ) = AgentRequest(
         provider = provider,
         providerSetting = ProviderSetting.OpenAI(),
@@ -52,6 +54,7 @@ class AgentLoopTest {
         stream = stream,
         maxSteps = maxSteps,
         retry = retry,
+        fallbackCandidates = fallbackCandidates,
     )
 
     private suspend fun runToEnd(
@@ -194,6 +197,34 @@ class AgentLoopTest {
         assertEquals(listOf("write", "read"), executed)
         assertEquals(waiting.id, finished.message.id)
         assertTrue(provider.requests[1].messages.last().getTools().all { it.isExecuted })
+    }
+
+    @Test
+    fun `approval-required tool without approval-aware executor fails closed`() = runTest {
+        var executed = false
+        val unsafe = Tool(
+            name = "unsafe",
+            description = "unsafe",
+            needsApproval = { true },
+            execute = {
+                executed = true
+                ok()
+            },
+        )
+        provider.stream { toolCall("call-1", "unsafe"); finish() }
+        val waiting = runToEnd(request(tools = listOf(unsafe))).finished().message
+        assertEquals(ToolApprovalState.Pending, waiting.tool("call-1").approvalState)
+
+        provider.stream { text("done"); finish() }
+        val resumed = runToEnd(
+            request(
+                messages = listOf(UIMessage.user("hi"), waiting.withApproval("call-1", ToolApprovalState.Approved)),
+                tools = listOf(unsafe),
+            )
+        ).finished().message
+
+        assertFalse(executed)
+        assertTrue(resumed.tool("call-1").outputText().contains("Tool execution failed."))
     }
 
     @Test
@@ -623,6 +654,175 @@ class AgentLoopTest {
         assertEquals(model.id, message.modelId)
     }
 
+
+    @Test
+    fun `fallback handles 429 and 5xx before first output and uses candidate model`() = runTest {
+        for (status in listOf(429, 503)) {
+            val primary = FakeProvider().apply {
+                stream { throw ProviderHttpException(status) }
+            }
+            val fallback = FakeProvider().apply {
+                stream { text("fallback"); finish() }
+            }
+            val fallbackModel = Model(modelId = "fallback-model")
+            val recording = RecordingHooks(model)
+            val events = runAgent(
+                AgentRequest(
+                    provider = primary,
+                    providerSetting = ProviderSetting.OpenAI(),
+                    messages = listOf(UIMessage.user("hi")),
+                    fallbackCandidates = listOf(
+                        AgentProviderCandidate(fallback, ProviderSetting.OpenAI(), fallbackModel),
+                    ),
+                ),
+                recording,
+            ).toList()
+            assertEquals(1, primary.requests.size)
+            assertEquals(1, fallback.requests.size)
+            assertEquals(fallbackModel.id, fallback.requests.single().params.model.id)
+            assertEquals(listOf("fallback"), events.finished().message.texts())
+        }
+    }
+
+    @Test
+    fun `fallback is blocked after first MessageUpdated output`() = runTest {
+        val primary = FakeProvider().apply {
+            stream { text("partial"); throw IOException("connection reset") }
+        }
+        val fallback = FakeProvider()
+        val error = runCatching {
+            runAgent(
+                AgentRequest(
+                    provider = primary,
+                    providerSetting = ProviderSetting.OpenAI(),
+                    messages = listOf(UIMessage.user("hi")),
+                    fallbackCandidates = listOf(
+                        AgentProviderCandidate(fallback, ProviderSetting.OpenAI(), Model(modelId = "fallback")),
+                    ),
+                ),
+                hooks,
+            ).toList()
+        }.exceptionOrNull()
+        assertTrue(error is IOException)
+        assertEquals(1, primary.requests.size)
+        assertEquals(0, fallback.requests.size)
+    }
+
+    @Test
+    fun `fallback rejects unauthorized and cancellation errors and exhausts candidates`() = runTest {
+        val unauthorized = FakeProvider().apply { stream { throw ProviderHttpException(401) } }
+        val unused = FakeProvider()
+        val unauthorizedError = runCatching {
+            runAgent(
+                AgentRequest(
+                    unauthorized, ProviderSetting.OpenAI(), listOf(UIMessage.user("hi")),
+                    fallbackCandidates = listOf(AgentProviderCandidate(unused, ProviderSetting.OpenAI(), Model())),
+                ),
+                hooks,
+            ).toList()
+        }.exceptionOrNull()
+        assertTrue(unauthorizedError is ProviderHttpException)
+        assertEquals(0, unused.requests.size)
+
+        val canceled = FakeProvider().apply { stream { throw kotlinx.coroutines.CancellationException("stop") } }
+        val canceledFallback = FakeProvider()
+        val canceledError = runCatching {
+            runAgent(
+                AgentRequest(
+                    canceled, ProviderSetting.OpenAI(), listOf(UIMessage.user("hi")),
+                    fallbackCandidates = listOf(AgentProviderCandidate(canceledFallback, ProviderSetting.OpenAI(), Model())),
+                ),
+                hooks,
+            ).toList()
+        }.exceptionOrNull()
+        assertTrue(canceledError is kotlinx.coroutines.CancellationException)
+        assertEquals(0, canceledFallback.requests.size)
+
+        val firstFallback = FakeProvider().apply { stream { throw ProviderHttpException(503) } }
+        val secondFallback = FakeProvider().apply { stream { throw ProviderHttpException(503) } }
+        val exhausted = runCatching {
+            runAgent(
+                AgentRequest(
+                    FakeProvider().apply { stream { throw ProviderHttpException(429) } },
+                    ProviderSetting.OpenAI(),
+                    listOf(UIMessage.user("hi")),
+                    fallbackCandidates = listOf(
+                        AgentProviderCandidate(firstFallback, ProviderSetting.OpenAI(), Model(modelId = "f1")),
+                        AgentProviderCandidate(secondFallback, ProviderSetting.OpenAI(), Model(modelId = "f2")),
+                    ),
+                ),
+                hooks,
+            ).toList()
+        }.exceptionOrNull()
+        assertTrue(exhausted is ProviderHttpException)
+        assertEquals(1, firstFallback.requests.size)
+        assertEquals(1, secondFallback.requests.size)
+    }
+
+    @Test
+    fun `persisted legacy tool names resolve through aliases`() = runTest {
+        var executions = 0
+        val legacyName = "mcp__shared__search"
+        val registered = Tool(
+            name = "mcp_0123456789abcdef0123456789abcdef_0123456789abcdef0123",
+            description = "MCP search",
+            execute = {
+                executions++
+                ok()
+            },
+            aliases = setOf(legacyName),
+        )
+        provider.stream {
+            toolCall("legacy-call", legacyName)
+            finish()
+        }
+        provider.stream {
+            text("done")
+            finish()
+        }
+
+        val finished = runToEnd(request(tools = listOf(registered))).finished()
+
+        assertEquals(1, executions)
+        assertEquals("ok", finished.message.tool("legacy-call").outputText())
+        assertEquals(AgentFinishReason.Completed, finished.reason)
+    }
+
+    @Test
+    fun `ambiguous persisted aliases fail closed instead of dispatching to the first server`() = runTest {
+        var firstExecutions = 0
+        var secondExecutions = 0
+        val legacyName = "mcp__shared__search"
+        val first = Tool(
+            name = "mcp_first_server_search",
+            description = "First server search",
+            aliases = setOf(legacyName),
+            execute = { firstExecutions++; ok() },
+        )
+        val second = Tool(
+            name = "mcp_second_server_search",
+            description = "Second server search",
+            aliases = setOf(legacyName),
+            execute = { secondExecutions++; ok() },
+        )
+        provider.stream {
+            toolCall("ambiguous-legacy-call", legacyName)
+            finish()
+        }
+        provider.stream {
+            text("done")
+            finish()
+        }
+
+        val finished = runToEnd(request(tools = listOf(first, second))).finished()
+        val output = finished.message.getTools().single().output
+            .filterIsInstance<UIMessagePart.Text>().single().text
+
+        assertEquals(0, firstExecutions)
+        assertEquals(0, secondExecutions)
+        assertTrue(output.contains("not found"))
+    }
+
     @Test
     fun `continuing a reply does not ask for pending parts`() = runTest {
         val noticeHooks = PendingHooks(hooks, listOf(notice("a")))
@@ -734,7 +934,16 @@ private fun tool(
     name: String,
     needsApproval: Boolean = false,
     execute: suspend (JsonElement) -> List<UIMessagePart> = { ok() },
-) = Tool(name = name, description = name, needsApproval = { needsApproval }, execute = execute)
+) = Tool(
+    name = name,
+    description = name,
+    needsApproval = { needsApproval },
+    execute = execute,
+    executeWithApproval = { args, approved ->
+        check(!needsApproval || approved) { "Tool approval is required before execution" }
+        execute(args)
+    },
+)
 
 private fun ok() = listOf(UIMessagePart.Text("ok"))
 

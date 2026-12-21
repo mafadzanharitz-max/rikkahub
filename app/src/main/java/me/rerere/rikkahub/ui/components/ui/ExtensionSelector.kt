@@ -40,7 +40,8 @@ internal enum class ExtensionTab(
     QUICK_MESSAGES(HugeIcons.Zap, R.string.extension_selector_tab_quick_messages),
     MODE_INJECTIONS(HugeIcons.MagicWand01, R.string.extension_selector_tab_mode_injections),
     LOREBOOKS(HugeIcons.Book01, R.string.extension_selector_tab_lorebooks),
-    SKILLS(HugeIcons.Puzzle, R.string.extension_selector_tab_skills);
+    SKILLS(HugeIcons.Puzzle, R.string.extension_selector_tab_skills),
+    A2A(HugeIcons.Puzzle, R.string.extension_selector_tab_a2a);
 
     override val label: String
         @Composable get() = stringResource(labelRes)
@@ -184,6 +185,44 @@ fun ExtensionSelector(
                         )
                     }
                 }
+                ExtensionTab.A2A -> {
+                    val agents = settings.a2aAgents.filter { it.enabled && it.skills.isNotEmpty() }
+                    if (agents.isEmpty()) {
+                        androidx.compose.material3.Text(
+                            stringResource(R.string.extension_selector_a2a_empty),
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    } else {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            agents.forEach { agent ->
+                                androidx.compose.material3.Text(
+                                    agent.name,
+                                    style = androidx.compose.material3.MaterialTheme.typography.titleSmallEmphasized,
+                                )
+                                agent.skills.forEach { skill ->
+                                    val selection = me.rerere.rikkahub.data.ai.a2a.A2aSkillSelection(agent.id, skill.id)
+                                    androidx.compose.material3.ListItem(
+                                        headlineContent = { androidx.compose.material3.Text(skill.name) },
+                                        supportingContent = {
+                                            if (skill.description.isNotBlank()) androidx.compose.material3.Text(skill.description)
+                                        },
+                                        trailingContent = {
+                                            androidx.compose.material3.Checkbox(
+                                                checked = selection in assistant.enabledA2aSkills,
+                                                onCheckedChange = { checked ->
+                                                    val updated = if (checked) assistant.enabledA2aSkills + selection
+                                                    else assistant.enabledA2aSkills - selection
+                                                    onUpdate(assistant.copy(enabledA2aSkills = updated))
+                                                },
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
             }
         }
     }

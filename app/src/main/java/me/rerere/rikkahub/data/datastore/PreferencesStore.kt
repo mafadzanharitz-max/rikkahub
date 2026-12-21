@@ -153,6 +153,8 @@ class SettingsStore internal constructor(
 
         // MCP
         val MCP_SERVERS = stringPreferencesKey("mcp_servers")
+        // A2A
+        val A2A_AGENTS = stringPreferencesKey("a2a_agents")
         val KNOWLEDGE_ENABLED = booleanPreferencesKey("knowledge_enabled")
         val KNOWLEDGE_EMBEDDING_MODEL = stringPreferencesKey("knowledge_embedding_model")
 
@@ -195,6 +197,7 @@ class SettingsStore internal constructor(
 
         // 赞助提醒
         val SPONSOR_ALERT_DISMISSED_AT = intPreferencesKey("sponsor_alert_dismissed_at")
+        val CONVERSATION_DRAFTS = stringPreferencesKey("conversation_drafts")
 
         // Uses the same DataStore singleton without starting settings flows or requiring Koin.
         internal suspend fun restoreBeforeInitialization(context: Context, settings: Settings, launchCount: Int) {

@@ -39,9 +39,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import me.rerere.ui.toast.ToastType
 import kotlinx.coroutines.launch
 import me.rerere.common.android.Logging
 import me.rerere.hugeicons.HugeIcons
@@ -49,17 +50,19 @@ import me.rerere.hugeicons.stroke.Bug01
 import me.rerere.hugeicons.stroke.File01
 import me.rerere.hugeicons.stroke.PaintBoard
 import me.rerere.hugeicons.stroke.Wrench01
+import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.model.Avatar
-import me.rerere.rikkahub.ui.components.ui.UIAvatar
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.richtext.MarkdownBlock
 import me.rerere.rikkahub.ui.components.richtext.MathBlock
 import me.rerere.rikkahub.ui.components.richtext.Mermaid
 import me.rerere.rikkahub.ui.components.ui.PagerTab
 import me.rerere.rikkahub.ui.components.ui.PagerTabs
+import me.rerere.rikkahub.ui.components.ui.UIAvatar
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.theme.JetbrainsMono
+import me.rerere.ui.toast.ToastType
 import org.koin.androidx.compose.koinViewModel
 import kotlin.random.Random
 import kotlin.random.nextInt
@@ -67,15 +70,15 @@ import kotlin.uuid.Uuid
 
 private enum class DebugTab(
     override val icon: ImageVector,
-    private val title: String,
+    private val titleRes: Int,
 ) : PagerTab {
-    MAIN(HugeIcons.Bug01, "Main"),
-    COLORS(HugeIcons.PaintBoard, "Colors"),
-    LOGGING(HugeIcons.File01, "Logging"),
-    RECOVERY(HugeIcons.Wrench01, "Recovery");
+    MAIN(HugeIcons.Bug01, R.string.debug_page_tab_main),
+    COLORS(HugeIcons.PaintBoard, R.string.debug_page_tab_colors),
+    LOGGING(HugeIcons.File01, R.string.debug_page_tab_logging),
+    RECOVERY(HugeIcons.Wrench01, R.string.debug_page_tab_recovery);
 
     override val label: String
-        @Composable get() = title
+        @Composable get() = stringResource(titleRes)
 }
 
 @Composable
@@ -84,7 +87,7 @@ fun DebugPage(vm: DebugVM = koinViewModel()) {
         topBar = {
             TopAppBar(
                 title = {
-                    Text("Debug Mode")
+                    Text(stringResource(R.string.debug_page_title))
                 },
                 navigationIcon = {
                     BackButton()
@@ -124,6 +127,7 @@ fun DebugPage(vm: DebugVM = koinViewModel()) {
 @Composable
 private fun MainPage(vm: DebugVM) {
     val settings = LocalSettings.current
+    val context = LocalContext.current
     val conversationCount by vm.conversationCount.collectAsStateWithLifecycle()
     Column(
         modifier = Modifier
@@ -170,12 +174,12 @@ private fun MainPage(vm: DebugVM) {
         val toaster = LocalToaster.current
         Button(
             onClick = {
-                toaster.show("测试 ${counter++}")
-                toaster.show("测试 ${counter++}", type = ToastType.Info)
-                toaster.show("测试 ${counter++}", type = ToastType.Error)
+                toaster.show(context.getString(R.string.debug_page_toast_test, counter++))
+                toaster.show(context.getString(R.string.debug_page_toast_test, counter++), type = ToastType.Info)
+                toaster.show(context.getString(R.string.debug_page_toast_test, counter++), type = ToastType.Error)
             }
         ) {
-            Text("toast")
+            Text(stringResource(R.string.debug_page_toast))
         }
         Button(
             onClick = {
@@ -186,15 +190,15 @@ private fun MainPage(vm: DebugVM) {
                 }
             }
         ) {
-            Text("重置Chat模型")
+            Text(stringResource(R.string.debug_page_reset_chat_model))
         }
 
         Button(
             onClick = {
-                error("测试崩溃 ${Random.nextInt(0..1000)}")
+                error(context.getString(R.string.debug_page_crash_test, Random.nextInt(0..1000)))
             }
         ) {
-            Text("崩溃")
+            Text(stringResource(R.string.debug_page_crash))
         }
 
         Row(
@@ -202,44 +206,44 @@ private fun MainPage(vm: DebugVM) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Conversation 数量: ${conversationCount?.toString() ?: "..."}",
+                text = stringResource(R.string.debug_page_conversation_count, conversationCount?.toString() ?: "..."),
                 modifier = Modifier.weight(1f),
             )
             Button(onClick = { vm.refreshConversationCount() }) {
-                Text("刷新")
+                Text(stringResource(R.string.debug_page_refresh))
             }
         }
 
         Button(
             onClick = {
                 vm.createOversizedConversation(30)
-                toaster.show("正在创建 30MB 超大对话...")
+                toaster.show(context.getString(R.string.debug_page_creating_30mb))
             }
         ) {
-            Text("创建超大对话 (30MB)")
+            Text(stringResource(R.string.debug_page_create_30mb))
         }
 
         Button(
             onClick = {
                 vm.createConversationWithMessages(1024)
-                toaster.show("正在创建 1024 条消息对话...")
+                toaster.show(context.getString(R.string.debug_page_creating_1024))
             }
         ) {
-            Text("创建 1024 个消息的聊天")
+            Text(stringResource(R.string.debug_page_create_1024))
         }
 
         Button(
             onClick = {
                 vm.createConversationWithTokens(500_000)
-                toaster.show("正在创建约 500k token 的对话...")
+                toaster.show(context.getString(R.string.debug_page_creating_500k))
             }
         ) {
-            Text("创建 500k token 对话")
+            Text(stringResource(R.string.debug_page_create_500k))
         }
 
         HorizontalDivider()
 
-        Text("Launch Stats", style = MaterialTheme.typography.labelMedium)
+        Text(stringResource(R.string.debug_page_launch_stats), style = MaterialTheme.typography.labelMedium)
 
         val launchCount by vm.launchCount.collectAsStateWithLifecycle()
         var launchCountInput by remember(launchCount) {
@@ -252,14 +256,14 @@ private fun MainPage(vm: DebugVM) {
             OutlinedTextField(
                 value = launchCountInput,
                 onValueChange = { launchCountInput = it },
-                label = { Text("launchCount (current: $launchCount)") },
+                label = { Text(stringResource(R.string.debug_page_launch_count, launchCount)) },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
             )
             Button(onClick = {
                 launchCountInput.toIntOrNull()?.let(vm::setLaunchCount)
             }) {
-                Text("Set")
+                Text(stringResource(R.string.debug_page_set))
             }
         }
 
@@ -273,7 +277,7 @@ private fun MainPage(vm: DebugVM) {
             OutlinedTextField(
                 value = dismissedAtInput,
                 onValueChange = { dismissedAtInput = it },
-                label = { Text("sponsorAlertDismissedAt (current: ${settings.sponsorAlertDismissedAt})") },
+                label = { Text(stringResource(R.string.debug_page_sponsor_dismissed, settings.sponsorAlertDismissedAt)) },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
             )
@@ -299,6 +303,7 @@ private fun MainPage(vm: DebugVM) {
 
 @Composable
 private fun RecoveryPage(vm: DebugVM) {
+    val context = LocalContext.current
     val settings = LocalSettings.current
     val toaster = LocalToaster.current
     val scope = rememberCoroutineScope()
@@ -316,23 +321,23 @@ private fun RecoveryPage(vm: DebugVM) {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            "扫描聊天记录中引用的助手，为设置中缺失的助手创建占位助手，使对应聊天记录重新可见。助手的其他配置无法恢复。",
+            stringResource(R.string.debug_page_recovery_description),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Text("设置中的助手数: ${settings.assistants.size}")
-        Text("聊天记录中的助手数: ${conversationAssistants?.size?.toString() ?: "..."}")
-        Text("缺失的助手数: ${missing?.size?.toString() ?: "..."}")
+        Text(stringResource(R.string.debug_page_settings_assistant_count, settings.assistants.size))
+        Text(stringResource(R.string.debug_page_conversation_assistant_count, conversationAssistants?.size?.toString() ?: "..."))
+        Text(stringResource(R.string.debug_page_missing_assistant_count, missing?.size?.toString() ?: "..."))
         missing?.forEach { (id, count) ->
             Text(
-                "$id ($count 个对话)",
+                stringResource(R.string.debug_page_missing_assistant_item, id, count),
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = JetbrainsMono,
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { vm.scanConversationAssistants() }) {
-                Text("重新扫描")
+                Text(stringResource(R.string.debug_page_rescan))
             }
             Button(
                 enabled = !recovering && !settings.init && !missing.isNullOrEmpty(),
@@ -342,19 +347,19 @@ private fun RecoveryPage(vm: DebugVM) {
                         runCatching { vm.recoverAssistantsFromConversations() }
                             .onSuccess { count ->
                                 when (count) {
-                                    null -> toaster.show("设置尚未加载", type = ToastType.Error)
-                                    0 -> toaster.show("没有需要恢复的助手")
-                                    else -> toaster.show("已恢复 $count 个助手", type = ToastType.Success)
+                                    null -> toaster.show(context.getString(R.string.debug_page_settings_not_loaded), type = ToastType.Error)
+                                    0 -> toaster.show(context.getString(R.string.debug_page_no_assistants_to_recover))
+                                    else -> toaster.show(context.getString(R.string.debug_page_recovered_assistants, count), type = ToastType.Success)
                                 }
                             }
                             .onFailure {
-                                toaster.show("恢复失败: ${it.message}", type = ToastType.Error)
+                                toaster.show(context.getString(R.string.debug_page_recovery_failed, it.message.orEmpty()), type = ToastType.Error)
                             }
                         recovering = false
                     }
                 }
             ) {
-                Text("恢复")
+                Text(stringResource(R.string.debug_page_recover))
             }
         }
     }

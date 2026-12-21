@@ -3,6 +3,8 @@ package me.rerere.rikkahub.ui.pages.setting
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Play
 import me.rerere.hugeicons.stroke.Delete01
+import me.rerere.hugeicons.stroke.View
+import me.rerere.hugeicons.stroke.ViewOff
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
@@ -49,6 +53,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import me.rerere.bettertext.highlight.LocalCodeHighlighter
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.ui.components.nav.BackButton
+import me.rerere.rikkahub.ui.components.ui.CardGroup
+import me.rerere.rikkahub.ui.components.ui.switchItem
 import me.rerere.rikkahub.ui.components.richtext.HighlightCodeVisualTransformation
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.theme.CustomColors
@@ -94,7 +100,7 @@ fun SettingSearchDetailPage(
                     BackButton()
                 },
                 actions = {
-                    if (settings.searchServices.size > 1) {
+                    if (settings.searchServices.size > 1 && options !is SearchServiceOptions.RikkaHubIntelligenceOptions) {
                         IconButton(
                             onClick = {
                                 val newServices = settings.searchServices.toMutableList()
@@ -164,6 +170,129 @@ fun SettingSearchDetailPage(
     }
 }
 
+
+internal fun isBuiltInSearchService(options: SearchServiceOptions): Boolean =
+    options is SearchServiceOptions.RikkaHubIntelligenceOptions
+
+internal fun parseSearchDomainList(value: String): List<String> =
+    value.split(',', '\n', '\r').map(String::trim).filter(String::isNotBlank).distinct()
+
+internal fun formatSearchResultDomain(url: String): String =
+    runCatching { java.net.URI(url).host?.removePrefix("www.") }.getOrNull()?.takeIf(String::isNotBlank) ?: url
+
+@Composable
+private fun RikkaHubIntelligenceOptionsEditor(
+    options: SearchServiceOptions.RikkaHubIntelligenceOptions,
+    onUpdate: (SearchServiceOptions.RikkaHubIntelligenceOptions) -> Unit,
+) {
+    var showApiKeys by remember { mutableStateOf(false) }
+    CardGroup(
+        title = { Text(stringResource(R.string.search_intel_preferences_title)) },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        switchItem(
+            checked = options.autoScrapeTopResults,
+            onCheckedChange = { onUpdate(options.copy(autoScrapeTopResults = it)) },
+            headlineContent = { Text(stringResource(R.string.search_intel_auto_scrape_title)) },
+            supportingContent = { Text(stringResource(R.string.search_intel_auto_scrape_desc)) },
+        )
+        switchItem(
+            checked = options.preferIndonesianLocale,
+            onCheckedChange = { onUpdate(options.copy(preferIndonesianLocale = it)) },
+            headlineContent = { Text(stringResource(R.string.search_intel_prefer_indonesian_title)) },
+            supportingContent = { Text(stringResource(R.string.search_intel_prefer_indonesian_desc)) },
+        )
+        formItem(headlineContent = { Text(stringResource(R.string.search_intel_time_range_title)) }) {
+            val ranges = listOf(
+                "any" to R.string.search_intel_time_any,
+                "day" to R.string.search_intel_time_day,
+                "week" to R.string.search_intel_time_week,
+                "month" to R.string.search_intel_time_month,
+            )
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                ranges.forEachIndexed { index, (value, label) ->
+                    SegmentedButton(
+                        selected = options.defaultTimeRange == value,
+                        onClick = { onUpdate(options.copy(defaultTimeRange = value)) },
+                        shape = SegmentedButtonDefaults.itemShape(index, ranges.size),
+                    ) { Text(stringResource(label), style = MaterialTheme.typography.labelSmall) }
+                }
+            }
+        }
+        formItem(headlineContent = { Text(stringResource(R.string.search_intel_include_domains)) }) {
+            OutlinedTextField(
+                value = options.includeDomains.joinToString(", "),
+                onValueChange = { onUpdate(options.copy(includeDomains = parseSearchDomainList(it))) },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(stringResource(R.string.search_intel_domains_hint)) },
+                minLines = 2,
+            )
+        }
+        formItem(headlineContent = { Text(stringResource(R.string.search_intel_exclude_domains)) }) {
+            OutlinedTextField(
+                value = options.excludeDomains.joinToString(", "),
+                onValueChange = { onUpdate(options.copy(excludeDomains = parseSearchDomainList(it))) },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(stringResource(R.string.search_intel_domains_hint)) },
+                minLines = 2,
+            )
+        }
+    }
+    CardGroup(
+        title = {
+            Text(
+                stringResource(R.string.search_intel_api_keys_title),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+            )
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        item(
+            onClick = { showApiKeys = !showApiKeys },
+            headlineContent = { Text(stringResource(R.string.search_intel_api_keys_title)) },
+            supportingContent = { Text(stringResource(R.string.search_intel_api_keys_desc)) },
+            trailingContent = { Text(if (showApiKeys) "−" else "+", style = MaterialTheme.typography.titleLarge) },
+        )
+        if (showApiKeys) {
+            formItem(headlineContent = { Text(stringResource(R.string.search_intel_jina_key)) }) {
+                SearchApiKeyField(options.jinaApiKey) { onUpdate(options.copy(jinaApiKey = it)) }
+            }
+            formItem(headlineContent = { Text(stringResource(R.string.search_intel_tavily_key)) }) {
+                SearchApiKeyField(options.tavilyApiKey) { onUpdate(options.copy(tavilyApiKey = it)) }
+            }
+            formItem(headlineContent = { Text(stringResource(R.string.search_intel_exa_key)) }) {
+                SearchApiKeyField(options.exaApiKey) { onUpdate(options.copy(exaApiKey = it)) }
+            }
+            formItem(headlineContent = { Text(stringResource(R.string.search_intel_firecrawl_key)) }) {
+                SearchApiKeyField(options.firecrawlApiKey) { onUpdate(options.copy(firecrawlApiKey = it)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchApiKeyField(value: String, onValueChange: (String) -> Unit) {
+    var visible by remember { mutableStateOf(false) }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        trailingIcon = {
+            IconButton(onClick = { visible = !visible }) {
+                Icon(
+                    imageVector = if (visible) HugeIcons.ViewOff else HugeIcons.View,
+                    contentDescription = if (visible) "Hide API key" else "Show API key",
+                )
+            }
+        },
+    )
+}
+
 @Suppress("UNCHECKED_CAST")
 @Composable
 private fun SearchServiceOptionsEditor(
@@ -171,7 +300,9 @@ private fun SearchServiceOptionsEditor(
     onUpdateOptions: (SearchServiceOptions) -> Unit
 ) {
     when (options) {
-        is SearchServiceOptions.RikkaHubIntelligenceOptions -> {}
+        is SearchServiceOptions.RikkaHubIntelligenceOptions -> {
+            RikkaHubIntelligenceOptionsEditor(options) { onUpdateOptions(it) }
+        }
         is SearchServiceOptions.TavilyOptions -> {
             TavilyOptions(options) { onUpdateOptions(it) }
         }
@@ -305,6 +436,18 @@ private fun SearchTestSection(
 
             result?.let { res ->
                 res.onSuccess { searchResult ->
+                    Text(
+                        text = stringResource(R.string.search_test_success, searchResult.items.size),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    if (searchResult.items.isEmpty()) {
+                        Text(
+                            stringResource(R.string.search_test_no_results),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     searchResult.answer?.let { answer ->
                         Text(
                             text = answer,
@@ -329,9 +472,14 @@ private fun SearchTestSection(
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
+                                    text = formatSearchResultDomain(item.url),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
                                     text = item.url,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
                                     text = item.text.take(200),
@@ -343,6 +491,11 @@ private fun SearchTestSection(
                     }
                 }
                 res.onFailure { error ->
+                    Text(
+                        text = stringResource(R.string.search_test_failed),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                     Text(
                         text = error.message ?: stringResource(R.string.search_detail_unknown_error),
                         style = MaterialTheme.typography.bodySmall,

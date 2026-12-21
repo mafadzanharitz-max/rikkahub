@@ -19,6 +19,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Lorebook
 import org.junit.After
 import org.junit.Before
@@ -245,6 +246,46 @@ class SettingsStoreTest {
 
         assertEquals("kept", reopened().titlePrompt)
     }
+
+    @Test
+    fun `conversation drafts persist independently and can be cleared`(): Unit = runBlocking {
+        val store = open().store
+        store.update { current ->
+            current.copy(
+                conversationDrafts = mapOf(
+                    "conversation-a" to "first draft",
+                    "conversation-b" to "second draft",
+                )
+            )
+        }
+
+        val restored = reopened()
+        assertEquals("first draft", restored.conversationDrafts["conversation-a"])
+        assertEquals("second draft", restored.conversationDrafts["conversation-b"])
+
+        open().store.update { current ->
+            current.copy(conversationDrafts = current.conversationDrafts - "conversation-a")
+        }
+        val afterClear = reopened()
+        assertEquals(null, afterClear.conversationDrafts["conversation-a"])
+        assertEquals("second draft", afterClear.conversationDrafts["conversation-b"])
+    }
+
+    @Test
+    fun `deleted built in assistants stay deleted after normalization`(): Unit {
+        val customAssistant = Assistant(name = "Custom")
+        val normalized = Settings(assistants = listOf(customAssistant)).normalized()
+
+        assertEquals(listOf(customAssistant.id), normalized.assistants.map { it.id })
+    }
+
+    @Test
+    fun `empty assistant settings keep one fallback assistant`(): Unit {
+        val normalized = Settings(assistants = emptyList()).normalized()
+
+        assertEquals(listOf(DEFAULT_ASSISTANT_ID), normalized.assistants.map { it.id })
+    }
+
 }
 
 private class OpenedStore(file: File, loadGate: CompletableDeferred<Unit>?) {

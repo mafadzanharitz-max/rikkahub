@@ -32,6 +32,21 @@ import kotlin.coroutines.resumeWithException
 
 private const val MAX_OAUTH_RESPONSE_BYTES = 1024L * 1024L
 
+class OAuthTokenExchangeException(
+    val statusCode: Int,
+    val oauthError: String,
+    val errorDescription: String?,
+) : IOException(
+    buildString {
+        append("OAuth token exchange failed (HTTP ")
+        append(statusCode)
+        append(", ")
+        append(oauthError)
+        append(')')
+        errorDescription?.let { append(": "); append(it) }
+    }
+)
+
 private fun readBoundedOAuthResponse(body: ResponseBody): String {
     val declaredLength = body.contentLength()
     if (declaredLength > MAX_OAUTH_RESPONSE_BYTES) {
@@ -167,6 +182,8 @@ class OAuthHttpClient(
         val redirectUri: String,
         val resources: List<String> = emptyList(),
         val additionalParameters: Map<String, String> = emptyMap(),
+        /** Only SIWC opts in; shared MCP OAuth exchanges keep the body-free error contract. */
+        val includeSafeErrorDetails: Boolean = false,
     )
 
     data class RefreshTokenRequest(
@@ -248,7 +265,7 @@ class OAuthHttpClient(
                 request.additionalParameters.forEach { (name, value) -> add(name, value) }
             }
             .build()
-        postToken(request.tokenEndpoint, form)
+        postToken(request.tokenEndpoint, form, exposeOAuthError = request.includeSafeErrorDetails)
     }
 
     suspend fun refreshToken(request: RefreshTokenRequest): TokenResponse =
@@ -342,20 +359,45 @@ class OAuthHttpClient(
         throw DeviceAuthorizationException("expired_token", "Device code expired")
     }
 
-    private suspend fun postToken(tokenEndpoint: String, body: RequestBody): TokenResponse {
+    private suspend fun postToken(
+        tokenEndpoint: String,
+        body: RequestBody,
+        exposeOAuthError: Boolean = false,
+    ): TokenResponse {
         val request = Request.Builder()
             .url(tokenEndpoint)
             .header("Accept", "application/json")
             .post(body)
             .build()
-        val text = execute(request, credentialHttpClient)
+        val text = execute(request, credentialHttpClient, exposeOAuthError)
         return json.decodeFromString(TokenResponse.serializer(), text)
     }
 
-    private suspend fun execute(request: Request, client: OkHttpClient = httpClient): String {
+    private suspend fun execute(
+        request: Request,
+        client: OkHttpClient = httpClient,
+        exposeOAuthError: Boolean = false,
+    ): String {
         executeRaw(request, client).use { response ->
             val body = readBoundedOAuthResponse(response.body)
             if (!response.isSuccessful) {
+                // Only the SIWC authorization-code exchange opts into structured diagnostics.
+                // All other OAuth callers (including the locked MCP OAuth flow) retain the
+                // existing body-free error contract.
+                if (exposeOAuthError) {
+                    val fields = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val rawError = runCatching {
+                        fields?.get("error")?.jsonPrimitive?.contentOrNull
+                    }.getOrNull()
+                    val error = rawError
+                        ?.takeIf { it.matches(Regex("[a-z][a-z0-9]*_[a-z0-9_]{1,46}")) }
+                        ?: "oauth_error"
+                    val rawDescription = runCatching {
+                        fields?.get("error_description")?.jsonPrimitive?.contentOrNull
+                    }.getOrNull()
+                    val description = sanitizeOAuthErrorDescription(rawDescription)
+                    throw OAuthTokenExchangeException(response.code, error, description)
+                }
                 // OAuth error bodies are untrusted and may echo authorization codes,
                 // tokens, account identifiers, or other credentials. Never include them
                 // (or query parameters) in exceptions that callers may log.
@@ -364,6 +406,27 @@ class OAuthHttpClient(
             }
             return body
         }
+    }
+
+    private fun sanitizeOAuthErrorDescription(value: String?): String? {
+        val candidate = value?.trim()?.takeIf { it.isNotEmpty() && it.length <= 512 } ?: return null
+        val sensitivePatterns = listOf(
+            Regex("""(?i)https?://|www\."""),
+            Regex("""(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b"""),
+            Regex("""(?i)\b(?:access|refresh|id)[_ -]?token\b\s*[:=]"""),
+            Regex("""(?i)\b(?:authorization[_ -]?)?code(?:[_ -]?verifier)?\b\s*[:=]"""),
+            Regex("""(?i)\bverifier\b\s*[:=]"""),
+            Regex("""(?i)\btoken\b\s*[:=]"""),
+            Regex("""(?i)\bbearer\s+\S+"""),
+            Regex("""\b[A-Za-z0-9_-]{32,}\b"""),
+        )
+        if (sensitivePatterns.any { it.containsMatchIn(candidate) }) return null
+        val safe = candidate
+            .filter { it.isLetterOrDigit() || it in " .,;:!?()'-" }
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(100)
+        return safe.takeIf { it.isNotBlank() }
     }
 
     private suspend fun executeRaw(request: Request, client: OkHttpClient = httpClient): Response =

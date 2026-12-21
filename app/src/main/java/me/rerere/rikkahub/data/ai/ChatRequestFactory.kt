@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import me.rerere.ai.agent.AgentHooks
+import me.rerere.ai.agent.AgentProviderCandidate
 import me.rerere.ai.agent.AgentRequest
 import me.rerere.ai.agent.RetryPolicy
 import me.rerere.ai.agent.StepRequest
@@ -20,12 +21,17 @@ import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.ai.provider.TextGenerationParams
 import me.rerere.ai.provider.validateInputModalities
+import me.rerere.ai.provider.resolveModelFallbacks
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.ui.limitContext
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.ai.prompts.buildMemoryPrompt
 import me.rerere.rikkahub.data.ai.tools.ChatToolFactory
+import me.rerere.rikkahub.data.ai.a2a.A2aAgentCard
+import me.rerere.rikkahub.data.ai.a2a.A2aCapabilities
+import me.rerere.rikkahub.data.ai.a2a.A2aClient
+import me.rerere.rikkahub.data.ai.a2a.createA2aTool
 import me.rerere.rikkahub.data.ai.transformers.Base64ImageToLocalFileTransformer
 import me.rerere.rikkahub.data.ai.transformers.DocumentAsPromptTransformer
 import me.rerere.rikkahub.data.ai.transformers.InputMessageTransformer
@@ -59,6 +65,41 @@ import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 private const val TAG = "ChatRequestFactory"
+
+/** Build selected A2A tools from persisted discovery metadata; credentials remain in the secure client. */
+internal fun buildA2aTools(settings: Settings, assistant: Assistant): List<Tool> {
+    if (assistant.enabledA2aSkills.isEmpty()) return emptyList()
+    return settings.a2aAgents.asSequence()
+        .filter { it.enabled }
+        .flatMap { agent ->
+            val selectedSkillIds = assistant.enabledA2aSkills
+                .asSequence()
+                .filter { it.agentId == agent.id }
+                .map { it.skillId }
+                .toSet()
+            if (selectedSkillIds.isEmpty()) {
+                emptySequence()
+            } else {
+                agent.validate()
+                val card = A2aAgentCard(
+                    name = agent.name,
+                    url = agent.rpcUrl,
+                    capabilities = A2aCapabilities(streaming = agent.streaming),
+                    skills = agent.skills,
+                    description = agent.description,
+                    version = agent.version,
+                ).validate()
+                val client = A2aClient.createSecure(
+                    headers = agent.headers,
+                    bearerToken = agent.bearerToken,
+                )
+                agent.skills.asSequence()
+                    .filter { it.id in selectedSkillIds }
+                    .map { skill -> createA2aTool(card, skill, client) }
+            }
+        }
+        .toList()
+}
 
 /**
  * 一轮对话的请求上下文，按会话固定的配置解析一次。
@@ -129,6 +170,7 @@ class ChatRequestFactory(
                 model = model,
                 conversationId = conversation.id,
                 workspaceCwd = conversation.workspaceCwd,
+                a2aTools = buildA2aTools(settings, assistant),
             ),
         )
     }
@@ -145,33 +187,56 @@ class ChatRequestFactory(
         takePendingParts: suspend () -> List<UIMessagePart> = { emptyList() },
         pauseAfterTools: (UIMessage) -> Boolean = { false },
     ): Pair<AgentRequest, AgentHooks> {
+        val usageTag = UsageTag(UsageSource.CHAT, turn.assistant.id, turn.conversationId)
+        val primaryProvider = usageRecorder.wrap(
+            providerManager.getProviderByType(turn.providerSetting),
+            usageTag,
+        )
+        val fallbackCandidates = buildChatFallbackCandidates(
+            primaryProviderId = turn.providerSetting.id,
+            primaryModel = turn.model,
+            providers = turn.settings.providers,
+            usageTag = usageTag,
+            resolveProvider = { setting -> providerManager.getProviderByType(setting) },
+            wrapProvider = { provider, tag -> usageRecorder.wrap(provider, tag) },
+        )
         val request = AgentRequest(
-            provider = usageRecorder.wrap(
-                providerManager.getProviderByType(turn.providerSetting),
-                UsageTag(UsageSource.CHAT, turn.assistant.id, turn.conversationId),
-            ),
+            provider = primaryProvider,
             providerSetting = turn.providerSetting,
             messages = messages,
             tools = turn.tools,
             stream = turn.assistant.streamOutput,
             retry = turn.settings.retryPolicy(),
+            fallbackCandidates = fallbackCandidates,
         )
+        var activeModel = turn.model
         val hooks = object : AgentHooks {
-            override suspend fun prepareStep(messages: List<UIMessage>): StepRequest {
-                Log.i(TAG, "prepareStep: ${turn.model.id}")
-                return buildStep(turn, messages, processingStatus)
+            override suspend fun prepareStep(messages: List<UIMessage>): StepRequest =
+                prepareStep(messages, null)
+
+            override suspend fun prepareStep(messages: List<UIMessage>, model: Model?): StepRequest {
+                activeModel = activeStepModel(turn.model, model)
+                val activeProviderSetting = activeModel.findProvider(turn.settings.providers) ?: turn.providerSetting
+                Log.i(TAG, "prepareStep: ${activeModel.id}")
+                return buildStep(
+                    turn = turn,
+                    messages = messages,
+                    processingStatus = processingStatus,
+                    model = activeModel,
+                    providerSetting = activeProviderSetting,
+                )
             }
 
             override suspend fun previewStep(message: UIMessage, newPartsFrom: Int) =
                 message.transformNewParts(newPartsFrom) {
-                    it.visualTransforms(outputTransformers, context, turn.model, turn.assistant, turn.settings)
+                    it.visualTransforms(outputTransformers, context, activeModel, turn.assistant, turn.settings)
                 }
 
             override suspend fun finishStep(message: UIMessage, newPartsFrom: Int) =
                 message.transformNewParts(newPartsFrom) {
-                    it.transforms(outputTransformers, context, turn.model, turn.assistant, turn.settings)
-                        .visualTransforms(outputTransformers, context, turn.model, turn.assistant, turn.settings)
-                        .onGenerationFinish(outputTransformers, context, turn.model, turn.assistant, turn.settings)
+                    it.transforms(outputTransformers, context, activeModel, turn.assistant, turn.settings)
+                        .visualTransforms(outputTransformers, context, activeModel, turn.assistant, turn.settings)
+                        .onGenerationFinish(outputTransformers, context, activeModel, turn.assistant, turn.settings)
                 }
 
             override suspend fun pendingParts() = takePendingParts()
@@ -236,6 +301,8 @@ class ChatRequestFactory(
         messages: List<UIMessage>,
         processingStatus: MutableStateFlow<String?> = MutableStateFlow(null),
         includeKnowledge: Boolean = true,
+        model: Model = turn.model,
+        providerSetting: ProviderSetting = turn.providerSetting,
     ): StepRequest {
         val assistant = turn.assistant
         val knowledgePrompt = if (includeKnowledge) buildKnowledgePrompt(turn, messages) else null
@@ -259,7 +326,7 @@ class ChatRequestFactory(
                 // 工具prompt
                 turn.tools.forEach { tool ->
                     appendLine()
-                    append(tool.systemPrompt(turn.model, messages))
+                    append(tool.systemPrompt(model, messages))
                 }
                 knowledgePrompt?.let {
                     appendLine()
@@ -273,7 +340,7 @@ class ChatRequestFactory(
         }.transforms(
             transformers = inputTransformers,
             context = context,
-            model = turn.model,
+            model = model,
             assistant = assistant,
             settings = turn.settings,
             processingStatus = processingStatus,
@@ -281,11 +348,11 @@ class ChatRequestFactory(
         ).expandNotices()
         validateInputModalities(
             messages = requestMessages,
-            model = turn.model,
-            adapterInputModalities = providerManager.getProviderByType(turn.providerSetting).inputModalities,
+            model = model,
+            adapterInputModalities = providerManager.getProviderByType(providerSetting).inputModalities,
         )
         val params = TextGenerationParams(
-            model = turn.model,
+            model = model,
             temperature = assistant.temperature,
             topP = assistant.topP,
             maxTokens = assistant.maxTokens,
@@ -293,11 +360,11 @@ class ChatRequestFactory(
             reasoningLevel = assistant.reasoningLevel,
             customHeaders = buildList {
                 addAll(assistant.customHeaders)
-                addAll(turn.model.customHeaders)
+                addAll(model.customHeaders)
             },
             customBody = buildList {
                 addAll(assistant.customBodies)
-                addAll(turn.model.customBodies)
+                addAll(model.customBodies)
             },
             sessionId = turn.conversationId.toString(),
         )
@@ -326,6 +393,28 @@ class ChatRequestFactory(
 }
 
 
+
+
+/** Resolve and wrap the explicit fallback chain for one chat turn. */
+internal fun buildChatFallbackCandidates(
+    primaryProviderId: kotlin.uuid.Uuid,
+    primaryModel: Model,
+    providers: List<ProviderSetting>,
+    usageTag: UsageTag,
+    resolveProvider: (ProviderSetting) -> me.rerere.ai.provider.Provider<ProviderSetting>,
+    wrapProvider: (me.rerere.ai.provider.Provider<ProviderSetting>, UsageTag) -> me.rerere.ai.provider.Provider<ProviderSetting>,
+): List<AgentProviderCandidate> = resolveModelFallbacks(primaryProviderId, primaryModel, providers).mapNotNull { resolved ->
+    val setting = resolved.model.findProvider(providers) ?: resolved.providerSetting.takeIf { it.enabled }
+        ?: return@mapNotNull null
+    AgentProviderCandidate(
+        provider = wrapProvider(resolveProvider(setting), usageTag),
+        providerSetting = setting,
+        model = resolved.model,
+    )
+}
+
+/** Keep the model selected by AgentLoop authoritative throughout request preparation. */
+internal fun activeStepModel(primaryModel: Model, candidateModel: Model?): Model = candidateModel ?: primaryModel
 
 private fun escapeKnowledgePromptText(value: String): String =
     value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")

@@ -29,6 +29,13 @@ private const val TOOL_OUTPUT_PREVIEW_CHARS = 4 * 1024
 // 搜索结果的体积由用户设置的结果数决定，且结果列表 UI 与引用跳转都依赖完整的 JSON 结构，不参与截断
 private val TOOLS_WITHOUT_OUTPUT_TRUNCATION = setOf("search_web")
 
+internal fun validateA2aToolNames(existingToolNames: Set<String>, a2aTools: List<Tool>) {
+    val a2aNames = a2aTools.map { it.name }
+    require(a2aNames.distinct().size == a2aNames.size && a2aNames.none { it in existingToolNames }) {
+        "A2A tool name collides with an existing local or MCP tool"
+    }
+}
+
 internal fun shouldUseExternalWebSearch(assistant: Assistant, model: Model): Boolean {
     return assistant.enableWebSearch && BuiltInTools.Search !in model.tools
 }
@@ -53,6 +60,7 @@ class ChatToolFactory(
         model: Model,
         conversationId: Uuid,
         workspaceCwd: String? = null,
+        a2aTools: List<Tool> = emptyList(),
     ): List<Tool> {
         val workspaceTools =
             createWorkspaceToolsIfReady(assistant.workspaceId?.toString(), workspaceCwd, conversationId)
@@ -87,18 +95,17 @@ class ChatToolFactory(
             }
             mcpTools.forEach { (serverId, serverName, tool) ->
                 add(
-                    Tool(
-                        name = "mcp__${serverName}__${tool.name}",
-                        description = tool.description ?: "",
-                        parameters = { tool.inputSchema },
-                        needsApproval = { tool.needsApproval },
-                        execute = { mcpManager.callTool(serverId, tool.name, it.jsonObject, approved = false) },
-                        executeWithApproval = { args, approved ->
-                            mcpManager.callTool(serverId, tool.name, args.jsonObject, approved)
-                        },
+                    createMcpToolDefinition(
+                        serverId = serverId,
+                        serverName = serverName,
+                        tool = tool,
+                        callTool = mcpManager::callTool,
                     )
                 )
             }
+            val existingToolNames = flatMap { listOf(it.name) + it.aliases }.toSet()
+            validateA2aToolNames(existingToolNames, a2aTools)
+            addAll(a2aTools)
         }
         // 过长的输出存成文件让模型用 shell 按需读取；没有 shell 时模型读不到文件，只能原样返回。
         // 文件放在本机, 只有本地 Rootfs 挂载了 /tool_outputs, 远程工作区同样读不到

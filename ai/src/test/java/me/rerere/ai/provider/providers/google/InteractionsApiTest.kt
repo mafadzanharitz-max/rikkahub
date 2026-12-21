@@ -295,7 +295,7 @@ class InteractionsApiTest {
         assertEquals("The GCD is 21.", (message.parts[1] as UIMessagePart.Text).text)
         assertEquals(2, message.parts.size)
         assertEquals(listOf(UIMessageAnnotation.UrlCitation("Example", "https://example.com")), message.annotations)
-        assertEquals(TokenUsage(promptTokens = 11, completionTokens = 335, totalTokens = 346, cachedTokens = 2), message.usage)
+        assertEquals(TokenUsage(promptTokens = 11, completionTokens = 335, totalTokens = 346, cachedTokens = 2, reasoningTokens = 245), message.usage)
         assertEquals(StreamChunk.Finish("completed", "v1_abc", "gemini-3.8-flash"), chunks.last())
     }
 
@@ -463,7 +463,7 @@ class InteractionsApiTest {
 
         assertEquals("int_456", result.id)
         assertEquals("requires_action", result.finishReason)
-        assertEquals(TokenUsage(promptTokens = 10, completionTokens = 8, totalTokens = 18), result.usage)
+        assertEquals(TokenUsage(promptTokens = 10, completionTokens = 8, totalTokens = 18, reasoningTokens = 3), result.usage)
         assertEquals(listOf(UIMessageAnnotation.UrlCitation("NFL.com", "https://www.nfl.com")), result.message.annotations)
 
         val parts = result.message.parts
@@ -543,6 +543,16 @@ class InteractionsApiTest {
             videoFile.delete()
             audioFile.delete()
         }
+    }
+
+    @Test
+    fun `Interactions usage maps thought tokens to reasoning usage`() {
+        val usage = parseInteractionsUsage(
+            json.parseToJsonElement(
+                """{"total_input_tokens":10,"total_output_tokens":20,"total_thought_tokens":7,"total_tokens":37}"""
+            ).jsonObject
+        )
+        assertEquals(7, usage?.reasoningTokens)
     }
 
 }

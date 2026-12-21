@@ -8,6 +8,8 @@ import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.asr.ASRProviderSetting
 import me.rerere.mediagen.provider.MediaGenerationProviderSetting
+import me.rerere.rikkahub.data.ai.a2a.A2aAgentConfig
+import me.rerere.rikkahub.data.ai.a2a.A2aSkill
 import me.rerere.rikkahub.data.ai.mcp.McpServerConfig
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Lorebook
@@ -48,6 +50,39 @@ class SettingsFieldsTest {
     }
 
     @Test
+    fun `scroll behavior and IM mode serialize through settings`(): Unit {
+        val settings = Settings(
+            displaySetting = DisplaySetting(
+                scrollBehavior = ChatScrollBehavior.PIN,
+                enableAutoScroll = false,
+                imMode = true,
+            )
+        )
+        val restored = mutablePreferencesOf().apply { putSettings(settings) }.toSettings()
+
+        assertEquals(ChatScrollBehavior.PIN, restored.displaySetting.scrollBehavior)
+        assertEquals(ChatScrollBehavior.PIN, restored.displaySetting.effectiveScrollBehavior)
+        assertTrue(restored.displaySetting.imMode)
+    }
+
+    @Test
+    fun `thinking style and chat map swipe defaults serialize`(): Unit {
+        assertEquals(ThinkingProcessTextStyle.COMPACT, DisplaySetting().thinkingProcessTextStyle)
+        assertTrue(DisplaySetting().enableChatMapSwipe)
+        val settings = Settings(displaySetting = DisplaySetting(thinkingProcessTextStyle = ThinkingProcessTextStyle.EXPANDED, enableChatMapSwipe = false))
+        val restored = mutablePreferencesOf().apply { putSettings(settings) }.toSettings()
+        assertEquals(ThinkingProcessTextStyle.EXPANDED, restored.displaySetting.thinkingProcessTextStyle)
+        assertFalse(restored.displaySetting.enableChatMapSwipe)
+    }
+
+    @Test
+    fun `media preview setting defaults on and serializes`(): Unit {
+        assertTrue(DisplaySetting().enableAutoRenderMediaPreview)
+        val settings = Settings(displaySetting = DisplaySetting(enableAutoRenderMediaPreview = false))
+        val restored = mutablePreferencesOf().apply { putSettings(settings) }.toSettings()
+        assertFalse(restored.displaySetting.enableAutoRenderMediaPreview)
+    }
+    @Test
     fun `settings survive a round trip through preferences`() {
         // 样本里和默认值相同的字段测不出读写是否对得上
         val defaults = emptyPreferences().toSettings()
@@ -76,6 +111,8 @@ class SettingsFieldsTest {
         assertEquals("LOW", stored["fast_model_reasoning_level"])
         assertEquals("""[{"id":"00000000-0000-0000-0000-000000000007","name":"tag"}]""", stored["assistant_tags"])
         assertEquals("""{"resultSize":3}""", stored["search_common"])
+        val encryptedA2a = stored["a2a_agents"] as String
+        assertTrue(encryptedA2a.startsWith("rikkahub-encrypted:v1:test:"))
     }
 
     @Test
@@ -83,6 +120,7 @@ class SettingsFieldsTest {
         val preferences = mutablePreferencesOf(
             SettingsStore.PROVIDERS to "legacy-providers",
             SettingsStore.MCP_SERVERS to "legacy-mcp",
+            SettingsStore.A2A_AGENTS to "legacy-a2a",
             SettingsStore.WEB_SERVER_ACCESS_PASSWORD to "legacy-password",
             SettingsStore.NETWORK_SETTING to "legacy-network",
         )
@@ -90,21 +128,25 @@ class SettingsFieldsTest {
         preferences.encryptLegacySensitiveSettings()
         val encryptedProviders = preferences[SettingsStore.PROVIDERS]
         val encryptedMcp = preferences[SettingsStore.MCP_SERVERS]
+        val encryptedA2a = preferences[SettingsStore.A2A_AGENTS]
         val encryptedPassword = preferences[SettingsStore.WEB_SERVER_ACCESS_PASSWORD]
         val encryptedNetwork = preferences[SettingsStore.NETWORK_SETTING]
 
         assertTrue(encryptedProviders!!.startsWith("rikkahub-encrypted:v1:"))
         assertTrue(encryptedMcp!!.startsWith("rikkahub-encrypted:v1:"))
+        assertTrue(encryptedA2a!!.startsWith("rikkahub-encrypted:v1:"))
         assertTrue(encryptedPassword!!.startsWith("rikkahub-encrypted:v1:"))
         assertTrue(encryptedNetwork!!.startsWith("rikkahub-encrypted:v1:"))
         assertEquals("legacy-providers", SettingsSecretCodec.decrypt(encryptedProviders.removePrefix("rikkahub-encrypted:v1:")))
         assertEquals("legacy-mcp", SettingsSecretCodec.decrypt(encryptedMcp.removePrefix("rikkahub-encrypted:v1:")))
+        assertEquals("legacy-a2a", SettingsSecretCodec.decrypt(encryptedA2a.removePrefix("rikkahub-encrypted:v1:")))
         assertEquals("legacy-password", SettingsSecretCodec.decrypt(encryptedPassword.removePrefix("rikkahub-encrypted:v1:")))
         assertEquals("legacy-network", SettingsSecretCodec.decrypt(encryptedNetwork.removePrefix("rikkahub-encrypted:v1:")))
 
         preferences.encryptLegacySensitiveSettings()
         assertEquals(encryptedProviders, preferences[SettingsStore.PROVIDERS])
         assertEquals(encryptedMcp, preferences[SettingsStore.MCP_SERVERS])
+        assertEquals(encryptedA2a, preferences[SettingsStore.A2A_AGENTS])
         assertEquals(encryptedPassword, preferences[SettingsStore.WEB_SERVER_ACCESS_PASSWORD])
         assertEquals(encryptedNetwork, preferences[SettingsStore.NETWORK_SETTING])
     }
@@ -163,7 +205,8 @@ private val SAMPLE = Settings(
     themeId = "custom",
     customThemes = listOf(CustomTheme(id = "theme", name = "Theme")),
     developerMode = true,
-    displaySetting = DisplaySetting(userNickname = "me"),
+    displaySetting = DisplaySetting(userNickname = "me", enableAutoRenderMediaPreview = false, scrollBehavior = ChatScrollBehavior.PIN, imMode = true),
+    conversationDrafts = mapOf("conversation-a" to "draft text"),
     networkSetting = NetworkSetting(userAgent = "agent"),
     favoriteModels = listOf(id(30)),
     chatModelId = id(1),
@@ -197,6 +240,17 @@ private val SAMPLE = Settings(
     searchMultiEnabled = true,
     searchMultiServiceIds = listOf(id(21), id(22)),
     mcpServers = listOf(McpServerConfig.SseTransportServer(id = id(8), url = "https://example.com/sse")),
+    a2aAgents = listOf(
+        A2aAgentConfig(
+            id = id(33),
+            name = "Research agent",
+            agentCardUrl = "https://agent.example/.well-known/agent.json",
+            rpcUrl = "https://agent.example/rpc",
+            skills = listOf(A2aSkill(id = "research", name = "Research")),
+            headers = mapOf("X-Agent-Key" to "header-secret"),
+            bearerToken = "a2a-secret-token",
+        ),
+    ),
     knowledgeEnabled = false,
     knowledgeEmbeddingModelId = id(32),
     webDavConfig = WebDavConfig(url = "https://dav.example.com"),
@@ -256,6 +310,7 @@ private val STORED_KEYS = setOf(
     "search_multi_enabled",
     "search_multi_services",
     "mcp_servers",
+    "a2a_agents",
     "knowledge_enabled",
     "knowledge_embedding_model",
     "webdav_config",
@@ -277,4 +332,5 @@ private val STORED_KEYS = setOf(
     "quick_messages",
     "backup_reminder_config",
     "sponsor_alert_dismissed_at",
+    "conversation_drafts",
 )

@@ -8,7 +8,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotNull
 import org.junit.Test
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 class ConversationMessagesTest {
@@ -122,6 +124,31 @@ class ConversationMessagesTest {
 
         assertTrue(tool.isExecuted)
         assertTrue((tool.output.single() as UIMessagePart.Text).text.contains("cancelled"))
+    }
+
+    @Test
+    fun `started remote tool is interrupted with unknown side effect outcome`() {
+        val running = UIMessage(
+            role = MessageRole.ASSISTANT,
+            parts = listOf(
+                UIMessagePart.Tool(
+                    toolCallId = "remote-call",
+                    toolName = "mcp__server__write",
+                    input = "{}",
+                    approvalState = ToolApprovalState.Approved,
+                    startedAt = Clock.System.now(),
+                )
+            ),
+        )
+        val conversation = conversationOf(running.toMessageNode())
+
+        val tool = conversation.cancelInterruptedTools()!!.currentMessages.single().getTools().single()
+        val output = (tool.output.single() as UIMessagePart.Text).text
+
+        assertTrue(output.contains("outcome_unknown"))
+        assertTrue(output.contains("external side effects may still be running"))
+        assertNotNull(tool.startedAt)
+        assertNotNull(tool.finishedAt)
     }
 
     @Test

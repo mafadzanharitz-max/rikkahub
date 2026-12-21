@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -63,7 +64,7 @@ class OAuthHttpClientTest {
     }
 
     @Test
-    fun `refresh token uses form encoding by default`() = runBlocking {
+    fun `refresh token uses form encoding by default`(): Unit = runBlocking {
         var request: Request? = null
         capturingClient { request = it }.refreshToken(
             OAuthHttpClient.RefreshTokenRequest(
@@ -78,7 +79,7 @@ class OAuthHttpClientTest {
     }
 
     @Test
-    fun `refresh token can use json encoding`() = runBlocking {
+    fun `refresh token can use json encoding`(): Unit = runBlocking {
         var request: Request? = null
         val token = capturingClient { request = it }.refreshToken(
             OAuthHttpClient.RefreshTokenRequest(
@@ -228,7 +229,7 @@ class OAuthHttpClientTest {
     }
 
     @Test
-    fun `device authorization request sends client id and scope`() = runBlocking {
+    fun `device authorization request sends client id and scope`(): Unit = runBlocking {
         val requests = mutableListOf<Request>()
         val client = deviceTokenClient(
             200 to """{"device_code":"d","user_code":"U","verification_uri":"https://x/device",""" +
@@ -251,7 +252,7 @@ class OAuthHttpClientTest {
     }
 
     @Test
-    fun `device token response body is not read on the caller thread`() = runBlocking {
+    fun `device token response body is not read on the caller thread`(): Unit = runBlocking {
         var readThread: Thread? = null
         val client = OAuthHttpClient(
             OkHttpClient.Builder()
@@ -286,7 +287,7 @@ class OAuthHttpClientTest {
     }
 
     @Test
-    fun `oauth response body is bounded when content length is unknown`() = runBlocking {
+    fun `oauth response body is bounded when content length is unknown`(): Unit = runBlocking {
         val oversized = ByteArray(1024 * 1024 + 1) { 'x'.code.toByte() }
         val client = OAuthHttpClient(
             OkHttpClient.Builder()
@@ -321,7 +322,7 @@ class OAuthHttpClientTest {
     }
 
     @Test
-    fun `oauth error response body is never included in exception`() = runBlocking {
+    fun `oauth error response body is never included in exception`(): Unit = runBlocking {
         val secret = "refresh-token-must-not-leak"
         val client = OAuthHttpClient(
             OkHttpClient.Builder()
@@ -355,5 +356,182 @@ class OAuthHttpClientTest {
         assertTrue(!error.message.orEmpty().contains(secret))
         assertTrue(!error.message.orEmpty().contains("?debug="))
     }
+
+
+    @Test
+    fun `authorization code exchange sends the complete SIWC form contract`(): Unit = runBlocking {
+        var captured: Request? = null
+        val client = OAuthHttpClient(
+            OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    val request = chain.request().newBuilder()
+                        .header("User-Agent", "RikkaHub-Test/1")
+                        .build()
+                    captured = request
+                    Response.Builder()
+                        .request(request)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body(
+                            """{"access_token":"access","id_token":"identity"}"""
+                                .toResponseBody("application/json".toMediaType())
+                        )
+                        .build()
+                }
+                .build()
+        )
+
+        client.exchangeAuthorizationCode(
+            OAuthHttpClient.AuthorizationCodeTokenRequest(
+                tokenEndpoint = "https://auth.openai.com/api/accounts/oauth/token",
+                clientId = "oaiapp_issued",
+                code = "one-time+code/segment==",
+                codeVerifier = "pkce-verifier-value",
+                redirectUri = "http://127.0.0.1:1455/auth/callback",
+                resources = listOf("https://api.openai.com/v1"),
+            )
+        )
+
+        val request = requireNotNull(captured)
+        assertEquals("application/json", request.header("Accept"))
+        assertEquals("RikkaHub-Test/1", request.header("User-Agent"))
+        assertEquals("application/x-www-form-urlencoded", request.body!!.contentType().toString())
+        val form = request.body as FormBody
+        val parameters = (0 until form.size).associate { form.name(it) to form.value(it) }
+        assertEquals(
+            mapOf(
+                "grant_type" to "authorization_code",
+                "code" to "one-time+code/segment==",
+                "redirect_uri" to "http://127.0.0.1:1455/auth/callback",
+                "client_id" to "oaiapp_issued",
+                "code_verifier" to "pkce-verifier-value",
+                "resource" to "https://api.openai.com/v1",
+            ),
+            parameters,
+        )
+        assertEquals(6, form.size)
+    }
+
+    @Test
+    fun `authorization code exchange exposes only safe OAuth error details`(): Unit = runBlocking {
+        val secret = "do-not-display-this-credential"
+        val client = OAuthHttpClient(
+            OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(400)
+                        .message("Bad Request")
+                        .body(
+                            """{"error":"invalid_grant","error_description":"Request for person@example.com at https://auth.example.com failed; token=$secret","access_token":"$secret"}"""
+                                .toResponseBody("application/json".toMediaType())
+                        )
+                        .build()
+                }
+                .build()
+        )
+
+        val error = runCatching {
+            client.exchangeAuthorizationCode(
+                OAuthHttpClient.AuthorizationCodeTokenRequest(
+                    tokenEndpoint = "https://auth.openai.com/api/accounts/oauth/token",
+                    clientId = "oaiapp_issued",
+                    code = secret,
+                    codeVerifier = secret,
+                    redirectUri = "http://127.0.0.1:1455/auth/callback",
+                    resources = listOf("https://api.openai.com/v1"),
+                    includeSafeErrorDetails = true,
+                )
+            )
+        }.exceptionOrNull()
+
+        val oauthError = error as OAuthTokenExchangeException
+        assertEquals(400, oauthError.statusCode)
+        assertEquals("invalid_grant", oauthError.oauthError)
+        assertEquals(null, oauthError.errorDescription)
+        assertFalse(error.message.orEmpty().contains(secret))
+        assertFalse(error.message.orEmpty().contains("person@example.com"))
+        assertFalse(error.message.orEmpty().contains("https://"))
+    }
+
+    @Test
+    fun `authorization code exchange bounds safe error description to one hundred characters`(): Unit = runBlocking {
+        val description = "The authorization server rejected the request because the required permission could not be confirmed. ".repeat(2)
+        val client = OAuthHttpClient(
+            OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(400)
+                        .message("Bad Request")
+                        .body(
+                            """{"error":"invalid_grant","error_description":"$description"}"""
+                                .toResponseBody("application/json".toMediaType())
+                        )
+                        .build()
+                }
+                .build()
+        )
+
+        val error = runCatching {
+            client.exchangeAuthorizationCode(
+                OAuthHttpClient.AuthorizationCodeTokenRequest(
+                    tokenEndpoint = "https://auth.openai.com/api/accounts/oauth/token",
+                    clientId = "oaiapp_issued",
+                    code = "code",
+                    codeVerifier = "verifier",
+                    redirectUri = "http://127.0.0.1:1455/auth/callback",
+                    resources = listOf("https://api.openai.com/v1"),
+                    includeSafeErrorDetails = true,
+                )
+            )
+        }.exceptionOrNull() as OAuthTokenExchangeException
+
+        assertEquals("invalid_grant", error.oauthError)
+        assertEquals(100, error.errorDescription?.length)
+    }
+
+
+
+    @Test
+    fun `authorization code exchange keeps OAuth error body hidden unless explicitly enabled`(): Unit = runBlocking {
+        val client = OAuthHttpClient(
+            OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(400)
+                        .message("Bad Request")
+                        .body(
+                            """{"error":"invalid_client","error_description":"Do not expose this detail"}"""
+                                .toResponseBody("application/json".toMediaType())
+                        )
+                        .build()
+                }
+                .build()
+        )
+
+        val error = runCatching {
+            client.exchangeAuthorizationCode(
+                OAuthHttpClient.AuthorizationCodeTokenRequest(
+                    tokenEndpoint = "https://auth.example.com/token",
+                    clientId = "client",
+                    code = "code",
+                    codeVerifier = "verifier",
+                    redirectUri = "http://127.0.0.1/callback",
+                )
+            )
+        }.exceptionOrNull()
+
+        val ioError = error as java.io.IOException
+        assertFalse(ioError is OAuthTokenExchangeException)
+        assertFalse(ioError.message.orEmpty().contains("invalid_client"))
+        assertFalse(ioError.message.orEmpty().contains("Do not expose"))
+    }
+
 
 }

@@ -100,12 +100,17 @@ internal fun Conversation.cancelInterruptedTools(): Conversation? {
     return upsertMessage(lastNode.id, updatedMessage)
 }
 
-private fun cancelToolByUser(tool: UIMessagePart.Tool): UIMessagePart.Tool = tool.copy(
-    output = listOf(
-        UIMessagePart.Text(
-            """{"status":"cancelled","error":"Generation cancelled by user before tool execution completed."}"""
-        )
-    ),
-    // 执行到一半被停止的工具，耗时算到取消为止
-    finishedAt = tool.finishedAt ?: tool.startedAt?.let { Clock.System.now() },
-)
+private fun cancelToolByUser(tool: UIMessagePart.Tool): UIMessagePart.Tool {
+    val started = tool.startedAt != null
+    val status = if (started) "outcome_unknown" else "cancelled"
+    val error = if (started) {
+        "Execution was interrupted after it started; external side effects may still be running or may have completed."
+    } else {
+        "Generation cancelled by user before tool execution started."
+    }
+    return tool.copy(
+        output = listOf(UIMessagePart.Text("""{"status":"$status","error":"$error"}""")),
+        // This records when the local caller stopped waiting, not proof that a remote side effect stopped.
+        finishedAt = tool.finishedAt ?: if (started) Clock.System.now() else null,
+    )
+}

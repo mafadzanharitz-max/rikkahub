@@ -216,3 +216,16 @@ Aturan pelaksanaan:
 - APK Debug tidak diminta untuk pemasangan rutin. Debug hanya dipertimbangkan untuk investigasi bug serius dengan alasan yang terdokumentasi.
 
 Setiap laporan build harus menyertakan: klasifikasi pemasangan, alasan, tes perangkat yang diperlukan, metode instalasi aman, dan apakah pemasangan dapat dilewati.
+
+
+## 14. Zero-Typo & Signature Verification Protocol
+
+Aturan ini wajib sebelum setiap perubahan source dan berlaku untuk seluruh modul, test, serta dependency-injection wiring:
+
+1. **Baca definisi asli sebelum menulis kode.** Buka langsung file definisi/referensi yang menjadi dasar perubahan; verifikasi signature fungsi/constructor, generic type, import, tipe data, overload, dan pemanggil terkait. Jangan menyimpulkan API dari nama file, contoh lama, hasil pencarian parsial, atau ingatan.
+2. **Koin DI wajib eksplisit.** Setiap resolusi dependency Koin wajib menuliskan tipe generik, misalnya `get<WorkflowDAO>()`; khusus seluruh binding di `DataSourceModule.kt` dan test module, jangan menggunakan `get()` tanpa tipe.
+3. **JUnit 4 + runBlocking wajib return type eksplisit.** Setiap metode `@Test` JUnit 4 yang menggunakan `runBlocking` harus mendeklarasikan return type `: Unit` secara eksplisit.
+4. **Satu perubahan logis, satu commit utuh.** Dilarang melakukan push beruntun untuk perubahan setengah jadi, patch parsial yang saling bergantung, atau commit marker yang membuat CI menguji keadaan antara. Selesaikan seluruh perubahan logis, review diff gabungan, verifikasi file dan tes relevan, lalu commit/push satu kesatuan. Pengecualian hanya untuk perubahan yang independen secara teknis atau atas persetujuan CHIEF 😎.
+5. Sebelum commit, periksa signature, import, tipe generik, return type test, format, dan diff lengkap. Setelah push, verifikasi HEAD, commit, file yang berubah, serta workflow yang menguji commit final.
+
+Jika definisi asli atau pemanggil relevan tidak dapat dibaca, hentikan perubahan source dan tandai **BELUM DIKETAHUI**; jangan menebak API.

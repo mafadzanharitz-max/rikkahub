@@ -103,6 +103,9 @@ fun HistoryPage(vm: HistoryVM = koinViewModel()) {
                 },
                 actions = {
                     if (selectedIds == null) {
+                        TextButton(onClick = { navController.navigate(Screen.WorkflowHistory) }) {
+                            Text("Workflows")
+                        }
                         IconButton(
                             onClick = {
                                 navController.navigate(Screen.MessageSearch)

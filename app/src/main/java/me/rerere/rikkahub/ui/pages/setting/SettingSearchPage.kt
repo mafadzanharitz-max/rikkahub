@@ -3,6 +3,7 @@ package me.rerere.rikkahub.ui.pages.setting
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.Delete01
+import me.rerere.hugeicons.stroke.Edit01
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -123,7 +125,10 @@ fun SettingSearchPage(vm: SettingVM = koinViewModel()) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             state = lazyListState
         ) {
-            items(settings.searchServices, key = { it.id }) { service ->
+            val protectedIntelligenceId = settings.searchServices
+                .firstOrNull { it is SearchServiceOptions.RikkaHubIntelligenceOptions }
+                ?.id
+            itemsIndexed(settings.searchServices, key = { _, service -> service.id }) { index, service ->
                 ReorderableItem(
                     state = reorderableState,
                     key = service.id
@@ -137,6 +142,7 @@ fun SettingSearchPage(vm: SettingVM = koinViewModel()) {
                             deleteTarget = service
                         },
                         canDelete = settings.searchServices.size > 1,
+                        isProtectedBuiltin = service is SearchServiceOptions.RikkaHubIntelligenceOptions && service.id == protectedIntelligenceId,
                         modifier = Modifier
                             .animateItem()
                             .then(longPressReorder(isDragging))
@@ -173,6 +179,10 @@ fun SettingSearchPage(vm: SettingVM = koinViewModel()) {
 
     if (showAddDialog) {
         AddProviderDialog(
+            availableTypes = SearchServiceOptions.TYPES.keys.filterNot { type ->
+                type == SearchServiceOptions.RikkaHubIntelligenceOptions::class &&
+                    settings.searchServices.any { it is SearchServiceOptions.RikkaHubIntelligenceOptions }
+            },
             onDismiss = { showAddDialog = false },
             onConfirm = { options ->
                 showAddDialog = false
@@ -196,7 +206,14 @@ fun SettingSearchPage(vm: SettingVM = koinViewModel()) {
         onConfirm = {
             deleteTarget?.let { target ->
                 vm.updateSettings { latest ->
-                    latest.copy(searchServices = latest.searchServices.filter { it.id != target.id })
+                    val protectedIntelligenceId = latest.searchServices
+                        .firstOrNull { it is SearchServiceOptions.RikkaHubIntelligenceOptions }
+                        ?.id
+                    if (target.id == protectedIntelligenceId) {
+                        latest
+                    } else {
+                        latest.copy(searchServices = latest.searchServices.filter { it.id != target.id })
+                    }
                 }
             }
             deleteTarget = null
@@ -209,11 +226,12 @@ fun SettingSearchPage(vm: SettingVM = koinViewModel()) {
 
 @Composable
 private fun AddProviderDialog(
+    availableTypes: List<kotlin.reflect.KClass<out SearchServiceOptions>>,
     onDismiss: () -> Unit,
     onConfirm: (SearchServiceOptions) -> Unit
 ) {
-    var selectedType by remember {
-        mutableStateOf(SearchServiceOptions.TYPES.keys.first())
+    var selectedType by remember(availableTypes) {
+        mutableStateOf(availableTypes.first())
     }
 
     AlertDialog(
@@ -225,7 +243,7 @@ private fun AddProviderDialog(
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                items(SearchServiceOptions.TYPES.keys.toList()) { type ->
+                items(availableTypes) { type ->
                     val name = SearchServiceOptions.TYPES[type] ?: "Unknown"
                     val isSelected = selectedType == type
                     Card(
@@ -287,6 +305,7 @@ private fun SearchProviderCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     canDelete: Boolean,
+    isProtectedBuiltin: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -319,17 +338,26 @@ private fun SearchProviderCard(
                 SearchAbilityTagLine(options = service)
             }
 
-            ItemActionMenu(
-                actions = listOf(
-                    ItemAction(
-                        text = stringResource(R.string.delete),
-                        icon = HugeIcons.Delete01,
-                        destructive = true,
-                        enabled = canDelete,
-                        onClick = onDelete,
-                    ),
+            if (isProtectedBuiltin) {
+                IconButton(onClick = onEdit) {
+                    Icon(
+                        imageVector = HugeIcons.Edit01,
+                        contentDescription = stringResource(R.string.edit)
+                    )
+                }
+            } else {
+                ItemActionMenu(
+                    actions = listOf(
+                        ItemAction(
+                            text = stringResource(R.string.delete),
+                            icon = HugeIcons.Delete01,
+                            destructive = true,
+                            enabled = canDelete,
+                            onClick = onDelete,
+                        ),
+                    )
                 )
-            )
+            }
         }
     }
 }

@@ -19,6 +19,7 @@ import me.rerere.rikkahub.data.db.dao.MemoryDAO
 import me.rerere.rikkahub.data.db.dao.MessageNodeDAO
 import me.rerere.rikkahub.data.db.dao.TranslationHistoryDAO
 import me.rerere.rikkahub.data.db.dao.UsageRecordDAO
+import me.rerere.rikkahub.data.db.dao.WorkflowDAO
 import me.rerere.rikkahub.data.db.dao.WorkspaceDAO
 import me.rerere.rikkahub.data.db.entity.ConversationEntity
 import me.rerere.rikkahub.data.db.entity.FavoriteEntity
@@ -35,6 +36,12 @@ import me.rerere.rikkahub.data.db.entity.MemoryFileEntity
 import me.rerere.rikkahub.data.db.entity.MessageNodeEntity
 import me.rerere.rikkahub.data.db.entity.TranslationHistoryEntity
 import me.rerere.rikkahub.data.db.entity.UsageRecordEntity
+import me.rerere.rikkahub.data.db.entity.WorkflowApprovalEntity
+import me.rerere.rikkahub.data.db.entity.WorkflowDefinitionEntity
+import me.rerere.rikkahub.data.db.entity.WorkflowEventEntity
+import me.rerere.rikkahub.data.db.entity.WorkflowRunEntity
+import me.rerere.rikkahub.data.db.entity.WorkflowStepAttemptEntity
+import me.rerere.rikkahub.data.db.entity.WorkflowStepExecutionEntity
 import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
 import me.rerere.rikkahub.data.db.migrations.Migration_16_17
 import me.rerere.rikkahub.data.db.migrations.Migration_22_23
@@ -60,8 +67,14 @@ import me.rerere.rikkahub.utils.JsonInstant
         UsageRecordEntity::class,
         KnowledgeSourceEntity::class,
         KnowledgeChunkEntity::class,
+        WorkflowDefinitionEntity::class,
+        WorkflowRunEntity::class,
+        WorkflowStepExecutionEntity::class,
+        WorkflowStepAttemptEntity::class,
+        WorkflowApprovalEntity::class,
+        WorkflowEventEntity::class,
     ],
-    version = 38,
+    version = 39,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -119,6 +132,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun knowledgeSourceDao(): KnowledgeSourceDAO
 
     abstract fun knowledgeChunkDao(): KnowledgeChunkDAO
+
+    abstract fun workflowDao(): WorkflowDAO
 }
 
 object TokenUsageConverter {

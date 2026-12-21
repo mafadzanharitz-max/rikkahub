@@ -23,11 +23,31 @@ import me.rerere.rikkahub.data.ai.TranslationHandler
 import me.rerere.rikkahub.data.ai.UsageRecorder
 import me.rerere.rikkahub.data.ai.account.ProviderAccountManager
 import me.rerere.rikkahub.data.ai.mcp.McpManager
+import me.rerere.rikkahub.data.ai.tools.ChatToolFactory
 import me.rerere.rikkahub.data.ai.transformers.AssistantTemplateLoader
 import me.rerere.rikkahub.data.ai.transformers.TemplateTransformer
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.AppDatabaseFactory
+import me.rerere.rikkahub.data.db.dao.WorkflowDAO
+import me.rerere.rikkahub.workflow.ScopedR5WorkflowStepHandlerRegistry
+import me.rerere.rikkahub.workflow.WorkflowStepHandlerRegistry
+import me.rerere.rikkahub.workflow.WorkflowStepHandlerRegistryFactory
+import me.rerere.rikkahub.workflow.WorkflowGoalPlanner
+import me.rerere.rikkahub.workflow.WorkflowGoalPlanGenerator
+import me.rerere.rikkahub.workflow.ProviderWorkflowGoalPlanGenerator
+import me.rerere.rikkahub.workflow.WorkflowToolCatalog
+import me.rerere.rikkahub.workflow.ChatToolWorkflowToolCatalog
+import me.rerere.rikkahub.workflow.WorkflowEngine
+import me.rerere.rikkahub.workflow.PendingWorkflowApprovalDecisionProvider
+import me.rerere.rikkahub.workflow.FailClosedWorkflowReconciliationProvider
+import me.rerere.rikkahub.workflow.ExternalEvidenceSource
+import me.rerere.rikkahub.workflow.UnavailableExternalEvidenceSource
+import me.rerere.rikkahub.workflow.WorkflowApprovalDecisionProvider
+import me.rerere.rikkahub.workflow.WorkflowApprovalGate
+import me.rerere.rikkahub.workflow.WorkflowOrchestrator
+import me.rerere.rikkahub.workflow.WorkflowReconciliationProvider
+import me.rerere.rikkahub.workflow.WorkflowStartupRecoveryRunner
 import me.rerere.rikkahub.data.db.fts.MessageFtsManager
 import me.rerere.rikkahub.data.db.fts.ConversationMessageIndexer
 import me.rerere.rikkahub.data.repository.KnowledgeIngestionService
@@ -87,6 +107,31 @@ val dataSourceModule = module {
     }
 
     single { TemplateTransformer(engine = get(), settingsStore = get()) }
+
+    single<WorkflowDAO> { get<AppDatabase>().workflowDao() }
+    single<WorkflowStepHandlerRegistryFactory> {
+        WorkflowStepHandlerRegistryFactory { context ->
+            ScopedR5WorkflowStepHandlerRegistry.create(requireNotNull(context), get<ChatToolFactory>(), get<WorkflowDAO>())
+        }
+    }
+    single<WorkflowApprovalDecisionProvider> { PendingWorkflowApprovalDecisionProvider() }
+    single<WorkflowApprovalGate> {
+        WorkflowApprovalGate(dao = get<WorkflowDAO>(), decisionProvider = get<WorkflowApprovalDecisionProvider>())
+    }
+    single<WorkflowOrchestrator> {
+        WorkflowOrchestrator(
+            dao = get<WorkflowDAO>(),
+            handlers = get<WorkflowStepHandlerRegistryFactory>(),
+            approvalGate = get<WorkflowApprovalGate>(),
+        )
+    }
+    single<WorkflowToolCatalog> { ChatToolWorkflowToolCatalog(chatToolFactory = get<ChatToolFactory>()) }
+    single<WorkflowGoalPlanGenerator> { ProviderWorkflowGoalPlanGenerator(providerManager = get<ProviderManager>(), usageRecorder = get<UsageRecorder>()) }
+    single<WorkflowGoalPlanner> { WorkflowGoalPlanner(toolCatalog = get<WorkflowToolCatalog>(), generator = get<WorkflowGoalPlanGenerator>()) }
+    single<WorkflowEngine> { WorkflowEngine(planner = get<WorkflowGoalPlanner>(), orchestrator = get<WorkflowOrchestrator>()) }
+    single<ExternalEvidenceSource> { UnavailableExternalEvidenceSource() }
+    single<WorkflowReconciliationProvider> { FailClosedWorkflowReconciliationProvider(get<ExternalEvidenceSource>()) }
+    single<WorkflowStartupRecoveryRunner> { WorkflowStartupRecoveryRunner(dao = get<WorkflowDAO>(), reconciliationProvider = get<WorkflowReconciliationProvider>()) }
 
     single {
         get<AppDatabase>().conversationDao()

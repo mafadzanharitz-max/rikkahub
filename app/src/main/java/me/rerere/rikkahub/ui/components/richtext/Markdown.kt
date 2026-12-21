@@ -6,6 +6,7 @@ import android.graphics.Paint
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -51,6 +54,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -63,6 +67,7 @@ import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.context.LocalWorkspaceId
 import me.rerere.rikkahub.ui.modifier.onClick
 import me.rerere.rikkahub.ui.theme.JetbrainsMono
+import me.rerere.rikkahub.utils.openUrl
 import me.rerere.bettertext.latex.LatexInline
 import me.rerere.bettertext.markdown.InlineDecoration
 import me.rerere.bettertext.markdown.MarkdownBlock
@@ -144,6 +149,7 @@ fun MarkdownBlock(
     onClickCitation: (String) -> Unit = {}
 ) {
     val enableLatexRendering = LocalSettings.current.displaySetting.enableLatexRendering
+    val enableAutoRenderMediaPreview = LocalSettings.current.displaySetting.enableAutoRenderMediaPreview
     val enableQuoteHighlight = LocalSettings.current.displaySetting.enableQuoteHighlight
     val fontSize = LocalTextStyle.current.merge(style).fontSize
     val density = LocalDensity.current
@@ -162,7 +168,7 @@ fun MarkdownBlock(
     }
 
     val currentOnClickCitation by rememberUpdatedState(onClickCitation)
-    val components = remember(enableLatexRendering) {
+    val components = remember(enableLatexRendering, enableAutoRenderMediaPreview) {
         MarkdownComponents(
             codeBlock = { block ->
                 HighlightCodeBlock(
@@ -173,7 +179,7 @@ fun MarkdownBlock(
                 )
             },
             image = { image, _ ->
-                ZoomableAsyncImage(
+                if (image.alt == DIRECT_IMAGE_ALT) DirectImagePreview(image.url) else ZoomableAsyncImage(
                     model = rememberWorkspaceImageUrl(image.url),
                     contentDescription = image.alt,
                     modifier = Modifier
@@ -206,13 +212,62 @@ fun MarkdownBlock(
     }
 
     MaterialMarkdown(
-        content = content,
+        content = if (enableAutoRenderMediaPreview) autoRenderDirectImageUrls(content) else content,
         modifier = modifier.padding(horizontal = 4.dp),
         style = style,
         theme = theme,
         components = components,
         streaming = streaming,
     )
+}
+
+private const val DIRECT_IMAGE_ALT = "rikkahub-direct-image"
+private val DIRECT_IMAGE_URL = Regex("""(?i)^https://\S+\.(?:jpg|jpeg|png|webp|gif)(?:\?[^\s<>]*)?$""")
+private val MARKDOWN_FENCE = Regex("""^\s{0,3}([\x60]{3,}|~{3,}).*$""")
+
+/** Convert standalone HTTPS image URLs to Markdown images without touching code blocks. */
+internal fun autoRenderDirectImageUrls(markdown: String): String {
+    var fenceChar: Char? = null
+    var fenceLength = 0
+    return markdown.split('\n').joinToString("\n") { line ->
+        val fence = MARKDOWN_FENCE.matchEntire(line)
+        if (fenceChar != null) {
+            if (fence != null && fence.groupValues[1].firstOrNull() == fenceChar &&
+                fence.groupValues[1].length >= fenceLength &&
+                line.trim().removePrefix(fence.groupValues[1]).isBlank()
+            ) {
+                fenceChar = null
+                fenceLength = 0
+            }
+            line
+        } else if (fence != null) {
+            fenceChar = fence.groupValues[1].first()
+            fenceLength = fence.groupValues[1].length
+            line
+        } else {
+            val candidate = line.trim()
+            if (DIRECT_IMAGE_URL.matches(candidate)) {
+                val indent = line.takeWhile { it == ' ' || it == '\t' }
+                "$indent![$DIRECT_IMAGE_ALT]($candidate)"
+            } else line
+        }
+    }
+}
+
+@Composable
+private fun DirectImagePreview(url: String) {
+    val context = LocalContext.current
+    var failed by remember(url) { androidx.compose.runtime.mutableStateOf(false) }
+    if (!url.startsWith("https://", ignoreCase = true)) {
+        Text(url, modifier = Modifier.clickable { context.openUrl(url) }, style = MaterialTheme.typography.bodySmall)
+    } else if (failed) {
+        Text(url, modifier = Modifier.fillMaxWidth().clickable { context.openUrl(url) },
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+    } else {
+        AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp, max = 360.dp).clip(RoundedCornerShape(8.dp)),
+            onError = { failed = true })
+    }
 }
 
 /**

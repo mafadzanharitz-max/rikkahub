@@ -10,12 +10,6 @@ on:
       - armv7/mainline
   # Manual dispatch tetap tersedia untuk validasi ulang yang disengaja.
   workflow_dispatch:
-    inputs:
-      run_r2_instrumentation:
-        description: "Run app Android instrumentation tests on an API 28 x86 emulator with ARMv7 translation"
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -32,6 +26,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Validate Indonesian localization when complete resources are committed
+        run: |
+          set -euo pipefail
+          files=(
+            app/src/main/res/values-in/strings.xml
+            app/src/main/res/values-id/strings.xml
+            search/src/main/res/values-in/strings.xml
+            search/src/main/res/values-id/strings.xml
+            ui/src/main/res/values-in/strings.xml
+            ui/src/main/res/values-id/strings.xml
+            oauth/src/main/res/values-in/strings.xml
+            oauth/src/main/res/values-id/strings.xml
+          )
+          complete=true
+          for file in "${files[@]}"; do
+            if [[ ! -s "$file" ]]; then complete=false; break; fi
+          done
+          if [[ "$complete" == true ]]; then
+            python3 scripts/translate_indonesian.py --validate
+          else
+            echo "::notice::Skipping full Indonesian validation until generated locale XML files are committed."
+          fi
       - name: Test ARMv7 ELF APK validator
         run: python3 -m unittest discover -s scripts/ci -p 'test_verify_armv7_elf.py' -v
       - name: Test Knowledge FTS workspace scope SQL
@@ -55,23 +71,13 @@ jobs:
         working-directory: web-ui
         # Require the checked-in lockfile to match package.json; fail instead of resolving floating versions.
         run: pnpm install --frozen-lockfile --reporter=append-only
-      - name: Validate vendored ARMv7 overlay
-        run: |
-          set -euo pipefail
-          # The overlay is vendored in this repository (imported from pinned snapshot
-          # 70b7cae6f8c5200bc6af7337a9c83b991bdc1f14); fork/config.json and the
-          # Armv7Updates templates are already pre-adapted to this repository.
-          test -f fork/config.json
-          test -f fork/gitignore
-          test -f fork/native/sources.json
-          test -f fork/native/talloc-cross-answers.txt
-          for script in apply-overlay.py build-native.py setup-android.py; do
-            test -f "scripts/ci/$script"
-          done
-          # Adapt the vendored overlay scripts to this repo's current RootFS test layout.
-          python3 scripts/ci/patch-overlay-compat.py
+      - name: Verify checked-in ARMv7 overlay identity
+        run: python3 scripts/ci/verify-repository-identity.py
       - name: Apply fail-closed ARMv7 source adaptations
-        run: python3 scripts/ci/apply-overlay.py .
+        run: |
+          # Keep the compatibility adaptation deterministic and entirely in this repository.
+          python3 scripts/ci/patch-overlay-compat.py
+          python3 scripts/ci/apply-overlay.py .
       - name: Apply bounded RootFS archive extraction hardening
         run: python3 scripts/ci/patch-rootfs-archive-hardening.py .
       - name: Validate generated RootFS patch and patch idempotency
@@ -92,6 +98,8 @@ jobs:
           python3 scripts/ci/validate-rootfs-patch.py .
       - name: Make an empty fork release feed a clean no-update state
         run: python3 scripts/ci/patch-armv7-updater.py
+      - name: Verify generated source identity
+        run: python3 scripts/ci/verify-repository-identity.py
       - name: Install pinned Android SDK, NDK and CMake
         run: python3 scripts/ci/setup-android.py
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
@@ -240,7 +248,7 @@ jobs:
       # One-shot marker on push plus an explicit manual option. The API 28 x86 image
       # provides the Android 9 ARM binary translation path for this ARMv7-only app.
       - name: Run app Android instrumentation tests (API 28 ARMv7 translation)
-        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_r2_instrumentation) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[r2-instrumentation]')) }}
+
         timeout-minutes: 45
         run: |
           set -euo pipefail
@@ -255,7 +263,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           "$EMULATOR" -accel-check
-          "$EMULATOR" -avd r2-api28 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel auto -no-snapshot -wipe-data > "$RUNNER_TEMP/r2-emulator.log" 2>&1 &
+          "$EMULATOR" -avd r2-api28 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel on -no-snapshot -wipe-data > "$RUNNER_TEMP/r2-emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/r2-emulator.pid"
           echo "Waiting for Android emulator ADB transport..."
           timeout 300 adb wait-for-device
@@ -282,6 +290,12 @@ jobs:
             cat "$RUNNER_TEMP/r2-emulator.log" || true
             exit 1
           fi
+          API_LEVEL="$(timeout 15 adb shell getprop ro.build.version.sdk | tr -d '\r')"
+          echo "Booted Android API level: $API_LEVEL"
+          if [ "$API_LEVEL" != "28" ]; then
+            echo "::error::Expected Android API 28 emulator, got API $API_LEVEL."
+            exit 1
+          fi
           echo "Reading emulator ABI list..."
           ABI_LIST="$(timeout 15 adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
           echo "Emulator supported ABIs: $ABI_LIST"
@@ -299,7 +313,32 @@ jobs:
           timeout 15 adb shell settings put global animator_duration_scale 0
           echo "Starting connected Android instrumentation tests..."
           ./gradlew :app:connectedGithubDebugAndroidTest \
-            --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
+            --info --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
+          echo "Checking that the RouteActivity first-frame instrumentation test actually executed..."
+          python3 - <<'PY'
+          import pathlib
+          import xml.etree.ElementTree as ET
+
+          root = pathlib.Path("app/build/outputs/androidTest-results/connected")
+          reports = list(root.rglob("*.xml")) if root.exists() else []
+          if not reports:
+              raise SystemExit("No connected Android instrumentation XML reports were produced")
+          cases = []
+          failures = 0
+          errors = 0
+          for report in reports:
+              tree = ET.parse(report)
+              for suite in tree.iter("testsuite"):
+                  failures += int(suite.attrib.get("failures", "0"))
+                  errors += int(suite.attrib.get("errors", "0"))
+              cases.extend(case.attrib.get("name", "") for case in tree.iter("testcase"))
+          expected = "routeActivityLaunchesAndDrawsFirstFrame"
+          if expected not in cases:
+              raise SystemExit(f"Required smoke test did not execute: {expected}; observed={cases}")
+          if failures or errors:
+              raise SystemExit(f"Instrumentation reports failures={failures}, errors={errors}")
+          print(f"INSTRUMENTATION_GATE_PASS: {expected}; testcases={len(cases)}; failures=0; errors=0")
+          PY
       - name: Upload unit test diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

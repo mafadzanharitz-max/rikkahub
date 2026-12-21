@@ -687,7 +687,6 @@ private fun McpToolCard(
                 .padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            // 第一行：工具名字和3个按钮
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -695,51 +694,30 @@ private fun McpToolCard(
             ) {
                 Text(
                     text = tool.name,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     modifier = Modifier.weight(1f),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                // 需要审批开关
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.setting_mcp_page_needs_approval),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                    Switch(
-                        checked = tool.needsApproval,
-                        onCheckedChange = onNeedsApprovalChange,
-                        size = SwitchSize.Small
-                    )
-                }
-                // 启用开关
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = "启用",
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                    Switch(
-                        checked = tool.enable,
-                        onCheckedChange = onEnableChange,
-                        size = SwitchSize.Small
-                    )
-                }
-                // 展开/收起按钮
                 IconButton(
                     onClick = { expanded = !expanded },
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
-                    Icon(
-                        if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Icon(if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01, contentDescription = null, modifier = Modifier.size(20.dp))
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.setting_mcp_page_needs_approval), style = MaterialTheme.typography.labelMedium)
+                    Switch(checked = tool.needsApproval, onCheckedChange = onNeedsApprovalChange, size = SwitchSize.Small)
+                }
+                Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.setting_mcp_page_enable), style = MaterialTheme.typography.labelMedium)
+                    Switch(checked = tool.enable, onCheckedChange = onEnableChange, size = SwitchSize.Small)
                 }
             }
             // 展开后显示描述和参数
@@ -777,6 +755,10 @@ private fun McpToolCard(
     }
 }
 
-private fun isValidMcpName(name: String): Boolean {
-    return name.isEmpty() || name.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }
+internal fun isValidMcpName(name: String): Boolean {
+    val trimmedName = name.trim()
+    return trimmedName.isNotEmpty() && trimmedName.all { char ->
+        char in 'a'..'z' || char in 'A'..'Z' || char in '0'..'9' ||
+            char == ' ' || char == '.' || char == '-' || char == '_'
+    }
 }

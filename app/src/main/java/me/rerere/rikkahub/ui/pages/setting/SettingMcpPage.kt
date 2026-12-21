@@ -105,7 +105,7 @@ fun SettingMcpPage(vm: SettingVM = koinViewModel()) {
                     BackButton()
                 },
                 actions = {
-                    TextButton(onClick = { showPresets = true }) { Text("Presets") }
+                    TextButton(onClick = { showPresets = true }) { Text(stringResource(R.string.setting_mcp_page_presets)) }
                     IconButton(
                         onClick = {
                             showImportDialog = true
@@ -205,7 +205,7 @@ fun SettingMcpPage(vm: SettingVM = koinViewModel()) {
         )
         AlertDialog(
             onDismissRequest = { showPresets = false },
-            title = { Text("Built-in MCP presets") },
+            title = { Text(stringResource(R.string.setting_mcp_page_builtin_presets)) },
             text = {
                 Column(
                     modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),

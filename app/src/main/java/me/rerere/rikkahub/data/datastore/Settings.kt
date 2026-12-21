@@ -7,6 +7,7 @@ import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.asr.ASRProviderSetting
 import me.rerere.mediagen.provider.MediaGenerationProviderSetting
+import me.rerere.rikkahub.data.ai.a2a.A2aAgentConfig
 import me.rerere.rikkahub.data.ai.mcp.McpServerConfig
 import me.rerere.rikkahub.data.ai.prompts.DEFAULT_OCR_PROMPT
 import me.rerere.rikkahub.data.ai.prompts.DEFAULT_SUGGESTION_PROMPT
@@ -68,6 +69,7 @@ data class Settings(
     val searchMultiEnabled: Boolean = false,
     val searchMultiServiceIds: List<Uuid> = emptyList(),
     val mcpServers: List<McpServerConfig> = emptyList(),
+    val a2aAgents: List<A2aAgentConfig> = emptyList(),
     val knowledgeEnabled: Boolean = true,
     val knowledgeEmbeddingModelId: Uuid? = null,
     val webDavConfig: WebDavConfig = WebDavConfig(),
@@ -90,6 +92,7 @@ data class Settings(
     val webServerLocalhostOnly: Boolean = true,
     val backupReminderConfig: BackupReminderConfig = BackupReminderConfig(),
     val sponsorAlertDismissedAt: Int = 0,
+    val conversationDrafts: Map<String, String> = emptyMap(),
 ) {
     companion object {
         // 构造一个用于初始化的settings, 但它不能用于保存，防止使用初始值存储
@@ -140,6 +143,20 @@ enum class ConversationSortOrder {
 }
 
 @Serializable
+enum class ThinkingProcessTextStyle {
+    @SerialName("compact") COMPACT,
+    @SerialName("expanded") EXPANDED,
+}
+
+@Serializable
+enum class ChatScrollBehavior {
+    @SerialName("follow")
+    FOLLOW,
+    @SerialName("pin")
+    PIN,
+}
+
+@Serializable
 data class DisplaySetting(
     val userAvatar: Avatar = Avatar.Dummy,
     val userNickname: String = "",
@@ -172,9 +189,14 @@ data class DisplaySetting(
     val pasteLongTextAsFile: Boolean = false,
     val pasteLongTextThreshold: Int = 1000,
     val sendOnEnter: Boolean = false,
+    val scrollBehavior: ChatScrollBehavior? = null,
+    val imMode: Boolean = false,
+    val thinkingProcessTextStyle: ThinkingProcessTextStyle = ThinkingProcessTextStyle.COMPACT,
+    val enableChatMapSwipe: Boolean = true,
     val enableAutoScroll: Boolean = true,
     val enableLatexRendering: Boolean = true,
     val enableQuoteHighlight: Boolean = false,
+    val enableAutoRenderMediaPreview: Boolean = true,
     val enableBlurEffect: Boolean = false,
     val backgroundEffectType: BackgroundEffectType = BackgroundEffectType.BLUR,
     val chatFontFamily: ChatFontFamily = ChatFontFamily.DEFAULT,
@@ -183,7 +205,10 @@ data class DisplaySetting(
     val enableVolumeKeyScroll: Boolean = false,
     val volumeKeyScrollRatio: Float = 1.0f,
     val conversationSortOrder: ConversationSortOrder = ConversationSortOrder.UPDATE_TIME,
-)
+) {
+    val effectiveScrollBehavior: ChatScrollBehavior
+        get() = scrollBehavior ?: if (enableAutoScroll) ChatScrollBehavior.FOLLOW else ChatScrollBehavior.PIN
+}
 
 @Serializable
 data class WebDavConfig(

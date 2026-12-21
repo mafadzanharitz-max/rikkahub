@@ -108,6 +108,7 @@ import me.rerere.rikkahub.ui.pages.extensions.workspace.WorkspaceTerminalPage
 import me.rerere.workspace.WorkspaceStorageArea
 import me.rerere.rikkahub.ui.pages.favorite.FavoritePage
 import me.rerere.rikkahub.ui.pages.history.HistoryPage
+import me.rerere.rikkahub.ui.pages.workflow.WorkflowHistoryPage
 import me.rerere.rikkahub.ui.pages.imggen.ImageGenPage
 import me.rerere.rikkahub.ui.pages.log.LogPage
 import me.rerere.rikkahub.ui.pages.mediacreation.MediaCreationPage
@@ -125,6 +126,7 @@ import me.rerere.rikkahub.ui.pages.setting.SettingDonatePage
 import me.rerere.rikkahub.ui.pages.setting.SettingFilesPage
 import me.rerere.rikkahub.ui.pages.setting.SettingMcpDetailPage
 import me.rerere.rikkahub.ui.pages.setting.SettingMcpPage
+import me.rerere.rikkahub.ui.pages.setting.SettingA2aPage
 import me.rerere.rikkahub.ui.pages.setting.SettingModelPage
 import me.rerere.rikkahub.ui.pages.setting.SettingPage
 import me.rerere.rikkahub.ui.pages.setting.SettingProviderDetailPage
@@ -140,6 +142,7 @@ import me.rerere.rikkahub.ui.pages.stats.StatsPage
 import me.rerere.rikkahub.ui.pages.translator.TranslatorPage
 import me.rerere.rikkahub.ui.pages.webview.WebViewPage
 import me.rerere.rikkahub.ui.theme.RikkahubTheme
+import me.rerere.rikkahub.utils.AppLocale
 import me.rerere.rikkahub.utils.CrashHandler
 import me.rerere.rikkahub.utils.SharedIntentData
 import me.rerere.rikkahub.utils.openUsageAccessSettings
@@ -161,6 +164,10 @@ fun conversationIntent(context: Context, conversationId: String): Intent =
     }
 
 class RouteActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
+
     private val okHttpClient by inject<OkHttpClient>()
     private val settingsStore by inject<SettingsStore>()
     private val mediaCreationRepository by inject<MediaCreationRepository>()
@@ -399,6 +406,10 @@ class RouteActivity : ComponentActivity() {
                                 HistoryPage()
                             }
 
+                            entry<Screen.WorkflowHistory> {
+                                WorkflowHistoryPage()
+                            }
+
                             entry<Screen.Favorite> {
                                 FavoritePage()
                             }
@@ -544,6 +555,10 @@ class RouteActivity : ComponentActivity() {
 
                             entry<Screen.SettingMcp> {
                                 SettingMcpPage()
+                            }
+
+                            entry<Screen.SettingA2a> {
+                                SettingA2aPage()
                             }
 
                             entry<Screen.SettingMcpDetail> { key ->
@@ -695,6 +710,9 @@ sealed interface Screen : NavKey {
     data object History : Screen
 
     @Serializable
+    data object WorkflowHistory : Screen
+
+    @Serializable
     data object Favorite : Screen
 
     @Serializable
@@ -799,6 +817,9 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data object SettingMcp : Screen
+
+    @Serializable
+    data object SettingA2a : Screen
 
     @Serializable
     data class SettingMcpDetail(val serverId: String) : Screen

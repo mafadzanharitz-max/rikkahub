@@ -11,7 +11,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import me.rerere.ai.provider.ChatGPTRegistration
 import me.rerere.ai.provider.OAuthCredential
 import me.rerere.oauth.OAuthHttpClient
 import me.rerere.common.http.await
@@ -29,7 +28,10 @@ import java.util.Base64
 /** OpenAI Sign in with ChatGPT protocol. */
 internal object ChatGPTAuth {
     const val ISSUER = "https://auth.openai.com"
-    const val AUTHORIZATION_ENDPOINT = "$ISSUER/api/accounts/authorize"
+    const val AUTHORIZATION_ENDPOINT = "$ISSUER/oauth/authorize"
+    const val CODEX_TOKEN_ENDPOINT = "$ISSUER/oauth/token"
+    const val CODEX_CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann"
+    const val CODEX_SCOPES = "openid profile email offline_access"
     const val TOKEN_ENDPOINT = "$ISSUER/api/accounts/oauth/token"
     const val DISCOVERY_ENDPOINT = "$ISSUER/.well-known/openid-configuration"
     const val JWKS_ENDPOINT = "$ISSUER/.well-known/jwks.json"
@@ -42,7 +44,17 @@ internal object ChatGPTAuth {
     const val REQUIRED_SCOPE = "chatgpt.tokens.use.direct"
     const val SCOPES = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"
 
-    data class VerifiedIdentity(val subject: String, val email: String?, val idToken: String)
+    /** SIWC requires discarding a one-time invalid_grant code and reauthorizing once with the same issued client ID. */
+    internal fun shouldRetryAuthorizationCodeExchange(error: String?, alreadyRetried: Boolean): Boolean =
+        error == "invalid_grant" && !alreadyRetried
+
+    data class VerifiedIdentity(
+        val subject: String,
+        val email: String?,
+        val idToken: String,
+        val accountId: String? = null,
+        val plan: String? = null,
+    )
 
     private val hostIdLock = Any()
 
@@ -65,29 +77,19 @@ internal object ChatGPTAuth {
     fun authorizationRequest(
         pkce: OAuthHttpClient.Pkce,
         state: String,
-        nonce: String,
         redirectUri: String,
-        clientId: String,
-        hostId: String,
-        previous: OAuthCredential?,
-        registration: ChatGPTRegistration? = null,
     ) = OAuthHttpClient.AuthorizationRequest(
         authorizationEndpoint = AUTHORIZATION_ENDPOINT,
-        clientId = clientId,
+        clientId = CODEX_CLIENT_ID,
         redirectUri = redirectUri,
         pkce = pkce,
         state = state,
-        nonce = nonce,
-        scope = SCOPES,
-        resources = listOf(RESOURCE),
-        additionalParameters = buildMap {
-            put("ext_agent_host_id", hostId)
-            if (registration == null) put("agent_name_hint", AGENT_NAME)
-            else {
-                previous?.idTokenHint?.let { put("id_token_hint", it) }
-                (registration.email ?: previous?.email)?.let { put("login_hint", it) }
-            }
-        },
+        scope = CODEX_SCOPES,
+        additionalParameters = mapOf(
+            "id_token_add_organizations" to "true",
+            "codex_cli_simplified_flow" to "true",
+            "originator" to "codex_cli_rs",
+        ),
     )
 
     fun refreshRequest(refreshToken: String, clientId: String) =
@@ -103,7 +105,7 @@ internal object ChatGPTAuth {
         http: OkHttpClient,
         idToken: String,
         expectedClientId: String,
-        expectedNonce: String,
+        expectedNonce: String?,
         nowSeconds: Long = System.currentTimeMillis() / 1000,
     ): VerifiedIdentity {
         val jwksRequest = Request.Builder().url(JWKS_ENDPOINT).get().build()
@@ -118,7 +120,7 @@ internal object ChatGPTAuth {
         idToken: String,
         jwksDocument: String,
         expectedClientId: String,
-        expectedNonce: String,
+        expectedNonce: String?,
         nowSeconds: Long,
     ): VerifiedIdentity {
         val parts = idToken.split('.')
@@ -163,41 +165,40 @@ internal object ChatGPTAuth {
         require((claims["exp"]?.jsonPrimitive?.longOrNull ?: 0L) > nowSeconds) {
             "SIWC identity token has expired"
         }
-        require(claims["nonce"]?.jsonPrimitive?.contentOrNull == expectedNonce) {
-            "SIWC identity-token nonce mismatch"
+        if (expectedNonce != null) {
+            require(claims["nonce"]?.jsonPrimitive?.contentOrNull == expectedNonce) {
+                "ChatGPT identity-token nonce mismatch"
+            }
         }
         val subject = claims["sub"]?.jsonPrimitive?.contentOrNull
             ?.takeIf { it.isNotBlank() } ?: error("SIWC identity token has no subject")
+        val authClaims = claims["https://api.openai.com/auth"] as? JsonObject
+        val profileClaims = claims["https://api.openai.com/profile"] as? JsonObject
         val email = claims["email"]?.jsonPrimitive?.contentOrNull
-        return VerifiedIdentity(subject, email, idToken)
+            ?: profileClaims?.get("email")?.jsonPrimitive?.contentOrNull
+        val accountId = authClaims?.get("chatgpt_account_id")?.jsonPrimitive?.contentOrNull
+        val plan = authClaims?.get("chatgpt_plan_type")?.jsonPrimitive?.contentOrNull
+        return VerifiedIdentity(subject, email, idToken, accountId, plan)
     }
 
     fun toCredential(
         token: OAuthHttpClient.TokenResponse,
         identity: VerifiedIdentity,
         previous: OAuthCredential?,
-        clientId: String,
-        registration: ChatGPTRegistration? = null,
+        clientId: String = CODEX_CLIENT_ID,
         now: Long = System.currentTimeMillis(),
     ): OAuthCredential {
         val scopes = token.scope?.split(Regex("\\s+"))?.filter { it.isNotBlank() }?.distinct().orEmpty()
-        require(REQUIRED_SCOPE in scopes) { "ChatGPT did not grant $REQUIRED_SCOPE" }
         require(previous?.subject == null || previous.subject == identity.subject) {
-            "The authorized ChatGPT account does not match the selected registration"
-        }
-        require(registration?.subject == null || registration.subject == identity.subject) {
-            "The authorized ChatGPT account does not match the saved registration"
-        }
-        require(previous?.oauthClientId == null || previous.oauthClientId == clientId) {
-            "The SIWC client registration does not match the selected account"
+            "The authorized ChatGPT account does not match the previously selected account"
         }
         return OAuthCredential(
             accessToken = token.accessToken,
             refreshToken = token.refreshToken ?: previous?.refreshToken,
             expiresAt = token.expiresIn?.let { now + it * 1000L } ?: previous?.expiresAt ?: 0L,
-            accountId = null,
+            accountId = identity.accountId ?: previous?.accountId,
             email = identity.email ?: previous?.email,
-            plan = null,
+            plan = identity.plan ?: previous?.plan,
             oauthClientId = clientId,
             issuer = ISSUER,
             subject = identity.subject,

@@ -233,11 +233,13 @@ fun SearchPage(vm: SearchVM = koinViewModel()) {
                                 SearchResultItem(
                                     result = result,
                                     onClick = {
-                                        navigateToChatPage(
-                                            navController,
-                                            chatId = Uuid.parse(result.conversationId),
-                                            nodeId = Uuid.parse(result.nodeId),
-                                        )
+                                        searchNavigationTarget(result)?.let { target ->
+                                            navigateToChatPage(
+                                                navController,
+                                                chatId = target.conversationId,
+                                                nodeId = target.nodeId,
+                                            )
+                                        }
                                     }
                                 )
                             }

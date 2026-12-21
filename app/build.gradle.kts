@@ -26,7 +26,7 @@ android {
         applicationId = "me.rerere.rikkahub"
         minSdk = 27
         targetSdk = 37
-        versionCode = 197
+        versionCode = 199
         versionName = "3.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -66,6 +66,7 @@ android {
         release {
             signingConfig = signingConfigs.getByName("release")
             optimization {
+                // Keep the optimized ARMv7 release profile after restoring the #525 production baseline.
                 enable = true
             }
             buildConfigField("String", "VERSION_NAME", "\"${android.defaultConfig.versionName}\"")
@@ -128,7 +129,7 @@ android {
     androidResources {
         generateLocaleConfig = true
         // 只保留 app 自己翻译过的语言，依赖库（AndroidX、GMS 等）带的其他语言资源不打包
-        localeFilters += listOf("en", "ar", "de", "ja", "ko", "ko-rKR", "ru", "zh", "zh-rTW")
+        localeFilters += listOf("en", "id", "in", "ar", "de", "ja", "ko", "ko-rKR", "ru", "zh", "zh-rTW")
     }
     packaging {
         jniLibs {

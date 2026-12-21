@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -95,8 +96,9 @@ private fun rememberReasoningState(reasoning: UIMessagePart.Reasoning): Pair<Rea
 
     LaunchedEffect(reasoning.reasoning, loading) {
         if (loading) {
-            if (!state.expandState.expanded && settings.displaySetting.showThinkingContent)
-                state.expandState = ReasoningCardState.Preview
+            if (!state.expandState.expanded && settings.displaySetting.showThinkingContent) {
+                state.expandState = if (settings.displaySetting.thinkingProcessTextStyle == me.rerere.rikkahub.data.datastore.ThinkingProcessTextStyle.EXPANDED) ReasoningCardState.Expanded else ReasoningCardState.Preview
+            }
             scrollState.animateScrollTo(scrollState.maxValue)
         } else {
             if (state.expandState.expanded) {
@@ -130,6 +132,12 @@ private fun ReasoningContent(
     loading: Boolean,
 ) {
     val isPreview = expandState == ReasoningCardState.Preview
+    val latestReasoning by rememberUpdatedState(reasoning.reasoning)
+    var displayedReasoning by remember(reasoning.createdAt) { mutableStateOf(reasoning.reasoning) }
+    LaunchedEffect(loading) {
+        if (loading) while (isActive) { displayedReasoning = latestReasoning; delay(80) }
+        else displayedReasoning = latestReasoning
+    }
     val fontSizeRatio = LocalSettings.current.displaySetting.fontSizeRatio
     val bodySmall = MaterialTheme.typography.bodySmall
     val reasoningTextStyle = bodySmall.copy(
@@ -173,7 +181,7 @@ private fun ReasoningContent(
     ) {
         val reasoningContent = @Composable {
             MarkdownBlock(
-                content = reasoning.reasoning.replaceRegexes(
+                content = displayedReasoning.replaceRegexes(
                     assistant = assistant,
                     scope = AssistantAffectScope.ASSISTANT,
                     visual = true,

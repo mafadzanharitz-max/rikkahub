@@ -1,10 +1,13 @@
 package me.rerere.rikkahub.data.ai
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelType
+import me.rerere.ai.provider.ProviderHttpException
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderSetting
+import me.rerere.ai.provider.resolveModelFallbacks
 import me.rerere.ai.ui.UIMessage
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
@@ -66,22 +69,50 @@ class ConversationMetaGenerator(
         recentMessages: Int,
         source: UsageSource,
     ): String {
-        val result = usageRecorder.wrap(
-            providerManager.getProviderByType(provider),
-            UsageTag(source, conversation.assistantId, conversation.id),
-        ).generateText(
-            providerSetting = provider,
-            messages = listOf(
-                UIMessage.user(
-                    prompt.applyPlaceholders(
-                        "locale" to Locale.getDefault().displayName,
-                        "content" to conversation.currentMessages
-                            .takeLast(recentMessages).joinToString("\n\n") { it.summaryAsText(maxLength = 500) },
-                    )
-                ),
+        val usageTag = UsageTag(source, conversation.assistantId, conversation.id)
+        val candidates = listOf(provider to model) + resolveModelFallbacks(provider.id, model, settings.providers)
+            .map { it.providerSetting to it.model }
+        val messages = listOf(
+            UIMessage.user(
+                prompt.applyPlaceholders(
+                    "locale" to Locale.getDefault().displayName,
+                    "content" to conversation.currentMessages
+                        .takeLast(recentMessages).joinToString("\n\n") { it.summaryAsText(maxLength = 500) },
+                )
             ),
-            params = backgroundTextGenerationParams(model, conversation.id, settings.fastModelReasoningLevel),
         )
-        return result.message.toText()
+        return generateWithProviderFallback(candidates) { candidateProvider, candidateModel ->
+            usageRecorder.wrap(
+                providerManager.getProviderByType(candidateProvider),
+                usageTag,
+            ).generateText(
+                providerSetting = candidateProvider,
+                messages = messages,
+                params = backgroundTextGenerationParams(
+                    candidateModel,
+                    conversation.id,
+                    settings.fastModelReasoningLevel,
+                ),
+            ).message.toText()
+        }
     }
+}
+
+/** Try the primary model followed by explicitly configured candidates, in resolver order. */
+internal suspend fun generateWithProviderFallback(
+    candidates: List<Pair<ProviderSetting, Model>>,
+    generate: suspend (ProviderSetting, Model) -> String,
+): String {
+    var lastEligibleError: ProviderHttpException? = null
+    for ((providerSetting, model) in candidates) {
+        try {
+            return generate(providerSetting, model)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: ProviderHttpException) {
+            if (!error.fallbackEligible) throw error
+            lastEligibleError = error
+        }
+    }
+    throw lastEligibleError ?: IllegalStateException("No provider candidates are available")
 }

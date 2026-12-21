@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.Assert.assertEquals
@@ -16,7 +17,7 @@ class OAuthLoopbackCallbackServerTest {
     private val httpClient = OkHttpClient()
 
     @Test
-    fun `callback is delivered only to matching state`() = runBlocking {
+    fun `callback is delivered only to matching state`(): Unit = runBlocking {
         val server = OAuthLoopbackCallbackServer()
         val session = server.openSession("expected-state")
         try {
@@ -28,18 +29,23 @@ class OAuthLoopbackCallbackServerTest {
             val callbackAndClose = async(Dispatchers.IO) {
                 session.awaitCallback(2.seconds).also { session.close() }
             }
+            val expectedCode = "auth+code/segment=="
+            val callbackUrl = session.redirectUri.toHttpUrl().newBuilder()
+                .addQueryParameter("code", expectedCode)
+                .addQueryParameter("state", "expected-state")
+                .addQueryParameter("client_id", "oaiapp-issued")
+                .addQueryParameter("scope", "openid profile")
+                .addQueryParameter("iss", "https://auth.example.com")
+                .build()
             withContext(Dispatchers.IO) {
-                execute(
-                    "${session.redirectUri}?code=auth-code&state=expected-state" +
-                        "&client_id=oaiapp-issued&scope=openid%20profile&iss=https%3A%2F%2Fauth.example.com"
-                ).use { response ->
+                execute(callbackUrl.toString()).use { response ->
                     assertEquals(200, response.code)
                     assertTrue(response.body.string().contains("Authorization complete"))
                 }
             }
 
             val callback = callbackAndClose.await()
-            assertEquals("auth-code", callback?.code)
+            assertEquals(expectedCode, callback?.code)
             assertEquals("expected-state", callback?.state)
             assertEquals("oaiapp-issued", callback?.clientId)
             assertEquals("openid profile", callback?.scope)

@@ -87,6 +87,26 @@ class UsageRecorderTest {
         assertEquals(10, dao.records.single().promptTokens)
     }
 
+
+    @Test
+    fun `fallback usage is attributed to the successful candidate provider and model`() = runTest {
+        val fallbackSetting = ProviderSetting.OpenAI(id = Uuid.random())
+        val fallbackModel = Model(modelId = "fallback-model", displayName = "Fallback")
+        val provider = FakeProvider(result = TokenUsage(promptTokens = 7, completionTokens = 3))
+
+        recorder().wrap(provider, tag).generateText(
+            fallbackSetting,
+            emptyList(),
+            TextGenerationParams(model = fallbackModel),
+        )
+        testScheduler.advanceUntilIdle()
+
+        val record = dao.records.single()
+        assertEquals(fallbackSetting.id.toString(), record.providerId)
+        assertEquals(fallbackModel.id.toString(), record.modelId)
+        assertEquals("fallback-model", record.modelName)
+    }
+
     @Test
     fun `requests without usage are not recorded`() = runTest {
         val recorder = recorder()

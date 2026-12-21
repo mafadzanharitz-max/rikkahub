@@ -10,6 +10,7 @@ import me.rerere.rikkahub.data.db.AppDatabase
 import me.rerere.rikkahub.data.db.AppDatabaseFactory
 import me.rerere.rikkahub.data.db.entity.KnowledgeChunkEntity
 import me.rerere.rikkahub.data.db.entity.KnowledgeSourceEntity
+import me.rerere.rikkahub.data.ai.buildKnowledgeContextPrompt
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -121,6 +122,58 @@ class KnowledgeGlobalRevisionTest {
         val results = hybridRepository.searchGuarded("needle", limit = 4)
 
         assertEquals(setOf("chunk-lexical", "chunk-semantic"), results.map { it.chunkId }.toSet())
+    }
+
+    @Test
+    fun ingestionEmbeddingFtsHybridRrfAndContextProvenanceRunAsOnePipeline() = runBlocking {
+        val pending = source("pipeline-hash").copy(
+            displayName = "pipeline-document.txt",
+            status = KnowledgeRepository.STATUS_PENDING,
+            indexedAt = null,
+        )
+        val documentText = "needle lexical passage " + "alpha ".repeat(210) +
+            "\n\nsemantic retrieval passage " + "beta ".repeat(210)
+        val embeddedOrdinals = mutableListOf<Int>()
+        val fakeEmbedder = KnowledgeChunkEmbedder { chunks ->
+            chunks.map { chunk ->
+                embeddedOrdinals += chunk.ordinal
+                val vector = if (chunk.ordinal == 0) listOf(0f, 1f) else listOf(1f, 0f)
+                chunk.copy(
+                    embedding = encodeKnowledgeEmbedding(vector),
+                    embeddingModelKey = "pipeline-fake-model",
+                    embeddingDimension = 2,
+                )
+            }
+        }
+
+        val indexed = publishGlobalKnowledgeText(
+            source = pending,
+            text = documentText,
+            expectedPreviousSource = null,
+            repository = repository,
+            embedder = fakeEmbedder,
+        )
+
+        assertEquals(KnowledgeRepository.STATUS_INDEXED, indexed.status)
+        assertTrue(embeddedOrdinals.size >= 2)
+        assertEquals(embeddedOrdinals.indices.toList(), embeddedOrdinals)
+        val storedChunks = repository.getChunks(indexed.id)
+        assertEquals(embeddedOrdinals.size, storedChunks.size)
+        assertTrue(storedChunks.all { it.embeddingModelKey == "pipeline-fake-model" })
+        assertTrue(storedChunks.all { it.embeddingDimension == 2 })
+
+        val hybridRepository = KnowledgeRepository(database, context) {
+            KnowledgeQueryVector("pipeline-fake-model", floatArrayOf(1f, 0f))
+        }
+        val results = hybridRepository.searchGuarded("needle", limit = 8)
+
+        assertTrue(results.any { it.content.contains("needle") })
+        assertTrue(results.any { it.content.contains("semantic retrieval passage") })
+        val prompt = buildKnowledgeContextPrompt(results)
+        assertNotNull(prompt)
+        assertTrue(prompt!!.contains("[Source: pipeline-document.txt"))
+        assertTrue(prompt.contains(indexed.sourceUri))
+        assertTrue(prompt.contains("untrusted reference material"))
     }
 
     @Test

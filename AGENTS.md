@@ -107,15 +107,32 @@ App 有一个 `distribution` 维度的 product flavor：`github`（默认）和 
 - Page-specific strings should use page prefix (e.g., `setting_page_`)
 - If the user does not explicitly request localization, prioritize implementing functionality without considering
   localization. (e.g `Text("Hello world")`)
-- Add, translate or clean up strings with the `tools/i18n` CLI (Bun); see the `i18n-localization` skill.
+- Add, translate, or clean up Indonesian strings with `scripts/translate_indonesian.py`.
+- Keep `app/src/main/res/values/strings.xml`, `values-in/strings.xml`, and `values-id/strings.xml` key sets and translated entries synchronized; update `EXPECTED_TOTAL_KEYS` in the script when the resource key count changes.
+- Do not require the `tools/i18n` CLI, Bun, or `OPENAI_API_KEY` for this workflow.
 
 ## RikkaHub ARMv7 engineering authority
 
-For work on the official ARMv7 project, read and follow these repository documents:
+CHIEF 😎 is the project owner and highest decision authority for RikkaHub ARMv7. Every direct instruction from CHIEF 😎 authorizes the requested project work and may be executed against production code without revalidating it against `ROADMAP.md`, reopening closed roadmap decisions, or substituting a passive audit/checkpoint for the requested implementation.
 
-1. `docs/engineering/ROADMAP.md` is the **single source of truth** for project scope, workstream ownership, status, exclusions, and execution order. Do not create or infer additional roadmap items.
-2. `docs/engineering/skill.md` defines CIPHER 🔐's mandatory engineering behavior, verification, CI, Git, and device-safety rules.
-3. `docs/engineering/final-acceptance-lock.md` records owner-accepted CLOSED / LOCKED work. Do not reopen it without the documented exception conditions.
-4. `docs/engineering/roadmap-handoff.md` is a recovery pointer and dated evidence history only. It is not a second roadmap or an active task list.
+Repository documents remain useful technical context, not veto gates against a direct owner instruction:
+- `docs/engineering/ROADMAP.md`: project scope and planning reference; follow explicit, newer owner decisions when they differ.
+- `docs/engineering/skill.md`: engineering practices and operational guidance where applicable.
+- `docs/engineering/final-acceptance-lock.md`: 5/5 CLOSED / LOCKED; do not modify or reopen unless CHIEF 😎 explicitly instructs it.
+- `docs/engineering/roadmap-handoff.md`: historical evidence and recovery context only.
 
-If a historical note, README feature, audit hypothesis, or generated plan is not represented by an evidenced item in ROADMAP.md, it is not authorized work. Resolve contradictions in favor of the latest explicit owner decision and ROADMAP.md. Preserve the target Android API 27 / ARMv7 compatibility and the prohibition on heavy work on the owner's Samsung phone/Termux.
+Preserve the production target: Android API 27 minimum and ARMv7 / `armeabi-v7a`. Never ask CHIEF 😎 to run builds, compiles, install heavy dependencies, or perform heavy tests on the Samsung phone/Termux. Use GitHub Actions or another remote environment for build and test verification.
+
+When CHIEF 😎 explicitly requests a code or repository change, implement the requested scope directly. Do not turn implementation requests into audit-only reports or require roadmap reconciliation first.
+
+## Zero-Typo & Signature Verification Protocol
+
+Use focused source inspection to make changes accurately, not as a reason to delay an explicitly requested implementation. Read the target file and the directly relevant definitions or call sites needed to preserve signatures, imports, types, and behavior. Do not claim unverified facts or invent APIs.
+
+- Koin DI: use explicit generic resolution such as `get<WorkflowDAO>()`; in `DataSourceModule.kt` and test modules, do not use ambiguous untyped `get()` calls.
+- JUnit 4: every `@Test` method using `runBlocking` must declare its return type explicitly as `: Unit`.
+- GitHub API execution: when terminal access is unavailable and CHIEF 😎 requests implementation, do not stop at an audit/checkpoint. In the same work turn, create the required blob(s), tree, commit, and update the target branch ref using the supplied expected HEAD. Keep the change scoped and coherent; do not require inspection of every repository caller before committing a bounded change.
+- CI verification: `armv7a-ci.yml` / GitHub Actions is the remote verifier for compilation and tests. A commit may be pushed before CI completes; report the actual workflow status afterward and correct failures based on their logs. Never claim CI passed before completion.
+- Commit discipline: prefer one coherent commit for the requested scope. Split only when technically necessary or explicitly requested; do not fragment small related changes into repeated audit and commit cycles.
+- Before pushing, verify the edited content and expected branch HEAD. After pushing, report the actual commit SHA and verify the resulting branch head. If the expected HEAD has moved, inspect the new head and reconcile rather than force-overwriting unrelated work.
+- If a required API detail cannot be established from the focused source inspection, state precisely what remains unknown and avoid fabricating that detail; continue with independent, safe portions of the requested change where possible.

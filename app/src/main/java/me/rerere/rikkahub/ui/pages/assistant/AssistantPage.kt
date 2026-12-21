@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -64,8 +66,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.datastore.DEFAULT_ASSISTANTS_IDS
+import me.rerere.rikkahub.data.datastore.DEFAULT_ASSISTANT_ID
+import me.rerere.rikkahub.data.datastore.SECONDARY_DEFAULT_ASSISTANT_ID
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.model.Assistant
+import me.rerere.rikkahub.data.model.Avatar
+import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.data.model.MemoryFile
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.ItemAction
@@ -129,7 +135,7 @@ fun AssistantPage(vm: AssistantVM = koinViewModel()) {
                 actions = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (DEFAULT_ASSISTANTS_IDS.any { id -> settings.assistants.none { it.id == id } }) {
-                            TextButton(onClick = vm::restoreMissingDefaultAssistants) { Text("Restore default") }
+                            TextButton(onClick = vm::restoreMissingDefaultAssistants) { Text(stringResource(R.string.assistant_page_restore_defaults)) }
                         }
                         IconButton(
                         onClick = {
@@ -360,33 +366,110 @@ private fun AssistantTagsFilterRow(
 private fun AssistantCreationSheet(
     state: EditState<Assistant>,
 ) {
+    val templates = listOf(
+        AssistantBuiltInTemplate(
+            id = AssistantBuiltInTemplateId.CUSTOM,
+            name = stringResource(R.string.assistant_creation_template_custom),
+            avatarEmoji = "",
+            systemPrompt = "",
+            description = stringResource(R.string.assistant_creation_template_custom_desc),
+        ),
+        AssistantBuiltInTemplate(
+            id = AssistantBuiltInTemplateId.TRANSLATOR,
+            name = stringResource(R.string.assistant_creation_template_translator),
+            avatarEmoji = "🌐",
+            systemPrompt = stringResource(R.string.assistant_creation_template_translator_prompt),
+            description = stringResource(R.string.assistant_creation_template_translator_desc),
+        ),
+        AssistantBuiltInTemplate(
+            id = AssistantBuiltInTemplateId.WRITER,
+            name = stringResource(R.string.assistant_creation_template_writer),
+            avatarEmoji = "✍️",
+            systemPrompt = stringResource(R.string.assistant_creation_template_writer_prompt),
+            description = stringResource(R.string.assistant_creation_template_writer_desc),
+        ),
+        AssistantBuiltInTemplate(
+            id = AssistantBuiltInTemplateId.RESEARCH,
+            name = stringResource(R.string.assistant_creation_template_research),
+            avatarEmoji = "🔍",
+            systemPrompt = stringResource(R.string.assistant_creation_template_research_prompt),
+            description = stringResource(R.string.assistant_creation_template_research_desc),
+        ),
+    )
+
     state.EditStateContent { assistant, update ->
         ModalBottomSheet(
-            onDismissRequest = {
-                state.dismiss()
-            },
-            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+            onDismissRequest = { state.dismiss() },
+            sheetState = rememberBottomSheetState(
+                initialValue = SheetValue.Hidden,
+                enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+            ),
             dragHandle = {},
-            sheetGesturesEnabled = false
+            sheetGesturesEnabled = false,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontal = 16.dp, vertical = 24.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                CardGroup(
+                    title = { Text(stringResource(R.string.assistant_creation_templates_title)) },
+                ) {
+                    templates.forEach { template ->
+                        item(
+                            onClick = { update(createAssistantFromTemplate(template)) },
+                            leadingContent = {
+                                Text(
+                                    text = template.avatarEmoji.ifBlank { "＋" },
+                                    style = MaterialTheme.typography.titleMediumEmphasized,
+                                )
+                            },
+                            supportingContent = { Text(template.description) },
+                            trailingContent = {
+                                val currentEmoji = (assistant.avatar as? Avatar.Emoji)?.content.orEmpty()
+                                if (assistant.name == template.name &&
+                                    assistant.systemPrompt == template.systemPrompt &&
+                                    currentEmoji == template.avatarEmoji
+                                ) {
+                                    Icon(HugeIcons.Tick01, contentDescription = null)
+                                }
+                            },
+                            headlineContent = {
+                                Text(
+                                    template.name,
+                                    style = MaterialTheme.typography.titleSmallEmphasized,
+                                )
+                            },
+                        )
+                    }
+                }
+
                 OutlinedTextField(
                     value = assistant.name,
-                    onValueChange = {
-                        update(
-                            assistant.copy(
-                                name = it
-                            )
-                        )
-                    },
+                    onValueChange = { update(assistant.copy(name = it)) },
                     label = { Text(stringResource(R.string.assistant_page_name)) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                OutlinedTextField(
+                    value = (assistant.avatar as? Avatar.Emoji)?.content.orEmpty(),
+                    onValueChange = {
+                        update(assistant.copy(avatar = if (it.isBlank()) Avatar.Dummy else Avatar.Emoji(it)))
+                    },
+                    label = { Text(stringResource(R.string.assistant_page_avatar_emoji)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                OutlinedTextField(
+                    value = assistant.systemPrompt,
+                    onValueChange = { update(assistant.copy(systemPrompt = it)) },
+                    label = { Text(stringResource(R.string.assistant_page_system_prompt)) },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
                 )
 
                 AssistantImporter(
@@ -399,18 +482,12 @@ private fun AssistantCreationSheet(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 ) {
-                    TextButton(
-                        onClick = {
-                            state.dismiss()
-                        }) {
+                    TextButton(onClick = { state.dismiss() }) {
                         Text(stringResource(R.string.assistant_page_cancel))
                     }
-                    Button(
-                        onClick = {
-                            state.confirm()
-                        }) {
+                    Button(onClick = { state.confirm() }) {
                         Text(stringResource(R.string.assistant_page_save))
                     }
                 }
@@ -418,7 +495,6 @@ private fun AssistantCreationSheet(
         }
     }
 }
-
 @Composable
 private fun AssistantItem(
     assistant: Assistant,
@@ -430,6 +506,11 @@ private fun AssistantItem(
     onDelete: () -> Unit,
     onReset: () -> Unit,
 ) {
+    val displayName = when (assistant.id) {
+        DEFAULT_ASSISTANT_ID -> stringResource(R.string.assistant_page_default_assistant)
+        SECONDARY_DEFAULT_ASSISTANT_ID -> stringResource(R.string.assistant_page_secondary_default_assistant)
+        else -> assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }
+    }
     Card(
         modifier = modifier.fillMaxWidth(),
         onClick = onEdit,
@@ -446,7 +527,7 @@ private fun AssistantItem(
             verticalAlignment = Alignment.CenterVertically
         ) {
             UIAvatar(
-                name = assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) },
+                name = displayName,
                 value = assistant.avatar,
                 modifier = Modifier
                     .size(48.dp)
@@ -459,7 +540,7 @@ private fun AssistantItem(
             ) {
 
                 Text(
-                    text = assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) },
+                    text = displayName,
                     style = MaterialTheme.typography.titleMediumEmphasized,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -504,7 +585,7 @@ private fun AssistantItem(
             ItemActionMenu(
                 actions = listOfNotNull(
                     if (assistant.id in DEFAULT_ASSISTANTS_IDS) ItemAction(
-                        text = "Reset default",
+                        text = stringResource(R.string.assistant_page_reset_default),
                         icon = HugeIcons.RefreshCw,
                         onClick = onReset,
                     ) else null,
@@ -517,7 +598,7 @@ private fun AssistantItem(
                         text = stringResource(R.string.assistant_page_delete),
                         icon = HugeIcons.Delete01,
                         destructive = true,
-                        enabled = assistant.id !in DEFAULT_ASSISTANTS_IDS,
+                        enabled = settings.assistants.size > 1,
                         onClick = onDelete,
                     ),
                 )

@@ -209,5 +209,44 @@ fun createSearchTools(settings: Settings): Set<Tool> {
                     }
                 ))
         }
+        add(Tool(name = "search_objective", description = "Run focused multi-query research for an objective; deduplicate and rank evidence by relevance.",
+            parameters = { InputSchema.Obj(properties = buildJsonObject {
+                put("objective", buildJsonObject { put("type", "string") })
+                put("queries", buildJsonObject { put("type", "array"); put("maxItems", 5); put("items", buildJsonObject { put("type", "string") }) })
+            }, required = listOf("objective", "queries")) },
+            execute = {
+                val obj = it.jsonObject
+                val objective = obj["objective"]?.jsonPrimitive?.content?.trim()?.takeIf(String::isNotBlank) ?: error("objective is required")
+                val queries = obj["queries"]?.jsonArray?.map { value -> value.jsonPrimitive.content.trim() }?.filter(String::isNotBlank)?.distinct()?.take(5).orEmpty()
+                require(queries.isNotEmpty())
+                val selected = settings.searchServices.getOrElse(settings.searchServiceSelected) { SearchServiceOptions.DEFAULT }
+                val service = SearchService.getService(selected)
+                val items = queries.flatMap { query -> service.search(JsonObject(mapOf("query" to JsonPrimitive(query))), settings.searchCommonOptions, selected).getOrThrow().items }.distinctBy { it.url }
+                val terms = objective.lowercase().split(Regex("\\W+")).filter(String::isNotBlank)
+                val ranked = items.sortedByDescending { item -> val text = (item.title + " " + item.text).lowercase(); terms.count(text::contains) }
+                listOf(UIMessagePart.Text(buildJsonObject { put("objective", objective); put("items", JsonInstantPretty.encodeToJsonElement(ranked.take(20))) }.toString()))
+            }))
+
+        add(Tool(name = "extract_urls", description = "Extract one to five public HTTPS URLs, returning clean text, metadata and imageUrl.",
+            parameters = { InputSchema.Obj(properties = buildJsonObject { put("urls", buildJsonObject { put("type", "array"); put("maxItems", 5); put("items", buildJsonObject { put("type", "string") }) }) }, required = listOf("urls")) },
+            execute = {
+                val selected = settings.searchServices.getOrElse(settings.searchServiceSelected) { SearchServiceOptions.DEFAULT }
+                val urls = it.jsonObject["urls"]?.jsonArray ?: error("urls is required")
+                require(urls.isNotEmpty() && urls.size <= 5)
+                val result = SearchService.getService(selected).scrape(JsonObject(mapOf("urls" to JsonArray(urls))), settings.searchCommonOptions, selected).getOrThrow().copy(retrievedAt = Clock.System.now().toString())
+                listOf(UIMessagePart.Text(JsonInstantPretty.encodeToJsonElement(result).toString()))
+            }))
+
+        add(Tool(name = "verify_claim", description = "Cross-check a factual claim and return source URLs, publication dates and short evidence excerpts.",
+            parameters = { InputSchema.Obj(properties = buildJsonObject { put("claim", buildJsonObject { put("type", "string") }) }, required = listOf("claim")) },
+            execute = {
+                val claim = it.jsonObject["claim"]?.jsonPrimitive?.content?.trim()?.take(512)?.takeIf(String::isNotBlank) ?: error("claim is required")
+                val selected = settings.searchServices.getOrElse(settings.searchServiceSelected) { SearchServiceOptions.DEFAULT }
+                val service = SearchService.getService(selected)
+                val queries = listOf(claim, "\"" + claim + "\" source", claim + " official")
+                val sources = queries.flatMap { query -> service.search(JsonObject(mapOf("query" to JsonPrimitive(query))), settings.searchCommonOptions, selected).getOrThrow().items }.distinctBy { it.url }.take(12)
+                val evidence = JsonArray(sources.map { source -> buildJsonObject { put("title", source.title); put("url", source.url); put("publishedDate", source.publishedDate?.let(::JsonPrimitive) ?: JsonNull); put("evidence", (source.highlights.firstOrNull() ?: source.text).take(500)) } })
+                listOf(UIMessagePart.Text(buildJsonObject { put("claim", claim); put("sourceCount", sources.size); put("sources", evidence); put("assessment", if (sources.size >= 2) "Multiple sources found; assess independence before confirmation." else "Insufficient independent sources to verify.") }.toString()))
+            }))
     }
 }
