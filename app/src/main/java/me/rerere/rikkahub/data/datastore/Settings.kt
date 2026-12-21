@@ -143,6 +143,12 @@ enum class ConversationSortOrder {
 }
 
 @Serializable
+enum class ThinkingProcessTextStyle {
+    @SerialName("compact") COMPACT,
+    @SerialName("expanded") EXPANDED,
+}
+
+@Serializable
 enum class ChatScrollBehavior {
     @SerialName("follow")
     FOLLOW,
@@ -185,6 +191,8 @@ data class DisplaySetting(
     val sendOnEnter: Boolean = false,
     val scrollBehavior: ChatScrollBehavior? = null,
     val imMode: Boolean = false,
+    val thinkingProcessTextStyle: ThinkingProcessTextStyle = ThinkingProcessTextStyle.COMPACT,
+    val enableChatMapSwipe: Boolean = true,
     val enableAutoScroll: Boolean = true,
     val enableLatexRendering: Boolean = true,
     val enableQuoteHighlight: Boolean = false,

@@ -711,6 +711,16 @@
   <string name="setting_display_page_show_message_jumper_title">Show Message Jumper</string>
   <string name="setting_display_page_show_model_name_desc">Whether to display model names in chat messages</string>
   <string name="setting_display_page_show_model_name_title">Show Model Name</string>
+  <string name="setting_display_page_thinking_text_style_title">Thinking Process Text Style</string>
+  <string name="setting_display_page_thinking_text_style_desc">Choose a compact preview that can be expanded or show the full thinking process.</string>
+  <string name="setting_display_page_thinking_text_style_compact">Compact</string>
+  <string name="setting_display_page_thinking_text_style_expanded">Expanded</string>
+  <string name="setting_display_page_chat_map_swipe_title">Swipe to Chat Map</string>
+  <string name="setting_display_page_chat_map_swipe_desc">Allow swiping left to open the conversation map. Disable to avoid conflicts with system navigation gestures.</string>
+  <string name="chat_message_usage_prompt_tokens">Prompt Tokens</string>
+  <string name="chat_message_usage_completion_tokens">Completion Tokens</string>
+  <string name="chat_message_usage_reasoning_tokens">Reasoning Tokens</string>
+  <string name="chat_message_usage_total_tokens">Total Tokens</string>
   <string name="setting_display_page_show_thinking_content_desc">Whether to expand and show the thinking process by default during generation</string>
   <string name="setting_display_page_show_thinking_content_title">Show Thinking Content</string>
   <string name="setting_display_page_show_token_usage_desc">Display token usage and message count</string>

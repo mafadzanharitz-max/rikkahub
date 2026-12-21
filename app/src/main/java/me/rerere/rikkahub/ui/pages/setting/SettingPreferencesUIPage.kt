@@ -52,6 +52,7 @@ import me.rerere.hugeicons.stroke.FileImport
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.ChatFontFamily
 import me.rerere.rikkahub.data.datastore.DisplaySetting
+import me.rerere.rikkahub.data.datastore.ThinkingProcessTextStyle
 import me.rerere.rikkahub.data.files.FileFolders
 import me.rerere.rikkahub.data.files.FileUtils
 import me.rerere.rikkahub.ui.components.nav.BackButton
@@ -208,6 +209,29 @@ fun SettingPreferencesUIPage(vm: SettingVM = koinViewModel()) {
                         onCheckedChange = { updateDisplaySetting(displaySetting.copy(showThinkingContent = it)) },
                         supportingContent = { Text(stringResource(R.string.setting_display_page_show_thinking_content_desc)) },
                         headlineContent = { Text(stringResource(R.string.setting_display_page_show_thinking_content_title)) },
+                    )
+                    formItem(
+                        headlineContent = { Text(stringResource(R.string.setting_display_page_thinking_text_style_title)) },
+                        supportingContent = { Text(stringResource(R.string.setting_display_page_thinking_text_style_desc)) },
+                    ) {
+                        ConnectedChoiceButtons(
+                            options = ThinkingProcessTextStyle.entries,
+                            selected = displaySetting.thinkingProcessTextStyle,
+                            onSelect = { updateDisplaySetting(displaySetting.copy(thinkingProcessTextStyle = it)) },
+                        ) { style, selected ->
+                            me.rerere.rikkahub.ui.components.ui.ConnectedChoiceLabel(
+                                text = when (style) {
+                                    ThinkingProcessTextStyle.COMPACT -> stringResource(R.string.setting_display_page_thinking_text_style_compact)
+                                    ThinkingProcessTextStyle.EXPANDED -> stringResource(R.string.setting_display_page_thinking_text_style_expanded)
+                                }, selected = selected,
+                            )
+                        }
+                    }
+                    switchItem(
+                        checked = displaySetting.enableChatMapSwipe,
+                        onCheckedChange = { updateDisplaySetting(displaySetting.copy(enableChatMapSwipe = it)) },
+                        supportingContent = { Text(stringResource(R.string.setting_display_page_chat_map_swipe_desc)) },
+                        headlineContent = { Text(stringResource(R.string.setting_display_page_chat_map_swipe_title)) },
                     )
                     switchItem(
                         checked = displaySetting.autoCloseThinking,

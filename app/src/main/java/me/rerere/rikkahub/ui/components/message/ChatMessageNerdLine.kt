@@ -18,6 +18,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.RichTooltip
 import androidx.compose.material3.Text
@@ -26,6 +28,8 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlinx.datetime.toJavaLocalDateTime
 import me.rerere.ai.core.TokenUsage
+import me.rerere.ai.core.toUsageDetails
 import me.rerere.ai.ui.UIMessage
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Layers01
@@ -76,22 +81,9 @@ fun ChatMessageNerdLine(
     val contextLength = remember(settings.providers, message.modelId) {
         settings.findModelById(message.modelId)?.contextLength?.takeIf { it > 0 }
     }
-    val tooltipState = rememberTooltipState(isPersistent = true)
-    val scope = rememberCoroutineScope()
+    var showUsageDetails by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
-    TooltipBox(
-        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-        tooltip = {
-            RichTooltip(
-                title = { Text(stringResource(R.string.chat_message_usage_title)) },
-            ) {
-                UsageDetails(stats, contextLength)
-            }
-        },
-        state = tooltipState,
-        enableUserInput = false,
-        modifier = modifier,
-    ) {
+    androidx.compose.foundation.layout.Box(modifier = modifier) {
         ProvideTextStyle(MaterialTheme.typography.labelSmall.copy(color = color)) {
             CompositionLocalProvider(LocalContentColor provides color) {
                 FlowRow(
@@ -99,7 +91,7 @@ fun ChatMessageNerdLine(
                     itemVerticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable { scope.launch { tooltipState.show() } }
+                        .clickable { showUsageDetails = true }
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                 ) {
                     if (stats.steps > 1) {
@@ -127,6 +119,14 @@ fun ChatMessageNerdLine(
                 }
             }
         }
+        if (showUsageDetails) {
+            ModalBottomSheet(onDismissRequest = { showUsageDetails = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)) {
+                    Text(stringResource(R.string.chat_message_usage_title), style = MaterialTheme.typography.titleLarge)
+                    UsageDetails(stats, contextLength)
+                }
+            }
+        }
     }
 }
 
@@ -142,12 +142,12 @@ private fun UsageDetails(stats: NerdStats, contextLength: Int?) {
             contextLength = contextLength,
             modifier = Modifier.padding(bottom = 8.dp),
         )
-        if (stats.steps > 1) {
-            UsageDetailRow(stringResource(R.string.chat_message_usage_step_count), stats.steps.toString())
-            UsageDetailRow(stringResource(R.string.chat_message_usage_total_input), total.promptTokens.exact())
-            if (total.cachedTokens > 0) UsageDetailRow(stringResource(R.string.chat_message_usage_total_cached), total.cachedTokens.exact())
-            UsageDetailRow(stringResource(R.string.chat_message_usage_total_output), total.completionTokens.exact())
-        }
+        if (stats.steps > 1) UsageDetailRow(stringResource(R.string.chat_message_usage_step_count), stats.steps.toString())
+        UsageDetailRow(stringResource(R.string.chat_message_usage_prompt_tokens), total.promptTokens.exact())
+        UsageDetailRow(stringResource(R.string.chat_message_usage_completion_tokens), total.completionTokens.exact())
+        if (total.reasoningTokens > 0) UsageDetailRow(stringResource(R.string.chat_message_usage_reasoning_tokens), total.reasoningTokens.exact())
+        if (total.cachedTokens > 0) UsageDetailRow(stringResource(R.string.chat_message_usage_total_cached), total.cachedTokens.exact())
+        UsageDetailRow(stringResource(R.string.chat_message_usage_total_tokens), total.toUsageDetails().totalTokens.exact())
         if (stats.tps != null) UsageDetailRow(stringResource(R.string.chat_message_usage_speed), "${stats.tps.toFixed(1)} tok/s")
         if (stats.durationMillis != null) UsageDetailRow(stringResource(R.string.chat_message_usage_duration), "${(stats.durationMillis / 1000f).toFixed(1)}s")
     }

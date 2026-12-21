@@ -120,13 +120,15 @@ fun ChatList(
         modifier = Modifier
             .fillMaxSize()
             .clipToBounds()
-            .previewSwipeGesture(
-                progress = previewProgress,
-                scope = scope,
-                layoutDirection = layoutDirection,
-                canEnterPreview = { currentConversation.messageNodes.isNotEmpty() },
-                isPreviewMode = { currentPreviewMode },
-                onPreviewModeChange = { currentOnPreviewModeChange(it) },
+            .then(
+                if (settings.displaySetting.enableChatMapSwipe) Modifier.previewSwipeGesture(
+                    progress = previewProgress,
+                    scope = scope,
+                    layoutDirection = layoutDirection,
+                    canEnterPreview = { currentConversation.messageNodes.isNotEmpty() },
+                    isPreviewMode = { currentPreviewMode },
+                    onPreviewModeChange = { currentOnPreviewModeChange(it) },
+                ) else Modifier
             ),
     ) {
         // 两页像翻页一样整体平移：聊天页向左滑出，概览页从右侧跟进

@@ -711,6 +711,16 @@
   <string name="setting_display_page_show_message_jumper_title">Tampilkan Jumper Pesan</string>
   <string name="setting_display_page_show_model_name_desc">Apakah akan menampilkan nama model dalam pesan obrolan</string>
   <string name="setting_display_page_show_model_name_title">Tampilkan Nama Model</string>
+  <string name="setting_display_page_thinking_text_style_title">Gaya Teks Proses Berpikir</string>
+  <string name="setting_display_page_thinking_text_style_desc">Pilih pratinjau ringkas yang dapat diperluas atau tampilkan seluruh proses berpikir.</string>
+  <string name="setting_display_page_thinking_text_style_compact">Ringkas</string>
+  <string name="setting_display_page_thinking_text_style_expanded">Diperluas</string>
+  <string name="setting_display_page_chat_map_swipe_title">Geser ke Peta Percakapan</string>
+  <string name="setting_display_page_chat_map_swipe_desc">Izinkan geser ke kiri untuk membuka peta percakapan. Nonaktifkan untuk menghindari konflik dengan gestur navigasi sistem.</string>
+  <string name="chat_message_usage_prompt_tokens">Token Prompt</string>
+  <string name="chat_message_usage_completion_tokens">Token Penyelesaian</string>
+  <string name="chat_message_usage_reasoning_tokens">Token Penalaran</string>
+  <string name="chat_message_usage_total_tokens">Total Token</string>
   <string name="setting_display_page_show_thinking_content_desc">Apakah akan memperluas dan menampilkan proses berpikir secara default selama generasi</string>
   <string name="setting_display_page_show_thinking_content_title">Tampilkan Konten Berpikir</string>
   <string name="setting_display_page_show_token_usage_desc">Menampilkan penggunaan token dan jumlah pesan</string>

@@ -8,6 +8,7 @@ data class TokenUsage(
     val completionTokens: Int = 0,
     val cachedTokens: Int = 0,
     val totalTokens: Int = 0,
+    val reasoningTokens: Int = 0,
 )
 
 /**
@@ -35,7 +36,8 @@ fun TokenUsage?.merge(other: TokenUsage): TokenUsage {
         promptTokens = promptTokens,
         completionTokens = completionTokens,
         totalTokens = totalTokens,
-        cachedTokens = cachedTokens
+        cachedTokens = cachedTokens,
+        reasoningTokens = if (other.reasoningTokens > 0) other.reasoningTokens else this?.reasoningTokens ?: 0
     )
 }
 
@@ -50,5 +52,24 @@ fun TokenUsage?.sum(other: TokenUsage?): TokenUsage? {
         completionTokens = completionTokens + other.completionTokens,
         cachedTokens = cachedTokens + other.cachedTokens,
         totalTokens = totalTokens + other.totalTokens,
+        reasoningTokens = reasoningTokens + other.reasoningTokens,
     )
 }
+
+
+@Serializable
+data class UsageDetails(
+    val promptTokens: Int,
+    val completionTokens: Int,
+    val reasoningTokens: Int,
+    val cachedTokens: Int,
+    val totalTokens: Int,
+)
+
+fun TokenUsage.toUsageDetails(): UsageDetails = UsageDetails(
+    promptTokens = promptTokens.coerceAtLeast(0),
+    completionTokens = completionTokens.coerceAtLeast(0),
+    reasoningTokens = reasoningTokens.coerceAtLeast(0),
+    cachedTokens = cachedTokens.coerceAtLeast(0),
+    totalTokens = totalTokens.takeIf { it > 0 } ?: (promptTokens + completionTokens).coerceAtLeast(0),
+)

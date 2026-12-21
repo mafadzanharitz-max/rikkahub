@@ -66,6 +66,16 @@ class SettingsFieldsTest {
     }
 
     @Test
+    fun `thinking style and chat map swipe defaults serialize`(): Unit {
+        assertEquals(ThinkingProcessTextStyle.COMPACT, DisplaySetting().thinkingProcessTextStyle)
+        assertTrue(DisplaySetting().enableChatMapSwipe)
+        val settings = Settings(displaySetting = DisplaySetting(thinkingProcessTextStyle = ThinkingProcessTextStyle.EXPANDED, enableChatMapSwipe = false))
+        val restored = mutablePreferencesOf().apply { putSettings(settings) }.toSettings()
+        assertEquals(ThinkingProcessTextStyle.EXPANDED, restored.displaySetting.thinkingProcessTextStyle)
+        assertFalse(restored.displaySetting.enableChatMapSwipe)
+    }
+
+    @Test
     fun `media preview setting defaults on and serializes`(): Unit {
         assertTrue(DisplaySetting().enableAutoRenderMediaPreview)
         val settings = Settings(displaySetting = DisplaySetting(enableAutoRenderMediaPreview = false))
