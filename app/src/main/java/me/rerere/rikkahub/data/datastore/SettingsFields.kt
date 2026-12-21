@@ -154,6 +154,7 @@ private fun reasoningLevel(
 internal val SETTINGS_FIELDS: List<SettingsField<*, *>> = with(SettingsStore) {
     listOf(
         // UI设置
+        json(CONVERSATION_DRAFTS, Settings::conversationDrafts) { copy(conversationDrafts = it) },
         plain(DYNAMIC_COLOR, Settings::dynamicColor) { copy(dynamicColor = it) },
         plain(THEME_ID, Settings::themeId) { copy(themeId = it) },
         json(CUSTOM_THEMES, Settings::customThemes) { copy(customThemes = it) },

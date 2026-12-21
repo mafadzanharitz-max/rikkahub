@@ -50,6 +50,22 @@ class SettingsFieldsTest {
     }
 
     @Test
+    fun `scroll behavior and IM mode serialize through settings`(): Unit {
+        val settings = Settings(
+            displaySetting = DisplaySetting(
+                scrollBehavior = ChatScrollBehavior.PIN,
+                enableAutoScroll = false,
+                imMode = true,
+            )
+        )
+        val restored = mutablePreferencesOf().apply { putSettings(settings) }.toSettings()
+
+        assertEquals(ChatScrollBehavior.PIN, restored.displaySetting.scrollBehavior)
+        assertEquals(ChatScrollBehavior.PIN, restored.displaySetting.effectiveScrollBehavior)
+        assertTrue(restored.displaySetting.imMode)
+    }
+
+    @Test
     fun `media preview setting defaults on and serializes`(): Unit {
         assertTrue(DisplaySetting().enableAutoRenderMediaPreview)
         val settings = Settings(displaySetting = DisplaySetting(enableAutoRenderMediaPreview = false))
@@ -179,7 +195,8 @@ private val SAMPLE = Settings(
     themeId = "custom",
     customThemes = listOf(CustomTheme(id = "theme", name = "Theme")),
     developerMode = true,
-    displaySetting = DisplaySetting(userNickname = "me", enableAutoRenderMediaPreview = false),
+    displaySetting = DisplaySetting(userNickname = "me", enableAutoRenderMediaPreview = false, scrollBehavior = ChatScrollBehavior.PIN, imMode = true),
+    conversationDrafts = mapOf("conversation-a" to "draft text"),
     networkSetting = NetworkSetting(userAgent = "agent"),
     favoriteModels = listOf(id(30)),
     chatModelId = id(1),
@@ -305,4 +322,5 @@ private val STORED_KEYS = setOf(
     "quick_messages",
     "backup_reminder_config",
     "sponsor_alert_dismissed_at",
+    "conversation_drafts",
 )

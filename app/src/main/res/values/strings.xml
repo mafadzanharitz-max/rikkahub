@@ -2021,4 +2021,12 @@
   <string name="setting_display_page_auto_render_media_desc">Show standalone HTTPS image links and research thumbnails inline. Disable to save mobile data.</string>
   <string name="chat_message_link_preview_unavailable">Preview unavailable</string>
 
+  <string name="setting_display_page_scroll_behavior_title">Scroll behavior</string>
+  <string name="setting_display_page_scroll_behavior_desc">Choose whether the chat follows new output or keeps your reading position.</string>
+  <string name="setting_display_page_scroll_follow">Follow</string>
+  <string name="setting_display_page_scroll_pin">Pin</string>
+  <string name="setting_display_page_im_mode_title">IM Mode</string>
+  <string name="setting_display_page_im_mode_desc">Use shorter, more natural instant-messaging replies.</string>
+  <string name="setting_display_page_conversation_drafts_title">Per-conversation drafts</string>
+  <string name="setting_display_page_conversation_drafts_desc">Drafts are saved separately for each conversation and cleared after sending.</string>
 </resources>

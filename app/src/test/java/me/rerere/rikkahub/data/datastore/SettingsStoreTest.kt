@@ -248,6 +248,30 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun `conversation drafts persist independently and can be cleared`(): Unit = runBlocking {
+        val store = open().store
+        store.update { current ->
+            current.copy(
+                conversationDrafts = mapOf(
+                    "conversation-a" to "first draft",
+                    "conversation-b" to "second draft",
+                )
+            )
+        }
+
+        val restored = reopened()
+        assertEquals("first draft", restored.conversationDrafts["conversation-a"])
+        assertEquals("second draft", restored.conversationDrafts["conversation-b"])
+
+        open().store.update { current ->
+            current.copy(conversationDrafts = current.conversationDrafts - "conversation-a")
+        }
+        val afterClear = reopened()
+        assertEquals(null, afterClear.conversationDrafts["conversation-a"])
+        assertEquals("second draft", afterClear.conversationDrafts["conversation-b"])
+    }
+
+    @Test
     fun `deleted built in assistants stay deleted after normalization`(): Unit {
         val customAssistant = Assistant(name = "Custom")
         val normalized = Settings(assistants = listOf(customAssistant)).normalized()

@@ -753,7 +753,18 @@ class ChatService(
             // 中途压缩把检查点插在回复之后；重新生成较早的消息时后面还有别的节点，不压缩
             val canCompress = regenerateNodeId == null || conversation.messageNodes.lastOrNull()?.id == regenerateNodeId
 
-            val turn = requestFactory.createContext(settings, conversation)
+            val requestConversation = if (settings.displaySetting.imMode) {
+                val imInstruction = "Use concise, natural instant-messaging replies. Prefer short, conversational responses and avoid unnecessary preambles or headings. Expand when asked or when accuracy and safety require it."
+                conversation.copy(
+                    customSystemPrompt = listOfNotNull(
+                        conversation.customSystemPrompt?.takeIf { it.isNotBlank() },
+                        imInstruction,
+                    ).joinToString("\n\n"),
+                )
+            } else {
+                conversation
+            }
+            val turn = requestFactory.createContext(settings, requestConversation)
             senderName = if (turn.assistant.useAssistantAvatar) {
                 turn.assistant.name.ifEmpty { context.getString(R.string.assistant_page_default_assistant) }
             } else {

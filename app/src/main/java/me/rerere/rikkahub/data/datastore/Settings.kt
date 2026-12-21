@@ -92,6 +92,7 @@ data class Settings(
     val webServerLocalhostOnly: Boolean = true,
     val backupReminderConfig: BackupReminderConfig = BackupReminderConfig(),
     val sponsorAlertDismissedAt: Int = 0,
+    val conversationDrafts: Map<String, String> = emptyMap(),
 ) {
     companion object {
         // 构造一个用于初始化的settings, 但它不能用于保存，防止使用初始值存储
@@ -142,6 +143,14 @@ enum class ConversationSortOrder {
 }
 
 @Serializable
+enum class ChatScrollBehavior {
+    @SerialName("follow")
+    FOLLOW,
+    @SerialName("pin")
+    PIN,
+}
+
+@Serializable
 data class DisplaySetting(
     val userAvatar: Avatar = Avatar.Dummy,
     val userNickname: String = "",
@@ -174,6 +183,8 @@ data class DisplaySetting(
     val pasteLongTextAsFile: Boolean = false,
     val pasteLongTextThreshold: Int = 1000,
     val sendOnEnter: Boolean = false,
+    val scrollBehavior: ChatScrollBehavior? = null,
+    val imMode: Boolean = false,
     val enableAutoScroll: Boolean = true,
     val enableLatexRendering: Boolean = true,
     val enableQuoteHighlight: Boolean = false,
@@ -186,7 +197,10 @@ data class DisplaySetting(
     val enableVolumeKeyScroll: Boolean = false,
     val volumeKeyScrollRatio: Float = 1.0f,
     val conversationSortOrder: ConversationSortOrder = ConversationSortOrder.UPDATE_TIME,
-)
+) {
+    val effectiveScrollBehavior: ChatScrollBehavior
+        get() = scrollBehavior ?: if (enableAutoScroll) ChatScrollBehavior.FOLLOW else ChatScrollBehavior.PIN
+}
 
 @Serializable
 data class WebDavConfig(

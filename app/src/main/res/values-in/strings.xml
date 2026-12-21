@@ -2018,4 +2018,12 @@
   <string name="setting_display_page_auto_render_media_title">Otomatis tampilkan pratinjau media</string>
   <string name="setting_display_page_auto_render_media_desc">Tampilkan tautan gambar HTTPS dan thumbnail hasil riset langsung di chat. Nonaktifkan untuk menghemat kuota.</string>
   <string name="chat_message_link_preview_unavailable">Pratinjau tidak tersedia</string>
+  <string name="setting_display_page_scroll_behavior_title">Perilaku gulir</string>
+  <string name="setting_display_page_scroll_behavior_desc">Pilih apakah chat mengikuti keluaran baru atau mempertahankan posisi baca.</string>
+  <string name="setting_display_page_scroll_follow">Ikuti</string>
+  <string name="setting_display_page_scroll_pin">Sematkan</string>
+  <string name="setting_display_page_im_mode_title">Mode IM</string>
+  <string name="setting_display_page_im_mode_desc">Gunakan balasan obrolan instan yang lebih singkat dan alami.</string>
+  <string name="setting_display_page_conversation_drafts_title">Draf per percakapan</string>
+  <string name="setting_display_page_conversation_drafts_desc">Draf disimpan terpisah untuk setiap percakapan dan dihapus setelah pesan dikirim.</string>
 </resources>

@@ -18,12 +18,15 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.snapshotFlow
 import me.rerere.ai.provider.Model
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
@@ -108,6 +111,23 @@ class ChatVM(
 
         // 记住对话ID, 方便下次启动恢复
         context.writeStringPreference("lastConversationId", _conversationId.toString())
+
+        // Restore and persist text independently for each conversation without changing Room.
+        viewModelScope.launch {
+            val draftKey = _conversationId.toString()
+            val savedDraft = settingsStore.awaitLoaded().conversationDrafts[draftKey].orEmpty()
+            if (inputState.isEmpty() && savedDraft.isNotEmpty()) inputState.setMessageText(savedDraft)
+            snapshotFlow { inputState.textContent.text.toString() }
+                .distinctUntilChanged()
+                .collectLatest { draft ->
+                    delay(300)
+                    settingsStore.update { current ->
+                        val drafts = current.conversationDrafts
+                        val updated = if (draft.isBlank()) drafts - draftKey else drafts + (draftKey to draft)
+                        if (updated == drafts) current else current.copy(conversationDrafts = updated)
+                    }
+                }
+        }
     }
 
     override fun onCleared() {
@@ -248,6 +268,14 @@ class ChatVM(
         analytics.logEvent("ai_send_message", null)
 
         chatService.sendMessage(_conversationId, content, answer)
+        viewModelScope.launch {
+            val draftKey = _conversationId.toString()
+            settingsStore.update { current ->
+                val updated = current.conversationDrafts - draftKey
+                if (updated == current.conversationDrafts) current
+                else current.copy(conversationDrafts = updated)
+            }
+        }
     }
 
     fun handleMessageEdit(parts: List<UIMessagePart>, messageId: Uuid) {
