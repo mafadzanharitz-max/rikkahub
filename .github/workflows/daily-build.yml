@@ -82,26 +82,178 @@ jobs:
             ~/.gradle/wrapper
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
 
-      - name: Prepare build files
+      - name: Create CI-only Google Services configuration
+        run: |
+          cat > app/google-services.json <<'JSON'
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "rikkahub-armv7-ci",
+              "storage_bucket": "rikkahub-armv7-ci.appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000001",
+                  "android_client_info": {"package_name": "me.rerere.rikkahub"}
+                },
+                "api_key": [{"current_key": "ci-placeholder-not-a-real-key"}],
+                "services": {}
+              },
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000002",
+                  "android_client_info": {"package_name": "me.rerere.rikkahub.debug"}
+                },
+                "api_key": [{"current_key": "ci-placeholder-not-a-real-key"}],
+                "services": {}
+              }
+            ],
+            "configuration_version": "1"
+          }
+          JSON
+
+      - name: Configure permanent release signing key
+        if: ${{ github.event_name != 'pull_request' }}
         env:
-          KEY_BASE64: ${{ secrets.KEY_BASE64 }}
-          SIGNING_CONFIG: ${{ secrets.SIGNING_CONFIG }}
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          : "${KEY_BASE64:?Missing KEY_BASE64 secret}"
-          : "${SIGNING_CONFIG:?Missing SIGNING_CONFIG secret}"
-          : "${GOOGLE_SERVICES_JSON:?Missing GOOGLE_SERVICES_JSON secret}"
+          : "${RELEASE_KEYSTORE_BASE64:?Missing RELEASE_KEYSTORE_BASE64 secret}"
+          : "${RELEASE_KEYSTORE_PASSWORD:?Missing RELEASE_KEYSTORE_PASSWORD secret}"
+          : "${RELEASE_KEY_ALIAS:?Missing RELEASE_KEY_ALIAS secret}"
+          : "${RELEASE_KEY_PASSWORD:?Missing RELEASE_KEY_PASSWORD secret}"
 
-          # Decode and write secrets from environment variables, never interpolate them into shell source.
-          printf '%s' "$KEY_BASE64" | base64 --decode > app/app.key
-          printf '%s' "$SIGNING_CONFIG" > local.properties
-          printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          KEYSTORE="$RUNNER_TEMP/rikkahub-release.jks"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          test -s "$KEYSTORE"
+
+          # Validate each credential separately without printing any secret.
+          if ! keytool -list -keystore "$KEYSTORE" \
+            -storepass "$RELEASE_KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+            echo "::error::Keystore could not be opened. Check RELEASE_KEYSTORE_BASE64 and RELEASE_KEYSTORE_PASSWORD."
+            exit 1
+          fi
+          if ! keytool -list -keystore "$KEYSTORE" \
+            -storepass "$RELEASE_KEYSTORE_PASSWORD" \
+            -alias "$RELEASE_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Keystore opened, but RELEASE_KEY_ALIAS was not found."
+            exit 1
+          fi
+
+          # Verify that the private-key password unlocks the selected key.
+          export KEYSTORE
+          if ! jshell --execution local <<'JAVA' >/dev/null 2>&1
+          import java.io.*;
+          import java.nio.file.*;
+          import java.security.*;
+          import java.security.PrivateKey;
+          char[] storePass = System.getenv("RELEASE_KEYSTORE_PASSWORD").toCharArray();
+          char[] keyPass = System.getenv("RELEASE_KEY_PASSWORD").toCharArray();
+          KeyStore ks = KeyStore.getInstance("PKCS12");
+          try (InputStream in = Files.newInputStream(Path.of(System.getenv("KEYSTORE")))) {
+              ks.load(in, storePass);
+          }
+          String alias = System.getenv("RELEASE_KEY_ALIAS");
+          if (!(ks.getKey(alias, keyPass) instanceof PrivateKey)) throw new Exception("Private key unavailable");
+          System.out.println("Private key password validated");
+          /exit
+          JAVA
+          then
+            echo "::error::Keystore and alias are valid, but RELEASE_KEY_PASSWORD does not unlock the private key."
+            exit 1
+          fi
+
+          # Write Java-properties-safe values without printing credentials.
+          export KEYSTORE
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          def escape(value):
+              if any(ch in value for ch in "\r\n\t\f"):
+                  raise SystemExit("Signing values must not contain line breaks or tabs")
+              out = []
+              for i, ch in enumerate(value):
+                  if ch == "\\":
+                      out.append("\\\\")
+                  elif ch in "=:#! " or (ch == " " and i == 0):
+                      out.append("\\" + ch)
+                  else:
+                      out.append(ch)
+              return "".join(out)
+
+          values = {
+              "storeFile": os.environ["KEYSTORE"],
+              "storePassword": os.environ["RELEASE_KEYSTORE_PASSWORD"],
+              "keyAlias": os.environ["RELEASE_KEY_ALIAS"],
+              "keyPassword": os.environ["RELEASE_KEY_PASSWORD"],
+          }
+          Path("local.properties").write_text(
+              "".join(f"{key}={escape(value)}\n" for key, value in values.items()),
+              encoding="utf-8",
+          )
+          PY
+      # Parity with armv7a-ci.yml: JVM unit tests across the app and library
+      # modules before spending time on the release build. The sqlite-android
+      # androidTest tasks stay in armv7a-ci.yml because they need the pinned NDK.
+      - name: Run unit tests (Debug variants)
+        run: |
+          ./gradlew :app:testGithubDebugUnitTest \
+            :ai:testDebugUnitTest :common:testDebugUnitTest \
+            :document:testDebugUnitTest :material3:testDebugUnitTest \
+            :mediagen:testDebugUnitTest :oauth:testDebugUnitTest \
+            :search:testDebugUnitTest :speech:testDebugUnitTest \
+            :ui:testDebugUnitTest :web:testDebugUnitTest \
+            :workspace:testDebugUnitTest :terminal:testDebugUnitTest \
+            --stacktrace --build-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
 
       - name: Gradle Build
         run: |
           chmod +x gradlew
           ./gradlew assembleGithubRelease
+
+      - name: Verify release APK signature
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/github/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print -quit)"
+          test -x "$APKSIGNER"
+          REPORT="$($APKSIGNER verify --verbose --print-certs "$APK" 2>&1)"
+          printf '%s\n' "$REPORT"
+          printf '%s\n' "$REPORT" | grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true'
+
+      # Provenance for the nightly release: checksums plus the exact source commit.
+      - name: Generate provenance (SHA256SUMS + build-info.json)
+        run: |
+          set -euo pipefail
+          mkdir -p build-output
+          cp app/build/outputs/apk/github/release/*.apk build-output/
+          if [ -f app/build/outputs/mapping/githubRelease/mapping.txt ]; then
+            cp app/build/outputs/mapping/githubRelease/mapping.txt build-output/mapping.txt
+          fi
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          info = {
+              "repository": os.environ["GITHUB_REPOSITORY"],
+              "commit": os.environ["GITHUB_SHA"],
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "workflow": "daily-build",
+              "branch": os.environ.get("GITHUB_REF_NAME", "master"),
+              "source": "https://github.com/%s/tree/%s" % (os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"]),
+          }
+          Path("build-output/build-info.json").write_text(json.dumps(info, indent=2) + "\n")
+          PY
+          (
+            cd build-output
+            sha256sum -- *.apk build-info.json > SHA256SUMS.txt
+            if [ -f mapping.txt ]; then sha256sum mapping.txt >> SHA256SUMS.txt; fi
+          )
 
       # Publish the manually requested APK as a prerelease.
       - name: Publish nightly prerelease
@@ -114,8 +266,21 @@ jobs:
           body: |
             手动触发的 Release 构建（commit `${{ github.sha }}`）
 
+            来源: https://github.com/${{ github.repository }}/tree/${{ github.sha }}
+            构建: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            `SHA256SUMS.txt` 与 `build-info.json` 记录准确的 APK 校验和与源 commit。
+
             > ⚠️ 开发版本，可能不稳定，仅供测试。
           # mapping.txt 用于还原混淆后的崩溃堆栈，所有 ABI 的 APK 共用这一份
           files: |
-            app/build/outputs/apk/github/release/*.apk
-            app/build/outputs/mapping/githubRelease/mapping.txt
+            build-output/*.apk
+            build-output/SHA256SUMS.txt
+            build-output/build-info.json
+            build-output/mapping.txt
+
+      - name: Remove decoded secrets
+        if: always()
+        run: |
+          rm -f app/google-services.json local.properties
+          rm -f "$RUNNER_TEMP/rikkahub-release.jks"
