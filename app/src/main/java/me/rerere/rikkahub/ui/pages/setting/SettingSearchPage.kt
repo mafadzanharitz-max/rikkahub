@@ -3,6 +3,7 @@ package me.rerere.rikkahub.ui.pages.setting
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.Delete01
+import me.rerere.hugeicons.stroke.Edit01
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -319,7 +320,14 @@ private fun SearchProviderCard(
                 SearchAbilityTagLine(options = service)
             }
 
-            if (service !is SearchServiceOptions.RikkaHubIntelligenceOptions) {
+            if (service is SearchServiceOptions.RikkaHubIntelligenceOptions) {
+                IconButton(onClick = onEdit) {
+                    Icon(
+                        imageVector = HugeIcons.Edit01,
+                        contentDescription = stringResource(R.string.edit)
+                    )
+                }
+            } else {
                 ItemActionMenu(
                     actions = listOf(
                         ItemAction(
